@@ -1,0 +1,158 @@
+"""Layout ESC/POS puro — gera bytes testáveis sem impressora.
+
+Referência: docs/plans/07-impressao-escpos.md.
+Largura padrão: 48 colunas (fonte A, bobina 80 mm).
+Codificação: CP860 por padrão (impressoras BR); configurável.
+"""
+
+from __future__ import annotations
+
+# Comandos ESC/POS
+ESC = b"\x1b"
+GS = b"\x1d"
+LF = b"\n"
+CR = b"\r"
+
+# Alinhamento
+ALIGN_LEFT = 0
+ALIGN_CENTER = 1
+ALIGN_RIGHT = 2
+
+# Tamanhos de fonte
+FONT_A = 0
+FONT_B = 1
+
+
+def inicializar() -> bytes:
+    """ESC @ — inicializa a impressora."""
+    return ESC + b"@"
+
+
+def negrito(ativo: bool) -> bytes:
+    """ESC E n — negrito ligado/desligado."""
+    return ESC + b"E" + (b"\x01" if ativo else b"\x00")
+
+
+def tamanho(largura: int, altura: int) -> bytes:
+    """GS ! n — tamanho do caractere (largura-1, altura-1 em cada nibble)."""
+    n = ((largura - 1) << 4) | (altura - 1)
+    return GS + b"!" + bytes([n])
+
+
+def alinhar(modo: int) -> bytes:
+    """ESC a n — alinhamento (0=esq, 1=centro, 2=dir)."""
+    return ESC + b"a" + bytes([modo])
+
+
+def selecionar_fonte(fonte: int) -> bytes:
+    """ESC M n — fonte A (0) ou B (1)."""
+    return ESC + b"M" + bytes([fonte])
+
+
+def codigo_pagina(numero: int) -> bytes:
+    """ESC t n — seleciona página de código ESC/POS.
+
+    Mapeia nomes Python de codepage para códigos ESC/POS:
+    cp860 → 16, cp850 → 2, cp437 → 0 (padrão USA).
+    """
+    mapa = {"cp860": 16, "cp850": 2, "cp437": 0}
+    codigo = mapa.get(numero if isinstance(numero, str) else "", numero if isinstance(numero, int) and numero < 256 else 0)
+    return ESC + b"t" + bytes([codigo])
+
+
+def corte_parcial() -> bytes:
+    """GS V 1 — corte parcial (fedEx)."""
+    return GS + b"V" + b"\x01"
+
+
+def alimentacao(linhas: int = 3) -> bytes:
+    """Avança N linhas."""
+    return LF * linhas
+
+
+def qr_code(dados: str, tamanho_modulo: int = 4) -> bytes:
+    """Gera QR Code ESC/POS (GS ( k). ``dados`` é a URL/string a codificar."""
+    payload = dados.encode("utf-8")
+    # Modelo 2
+    modelo = GS + b"(k" + bytes([4, 0, 49, 65, 2, 0, 1])
+    # Tamanho do módulo (1–16)
+    tam = GS + b"(k" + bytes([3, 0, 49, 67, tamanho_modulo])
+    # Armazenar dados
+    pL = len(payload) + 3
+    pH = pL >> 8
+    pL = pL & 0xFF
+    store = GS + b"(k" + bytes([pL, pH, 49, 80, 48]) + payload
+    # Imprimir
+    print_cmd = GS + b"(k" + bytes([3, 0, 49, 81, 48])
+    return modelo + tam + store + print_cmd
+
+
+def texto(s: str, codepage: str = "cp860") -> bytes:
+    """Codifica texto para a página de código da impressora."""
+    return s.encode(codepage, errors="replace")
+
+
+def linha(esq: str, dir: str, largura: int = 48, codepage: str = "cp860") -> bytes:
+    """Linha com texto à esquerda e direita (ex.: item ... preço)."""
+    esq_b = texto(esq, codepage)
+    dir_b = texto(dir, codepage)
+    espaço = largura - len(esq_b) - len(dir_b)
+    if espaço < 1:
+        espaço = 1
+    return esq_b + b" " * espaço + dir_b + LF
+
+
+def linha_simples(s: str, codepage: str = "cp860") -> bytes:
+    return texto(s, codepage) + LF
+
+
+def separador(caractere: str = "-", largura: int = 48, codepage: str = "cp860") -> bytes:
+    return texto(caractere * largura, codepage) + LF
+
+
+def centralizar(s: str, codepage: str = "cp860") -> bytes:
+    return alinhar(ALIGN_CENTER) + texto(s, codepage) + LF + alinhar(ALIGN_LEFT)
+
+
+# ---------- Comandas de produção ----------
+
+def comanda_cabecalho(mesa_ou_balcao: str, horario: str, garcom: str = "",
+                      via: int = 1, codepage: str = "cp860") -> bytes:
+    """Cabeçalho da comanda de cozinha/bar."""
+    parts = [inicializar(), codigo_pagina(codepage)]
+    parts.append(centralizar("COMANDA" + (f" — {via}ª VIA" if via > 1 else ""), codepage))
+    parts.append(separador("=", codepage=codepage))
+    parts.append(linha_simples(f"Mesa: {mesa_ou_balcao}", codepage))
+    parts.append(linha_simples(f"Hora: {horario}", codepage))
+    if garcom:
+        parts.append(linha_simples(f"Garçom: {garcom}", codepage))
+    parts.append(separador("-", codepage=codepage))
+    return b"".join(parts)
+
+
+def comanda_item(quantidade: str, nome: str, observacao: str = "",
+                 adicionais: list[tuple[str, int]] | None = None,
+                 cancelado: bool = False, codepage: str = "cp860") -> bytes:
+    """Um item da comanda. Quantidade em fonte grande, adicionais indentados."""
+    parts = []
+    if cancelado:
+        parts.append(negrito(True))
+        parts.append(centralizar("*** CANCELADO ***", codepage))
+        parts.append(negrito(False))
+    # Quantidade em fonte grande
+    parts.append(tamanho(2, 2))
+    parts.append(linha_simples(f"{quantidade}x", codepage))
+    parts.append(tamanho(1, 1))
+    parts.append(linha_simples(nome.upper(), codepage))
+    for adv_nome, adv_preco in adicionais or []:
+        parts.append(linha_simples(f"  + {adv_nome}", codepage))
+    if observacao:
+        parts.append(negrito(True))
+        parts.append(linha_simples(f"  OBS: {observacao.upper()}", codepage))
+        parts.append(negrito(False))
+    parts.append(alimentacao(1))
+    return b"".join(parts)
+
+
+def comanda_rodape(codepage: str = "cp860") -> bytes:
+    return separador("=", codepage=codepage) + corte_parcial() + alimentacao(2)
