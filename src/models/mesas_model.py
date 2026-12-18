@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from PySide6.QtCore import QAbstractListModel, QModelIndex, Qt, QTimer, Slot
 from PySide6.QtQml import QmlElement
 
+from src.db.repos import mesas_detalhes
 from src.domain.dinheiro import formatar_brl
 
 QML_IMPORT_NAME = "KPdv"
@@ -25,23 +26,12 @@ class MesasRoles:
     Itens = Qt.ItemDataRole.UserRole + 8
 
 
-@dataclass
-class MesaInfo:
-    mesa_id: int
-    numero: int
-    identificacao: str
-    status: str
-    total_centavos: int = 0
-    aberta_desde: str | None = None
-    itens_count: int = 0
-
-
 @QmlElement
 class MesasModel(QAbstractListModel):
     def __init__(self, conn: sqlite3.Connection | None = None, parent=None):
         super().__init__(parent)
         self._conn = conn
-        self._mesas: list[MesaInfo] = []
+        self._mesas: list[mesas_detalhes.MesaInfo] = []
         self._timer = QTimer(self)
         self._timer.setInterval(30_000)
         self._timer.timeout.connect(self._atualizar_tempo)
@@ -105,24 +95,8 @@ class MesasModel(QAbstractListModel):
     def _recarregar(self):
         if self._conn is None:
             return
-        rows = self._conn.execute(
-            """SELECT m.id, m.numero, m.identificacao, m.status,
-                      p.id AS pedido_id, p.criado_em, p.total_centavos,
-                      (SELECT COUNT(*) FROM itens_pedido i
-                       WHERE i.pedido_id = p.id AND i.cancelado_em IS NULL) AS itens_count
-               FROM mesas m
-               LEFT JOIN pedidos p ON p.mesa_id = m.id AND p.status = 'aberto'
-               ORDER BY m.numero"""
-        ).fetchall()
         self.beginResetModel()
-        self._mesas = [
-            MesaInfo(
-                mesa_id=r["id"], numero=r["numero"], identificacao=r["identificacao"],
-                status=r["status"], total_centavos=r["total_centavos"] or 0,
-                aberta_desde=r["criado_em"], itens_count=r["itens_count"] or 0,
-            )
-            for r in rows
-        ]
+        self._mesas = mesas_detalhes.listar_com_pedidos(self._conn)
         self.endResetModel()
 
     def _atualizar_tempo(self):

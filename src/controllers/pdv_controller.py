@@ -1,19 +1,23 @@
-"""PdvController — fluxo de pedido, mesa e pagamento. Plano 05/11."""
+"""PdvController — fluxo de pedido, mesa e pagamento. Plano 05/08/11."""
 
 from __future__ import annotations
 
 import sqlite3
 from decimal import Decimal
+from pathlib import Path
 
-from PySide6.QtCore import QObject, Property, Slot, Signal
+from PySide6.QtCore import QObject, Property, Slot, Signal, QThreadPool
 from PySide6.QtQml import QmlElement
 
 from src.db.repos import caixa as caixa_repo
 from src.db.repos import mesas as mesas_repo
 from src.db.repos import pedidos as pedidos_repo
 from src.db.repos import produtos as produtos_repo
+from src.db.repos import auditoria as auditoria_repo
 from src.domain import pagamento as pgto
+from src.domain import seguranca as seg
 from src.domain.erros import RegraDeNegocioError
+from src.services.fiscal_worker import EmitirNfceWorker
 
 QML_IMPORT_NAME = "KPdv"
 QML_IMPORT_MAJOR_VERSION = 1
@@ -32,18 +36,35 @@ class PdvController(QObject):
         self._conn = conn
         self._pedido_atual_id: int | None = None
         self._mesa_atual_id: int | None = None
+        self._usuario_atual_id: int | None = None
+        self._papel_atual: str = "garcom"
+        self._threadpool = QThreadPool.globalInstance()
+        self._motor_fiscal = None  # injetado via set_motor
 
     def set_connection(self, conn: sqlite3.Connection):
         self._conn = conn
+
+    def set_motor(self, motor):
+        self._motor_fiscal = motor
+
+    def set_usuario(self, usuario_id: int, papel: str):
+        self._usuario_atual_id = usuario_id
+        self._papel_atual = papel
+
+    def _verificar(self, acao: str):
+        """Verifica permissão do usuário atual."""
+        seg.exigir_papel(acao, self._papel_atual)
+        if self._conn is not None and self._usuario_atual_id is not None:
+            auditoria_repo.registrar(self._conn, self._usuario_atual_id, acao)
 
     # ---------- Slots ----------
 
     @Slot(int)
     def abrirMesa(self, mesa_id: int):
-        """Abre ou recupera o pedido aberto de uma mesa."""
         if self._conn is None:
             return
         try:
+            self._verificar("lancar_item")
             existente = pedidos_repo.obter_pedido_aberto_da_mesa(self._conn, mesa_id)
             if existente:
                 self._pedido_atual_id = existente.id
@@ -63,10 +84,10 @@ class PdvController(QObject):
 
     @Slot()
     def novaVendaBalcao(self):
-        """Abre venda rápida de balcão (F2)."""
         if self._conn is None:
             return
         try:
+            self._verificar("lancar_item")
             turno = caixa_repo.turno_aberto(self._conn)
             if turno is None:
                 self.erro.emit("Não há turno de caixa aberto. Abra o caixa primeiro.")
@@ -95,11 +116,11 @@ class PdvController(QObject):
 
     @Slot(int, float)
     def adicionarItem(self, produto_id: int, qtd: float = 1.0):
-        """Adiciona item ao pedido atual (persiste no banco)."""
         if self._conn is None or self._pedido_atual_id is None:
             self.erro.emit("Nenhum pedido aberto")
             return
         try:
+            self._verificar("lancar_item")
             p = produtos_repo.obter_produto(self._conn, produto_id)
             pedidos_repo.adicionar_item(
                 self._conn, self._pedido_atual_id, produto_id,
@@ -115,6 +136,7 @@ class PdvController(QObject):
         if self._conn is None or self._pedido_atual_id is None:
             return
         try:
+            self._verificar("cancelar_item")
             pedidos_repo.cancelar_item(self._conn, item_id, "removido pelo operador")
             pedidos_repo.recalcular(self._conn, self._pedido_atual_id)
             self.pedidoAlterado.emit()
@@ -123,10 +145,10 @@ class PdvController(QObject):
 
     @Slot()
     def enviarParaCozinha(self):
-        """Marca itens como enviados e enfileira impressão (plano 07)."""
         if self._conn is None or self._pedido_atual_id is None:
             return
         try:
+            self._verificar("enviar_cozinha")
             grupos = pedidos_repo.listar_itens_nao_impressos(self._conn, self._pedido_atual_id)
             item_ids = []
             for g in grupos:
@@ -134,7 +156,22 @@ class PdvController(QObject):
                     item_ids.append(it["item_id"])
             if item_ids:
                 pedidos_repo.marcar_itens_impressos(self._conn, item_ids)
-                # TODO(07): enfileirar em fila_impressao por setor
+                # Enfileira impressão por setor
+                from src.db.repos import fila_impressao as fila_repo
+                from src.services import escpos_layout as lay
+                for g in grupos:
+                    bytes_comanda = lay.comanda_cabecalho(
+                        f"Pedido #{self._pedido_atual_id}",
+                        datetime.now().strftime("%H:%M"),
+                    )
+                    for it in g["itens"]:
+                        bytes_comanda += lay.comanda_item(
+                            str(it["quantidade"]), it["produto"],
+                            observacao=it["observacao"] or "",
+                            adicionais=[(a["nome"], a["preco_centavos"]) for a in it["adicionais"]],
+                        )
+                    bytes_comanda += lay.comanda_rodape()
+                    fila_repo.enfileirar(self._conn, g["setor"], bytes_comanda)
             self.pedidoAlterado.emit()
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
@@ -144,6 +181,13 @@ class PdvController(QObject):
         if self._conn is None or self._pedido_atual_id is None:
             return
         try:
+            pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
+            if centavos > 0 and pedido.subtotal_centavos > 0:
+                percentual = (centavos / pedido.subtotal_centavos) * 100
+                if percentual > 10:  # limite de desconto grande
+                    self._verificar("desconto_grande")
+                else:
+                    self._verificar("desconto_pequeno")
             pedidos_repo.recalcular(self._conn, self._pedido_atual_id, desconto_total=centavos)
             self.pedidoAlterado.emit()
         except RegraDeNegocioError as e:
@@ -171,33 +215,60 @@ class PdvController(QObject):
         pedidos_repo.definir_cliente_doc(self._conn, self._pedido_atual_id, digitos or None)
         self.pedidoAlterado.emit()
 
-    @Slot(str, int, str, str)
-    def adicionarPagamento(self, forma: str, centavos: int, bandeira: str = "", autorizacao: str = ""):
-        """Adiciona pagamento à lista em memória. Fechamento valida tudo de uma vez."""
-        # Os pagamentos são gerenciados pela FechamentoPage via CarrinhoModel
-        # Aqui apenas valida a forma
-        if forma not in pgto.TPAG:
-            self.erro.emit(f"Forma de pagamento inválida: {forma}")
+    @Slot(list)
+    def fecharEEmitir(self, pagamentos: list):
+        """Fecha o pedido com pagamentos e dispara emissão NFC-e.
 
-    @Slot()
-    def fecharEEmitir(self):
-        """Fecha o pedido e dispara emissão da NFC-e (plano 08).
-
-        Os pagamentos devem ter sido definidos previously via CarrinhoModel.
+        `pagamentos`: lista de maps {forma, valor, bandeira?, autorizacao?}
         """
         if self._conn is None or self._pedido_atual_id is None:
             self.erro.emit("Nenhum pedido aberto")
             return
         try:
+            self._verificar("fechar_comanda")
+            self._verificar("emitir_nfce")
+
             pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
             if pedido.total_centavos <= 0:
                 self.erro.emit("Pedido sem itens ou total zero")
                 return
-            # TODO(08): obter pagamentos do CarrinhoModel, validar, fechar_pedido,
-            # reservar número NFC-e, criar nota pendente, disparar worker
-            self.notaEmitida.emit(self._pedido_atual_id)
+
+            # Converte pagamentos QML → domain
+            pgtos = []
+            for p in pagamentos:
+                pgtos.append(pgto.Pagamento(
+                    forma=p["forma"], valor=int(p["valor"]),
+                    bandeira=p.get("bandeira"), autorizacao=p.get("autorizacao"),
+                ))
+
+            # Fecha o pedido (transação atômica)
+            resultado = pedidos_repo.fechar_pedido(self._conn, self._pedido_atual_id, pgtos)
+            if not resultado.quitado:
+                self.pagamentoInsuficiente.emit(resultado.restante)
+                self.erro.emit("Pagamento insuficiente")
+                return
+
+            # Dispara worker de emissão NFC-e
+            if self._motor_fiscal is not None:
+                from src import config
+                worker = EmitirNfceWorker(
+                    db_path=str(config.db_path()),
+                    pedido_id=self._pedido_atual_id,
+                    motor=self._motor_fiscal,
+                )
+                worker.signals.resultado.connect(self._on_nota_emitida)
+                worker.signals.erro.connect(self.erro.emit)
+                self._threadpool.start(worker)
+
+            self.pedidoAlterado.emit()
+            self.mesaAlterada.emit()
+
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
+
+    @Slot(object)
+    def _on_nota_emitida(self, resultado: dict):
+        self.notaEmitida.emit(resultado.get("pedido_id", 0))
 
     # ---------- Properties ----------
 
@@ -208,3 +279,6 @@ class PdvController(QObject):
     @Property(int, notify=mesaAlterada)
     def mesaAtualId(self) -> int | None:
         return self._mesa_atual_id
+
+
+from datetime import datetime
