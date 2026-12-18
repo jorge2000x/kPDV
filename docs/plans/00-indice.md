@@ -46,5 +46,5 @@ O plano geral afirma os valores abaixo; aqui eles são **parâmetros** (tabela `
 
 ## Decisões em aberto
 
-- **Motor fiscal:** ACBrLib (recomendado no plano geral) × PyNFe. O contrato `MotorFiscal` em `services/fiscal_service.py` permite começar por um e trocar depois; decida no início do plano 08 com um spike de 1–2 dias em homologação.
+- **Motor fiscal: decidido — ACBrLibNFe** ([decisão 0001](../decisoes/0001-motor-fiscal.md)). Pendente: como obter a `.so` (assinatura ACBr Pro × compilar do código LGPL) e confirmar a API da versão baixada (plano 08, passo 0). O contrato `MotorFiscal` permite trocar para ACBrMonitorPLUS ou nfelib se necessário.
 - **TEF/maquininha:** fora do escopo; `pagamentos.codigo_autorizacao` aceita preenchimento manual.

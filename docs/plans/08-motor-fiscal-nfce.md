@@ -6,8 +6,14 @@
 ## Arquivos
 `src/services/fiscal_service.py` (contrato), `src/services/motores/acbr.py` e/ou `motores/pynfe.py` (novos), `src/domain/fiscal_payload.py`, `src/services/fiscal_worker.py`, `src/db/repos/notas.py`, `tests/test_fiscal_payload.py` (remover skip), `tests/test_notas_repo.py`.
 
-## Passo 0 — Spike (1–2 dias, antes de codar)
-Em **homologação** (`ambiente=2`) com certificado A1 de teste: emitir 1 NFC-e simples com ACBrLib e, se quiser comparar, com PyNFe. Critérios para escolher: facilidade de manter Notas Técnicas, geração do DANFE térmico com QR Code, contingência pronta, tamanho do esforço. Plano geral recomenda ACBrLib para produção. Registrar a decisão em `docs/decisoes/0001-motor-fiscal.md`.
+## Decisão tomada: ACBrLibNFe
+Registrada em [`docs/decisoes/0001-motor-fiscal.md`](../decisoes/0001-motor-fiscal.md). Plano B: ACBrMonitorPLUS ou nfelib. A seção 3 (PyNFe) fica como referência da alternativa Python pura.
+
+## Passo 0 — Obter a lib e validar a API (1–2 dias, antes de codar)
+1. **Conseguir a `.so` Linux 64-bit:** assinatura ACBr Pro (lib compilada) **ou** compilar o `trunk2` (LGPL) com Free Pascal/Lazarus. Colocar em `libs/` (ou `KPDV_LIBS_DIR`); não versionar.
+2. **Ler a documentação que acompanha a versão baixada** e anotar em `docs/decisoes/0001-motor-fiscal.md`: nome exato dos arquivos, assinatura de `NFE_Inicializar` (com ou sem *handle*), convenção de buffers/retorno e `NFE_UltimoRetorno`.
+3. **Spike em homologação** (`ambiente=2`, certificado A1 de teste): uma NFC-e simples autorizada via script solto, sem UI. Só depois implementar `src/services/motores/acbr.py` (hoje esqueleto com `NotImplementedError`).
+4. Critério de saída do passo 0: XML autorizado salvo em disco + DANFE gerado + QR Code lido no celular.
 
 ## 1. Payload neutro — `domain/fiscal_payload.py` (puro, sem motor)
 `montar_payload(emitente, pedido, itens, pagamentos, numero, serie, ambiente) -> dict` com a estrutura que **ambos** os motores traduzem. Regras:
