@@ -6,6 +6,7 @@ Execute na raiz do repositório:  python -m src.main
 from __future__ import annotations
 
 import os
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -65,7 +66,7 @@ def main() -> int:
         if acbr.disponivel:
             acbr.carregar()
             motor = acbr
-    except Exception:
+    except (OSError, ImportError):
         pass
     if motor is None:
         # Fallback: motor dummy que retorna erro de rede (contingência)
@@ -108,7 +109,7 @@ def main() -> int:
             if backup_service.verificar_integridade(path):
                 import logging
                 logging.getLogger("kpdv").info(f"Backup diário OK: {path}")
-        except Exception as e:
+        except (OSError, sqlite3.Error) as e:
             import logging
             logging.getLogger("kpdv").error(f"Falha no backup diário: {e}")
     backup_timer.timeout.connect(fazer_backup_diario)

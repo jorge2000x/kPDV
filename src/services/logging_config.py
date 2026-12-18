@@ -11,7 +11,6 @@ from pathlib import Path
 
 from src import config
 
-
 _Padroes = [
     (re.compile(r"(senha|password|pwd|token|csc[_-]?token|secret)[\"\s:=]+([^\s,\"}\]]+)", re.IGNORECASE),
      r"\1=***MASKED***"),

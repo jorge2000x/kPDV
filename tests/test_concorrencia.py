@@ -26,7 +26,7 @@ def test_reserva_numero_concorrente(tmp_path):
             with lock:
                 resultados.append((serie, numero))
             conn_thread.close()
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 — captures semua erro na thread de teste
             with lock:
                 erros.append(e)
 

@@ -21,7 +21,7 @@ def salvar_segredo(chave: str, valor: str) -> bool:
     try:
         keyring.set_password("kpdv", chave, valor)
         return True
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — keyring pode levantar vários tipos de erro
         logger.warning(f"Falha ao salvar no keyring: {e}")
         return False
 
@@ -32,7 +32,7 @@ def obter_segredo(chave: str) -> str | None:
         return None
     try:
         return keyring.get_password("kpdv", chave)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — keyring pode levantar vários tipos de erro
         logger.warning(f"Falha ao ler do keyring: {e}")
         return None
 
@@ -42,8 +42,8 @@ def deletar_segredo(chave: str) -> None:
         return
     try:
         keyring.delete_password("kpdv", chave)
-    except Exception:
-        pass
+    except Exception as e:  # noqa: BLE001 — keyring pode levantar vários tipos de erro
+        logger.debug(f"Falha ao deletar segredo {chave}: {e}")
 
 
 def salvar_senha_certificado(senha: str) -> str:

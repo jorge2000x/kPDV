@@ -69,7 +69,7 @@ def obter(conn: sqlite3.Connection) -> ConfigEmitente:
         with transaction(conn):
             _inserir_padrao(conn)
         row = conn.execute("SELECT * FROM config_emitente WHERE id = 1").fetchone()
-    return ConfigEmitente(**{k: row[k] for k in row.keys()})
+    return ConfigEmitente(**{k: row[k] for k in row.keys()})  # noqa: SIM118 — sqlite3.Row não é iterável
 
 
 def salvar(conn: sqlite3.Connection, dados: ConfigEmitente) -> None:

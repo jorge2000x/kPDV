@@ -227,7 +227,7 @@ class PyNfeMotor:
                 erro_de_rede=True,
                 chave_acesso=self._gerar_chave(payload),
             )
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 — worker deve capturar qualquer falha
             return ResultadoFiscal(
                 status=StatusNota.REJEITADA,
                 motivo_sefaz=str(e),
@@ -288,7 +288,7 @@ class PyNfeMotor:
                 status=StatusNota.REJEITADA,
                 motivo_sefaz=f"SEFAZ: {response.text[:300]}",
             )
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 — worker deve capturar qualquer falha
             return ResultadoFiscal(
                 status=StatusNota.REJEITADA,
                 motivo_sefaz=str(e),
@@ -348,7 +348,7 @@ class PyNfeMotor:
                 status=StatusNota.REJEITADA,
                 motivo_sefaz=f"SEFAZ: {response.text[:300]}",
             )
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 — worker deve capturar qualquer falha
             return ResultadoFiscal(
                 status=StatusNota.REJEITADA,
                 motivo_sefaz=str(e),
@@ -373,7 +373,7 @@ class PyNfeMotor:
                 motivo_sefaz="SEFAZ indisponível",
                 erro_de_rede=True,
             )
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 — worker deve capturar qualquer falha
             return ResultadoFiscal(
                 status=StatusNota.REJEITADA,
                 motivo_sefaz=str(e),

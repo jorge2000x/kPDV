@@ -155,7 +155,7 @@ class ConfigController(QObject):
             )
             printer_service.teste_impressao(transporte)
             self.sucesso.emit("Página de teste enviada à impressora")
-        except Exception as e:
+        except (OSError, Exception) as e:  # noqa: BLE001 — qualquer falha de impressora deve ser reportada
             self.erro.emit(f"Falha na impressão: {e}")
 
     def set_motor(self, motor):

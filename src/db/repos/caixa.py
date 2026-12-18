@@ -158,5 +158,5 @@ def _row_para_turno(row: sqlite3.Row) -> Turno:
         valor_inicial_centavos=row["valor_inicial_centavos"],
         valor_fechamento_informado_centavos=row["valor_fechamento_informado_centavos"],
         status=row["status"],
-        observacao_fechamento=row["observacao_fechamento"] if "observacao_fechamento" in row.keys() else None,
+        observacao_fechamento=row["observacao_fechamento"] if "observacao_fechamento" in row.keys() else None,  # noqa: SIM118 — sqlite3.Row não suporta `in` direto
     )

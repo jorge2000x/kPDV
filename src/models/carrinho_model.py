@@ -105,7 +105,7 @@ class CarrinhoModel(QAbstractListModel):
 
     # ---------- Qt model interface ----------
 
-    def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:
+    def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:  # noqa: B008 — padrão Qt
         if parent.isValid():
             return 0
         return len(self._itens)
