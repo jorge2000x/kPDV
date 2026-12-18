@@ -91,6 +91,28 @@ def main() -> int:
             pdv.set_usuario(0, "garcom")
     auth.usuarioAlterado.connect(on_usuario_alterado)
 
+    # Backup agendado diário (04:00) — plano 13
+    from PySide6.QtCore import QTimer
+    from src.services import backup_service
+    backup_timer = QTimer()
+    backup_timer.setInterval(24 * 60 * 60 * 1000)  # 24h
+    def fazer_backup_diario():
+        try:
+            conn_backup = database.connect(config.db_path())
+            path = backup_service.backup_db(conn_backup)
+            conn_backup.close()
+            if backup_service.verificar_integridade(path):
+                import logging
+                logging.getLogger("kpdv").info(f"Backup diário OK: {path}")
+        except Exception as e:
+            import logging
+            logging.getLogger("kpdv").error(f"Falha no backup diário: {e}")
+    backup_timer.timeout.connect(fazer_backup_diario)
+    backup_timer.start()
+
+    # Injeta motor no ConfigController para testes
+    config_ctrl.set_motor(motor)
+
     ctx = engine.rootContext()
     ctx.setContextProperty("authController", auth)
     ctx.setContextProperty("pdvController", pdv)

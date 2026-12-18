@@ -25,6 +25,7 @@ class ConfigController(QObject):
         super().__init__(parent)
         self._conn = conn
         self._config: dict = {}
+        self._motor = None
 
     def set_connection(self, conn: sqlite3.Connection):
         self._conn = conn
@@ -126,6 +127,39 @@ class ConfigController(QObject):
         if self._conn is None:
             return padrao
         return parametros_repo.obter(self._conn, chave, padrao) or padrao
+
+    @Slot()
+    def testarSefaz(self):
+        """Testa a conectividade com a SEFAZ via motor fiscal."""
+        if self._motor is None:
+            self.erro.emit("Motor fiscal não configurado")
+            return
+        resultado = self._motor.status_servico()
+        if resultado.erro_de_rede:
+            self.erro.emit(f"SEFAZ indisponível: {resultado.motivo_sefaz}")
+        elif resultado.status.value == "autorizada":
+            self.sucesso.emit("SEFAZ online e operando")
+        else:
+            self.erro.emit(f"SEFAZ: {resultado.motivo_sefaz}")
+
+    @Slot()
+    def testarImpressora(self):
+        """Imprime página de teste na impressora do caixa."""
+        if self._conn is None:
+            return
+        cfg = config_repo.obter(self._conn)
+        try:
+            from src.services import printer_service
+            transporte = printer_service.transporte_por_config(
+                cfg.impressora_caixa_tipo, cfg.impressora_caixa_destino
+            )
+            printer_service.teste_impressao(transporte)
+            self.sucesso.emit("Página de teste enviada à impressora")
+        except Exception as e:
+            self.erro.emit(f"Falha na impressão: {e}")
+
+    def set_motor(self, motor):
+        self._motor = motor
 
     # ---------- Properties ----------
 

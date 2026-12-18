@@ -185,7 +185,23 @@ FormCard.FormCardPage {
                 text: "Testar"
                 icon.name: "document-print"
                 Layout.fillWidth: true
-                onClicked: { /* TODO(07): teste de impressão */ }
+                onClicked: {
+                    if (page.configController) page.configController.testarImpressora()
+                }
+            }
+        }
+    }
+
+    // Teste de conectividade
+    FormCard.FormHeader { title: "Conectividade" }
+
+    FormCard.FormCard {
+        QQC2.Button {
+            Layout.fillWidth: true
+            text: "Testar SEFAZ"
+            icon.name: "network-connect"
+            onClicked: {
+                if (page.configController) page.configController.testarSefaz()
             }
         }
     }
