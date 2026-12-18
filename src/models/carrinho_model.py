@@ -1,23 +1,367 @@
-"""CarrinhoModel — itens da venda atual. Plano: docs/plans/04-models-qml.md.
-
-Os cálculos (subtotal, desconto, taxa de serviço, total) vêm de ``src/domain``;
-o model só os expõe ao QML e emite os sinais de mudança.
-"""
+"""CarrinhoModel — itens da venda atual com totais reativos. Plano 04/05."""
 
 from __future__ import annotations
 
-from PySide6.QtCore import QAbstractListModel, QModelIndex, Qt
+import sqlite3
+from dataclasses import dataclass, field
+from decimal import Decimal
+
+from PySide6.QtCore import QAbstractListModel, QModelIndex, Qt, Property, Slot, Signal
 from PySide6.QtQml import QmlElement
+
+from src.db.repos import pedidos as pedidos_repo
+from src.domain import totais as totais_mod
+from src.domain.dinheiro import formatar_brl
+from src.domain.erros import RegraDeNegocioError
+from src.domain.totais import ItemCalc
 
 QML_IMPORT_NAME = "KPdv"
 QML_IMPORT_MAJOR_VERSION = 1
 
 
+class CarrinhoRoles:
+    ProdutoId = Qt.ItemDataRole.UserRole + 1
+    Nome = Qt.ItemDataRole.UserRole + 2
+    Qtd = Qt.ItemDataRole.UserRole + 3
+    PrecoUnitCentavos = Qt.ItemDataRole.UserRole + 4
+    PrecoUnitTexto = Qt.ItemDataRole.UserRole + 5
+    SubtotalCentavos = Qt.ItemDataRole.UserRole + 6
+    SubtotalTexto = Qt.ItemDataRole.UserRole + 7
+    Observacao = Qt.ItemDataRole.UserRole + 8
+    Adicionais = Qt.ItemDataRole.UserRole + 9
+    EnviadoCozinha = Qt.ItemDataRole.UserRole + 10
+
+
+@dataclass
+class CarrinhoItem:
+    produto_id: int
+    nome: str
+    qtd: Decimal = Decimal(1)
+    preco_unit_centavos: int = 0
+    desconto_centavos: int = 0
+    observacao: str = ""
+    adicionais: list[dict] = field(default_factory=list)  # [{'adicionalId', 'nome', 'precoCentavos'}]
+    enviado_cozinha: bool = False
+
+    def total_item(self) -> int:
+        return totais_mod.total_item(ItemCalc(
+            qtd=self.qtd, preco_unit=self.preco_unit_centavos,
+            desconto=self.desconto_centavos,
+            adicionais=tuple(a["precoCentavos"] for a in self.adicionais),
+        ))
+
+
 @QmlElement
 class CarrinhoModel(QAbstractListModel):
-    # TODO(04): add/remove/update de itens, adicionais, observação, totais como Property
+    # Sinais de totais
+    totaisAlterados = Signal()
+
+    def __init__(self, conn: sqlite3.Connection | None = None, parent=None):
+        super().__init__(parent)
+        self._conn = conn
+        self._itens: list[CarrinhoItem] = []
+        self._pedido_id: int | None = None
+        self._desconto_total = 0
+        self._taxa_servico_pct = None  # None = removida; valor = percentual
+        self._totais = totais_mod.Totais(subtotal=0, desconto=0, taxa_servico=0, total=0)
+
+    # ---------- Propriedades QML (totais) ----------
+
+    @Property(int, notify=totaisAlterados)
+    def subtotalCentavos(self) -> int:
+        return self._totais.subtotal
+
+    @Property(str, notify=totaisAlterados)
+    def subtotalTexto(self) -> str:
+        return formatar_brl(self._totais.subtotal)
+
+    @Property(int, notify=totaisAlterados)
+    def descontoCentavos(self) -> int:
+        return self._totais.desconto
+
+    @Property(str, notify=totaisAlterados)
+    def descontoTexto(self) -> str:
+        return formatar_brl(self._totais.desconto)
+
+    @Property(int, notify=totaisAlterados)
+    def taxaServicoCentavos(self) -> int:
+        return self._totais.taxa_servico
+
+    @Property(str, notify=totaisAlterados)
+    def taxaServicoTexto(self) -> str:
+        return formatar_brl(self._totais.taxa_servico)
+
+    @Property(int, notify=totaisAlterados)
+    def totalCentavos(self) -> int:
+        return self._totais.total
+
+    @Property(str, notify=totaisAlterados)
+    def totalTexto(self) -> str:
+        return formatar_brl(self._totais.total)
+
+    # ---------- Qt model interface ----------
+
     def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:
-        return 0
+        if parent.isValid():
+            return 0
+        return len(self._itens)
 
     def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole):
+        if not index.isValid() or index.row() >= len(self._itens):
+            return None
+        item = self._itens[index.row()]
+        if role == CarrinhoRoles.ProdutoId:
+            return item.produto_id
+        if role == CarrinhoRoles.Nome:
+            return item.nome
+        if role == CarrinhoRoles.Qtd:
+            return float(item.qtd)
+        if role == CarrinhoRoles.PrecoUnitCentavos:
+            return item.preco_unit_centavos
+        if role == CarrinhoRoles.PrecoUnitTexto:
+            return formatar_brl(item.preco_unit_centavos)
+        if role == CarrinhoRoles.SubtotalCentavos:
+            return item.total_item()
+        if role == CarrinhoRoles.SubtotalTexto:
+            return formatar_brl(item.total_item())
+        if role == CarrinhoRoles.Observacao:
+            return item.observacao
+        if role == CarrinhoRoles.Adicionais:
+            return [dict(a) for a in item.adicionais]
+        if role == CarrinhoRoles.EnviadoCozinha:
+            return item.enviado_cozinha
+        if role == Qt.ItemDataRole.DisplayRole:
+            return item.nome
         return None
+
+    def roleNames(self) -> dict:
+        return {
+            CarrinhoRoles.ProdutoId: b"produtoId",
+            CarrinhoRoles.Nome: b"nome",
+            CarrinhoRoles.Qtd: b"qtd",
+            CarrinhoRoles.PrecoUnitCentavos: b"precoUnitCentavos",
+            CarrinhoRoles.PrecoUnitTexto: b"precoUnitTexto",
+            CarrinhoRoles.SubtotalCentavos: b"subtotalCentavos",
+            CarrinhoRoles.SubtotalTexto: b"subtotalTexto",
+            CarrinhoRoles.Observacao: b"observacao",
+            CarrinhoRoles.Adicionais: b"adicionais",
+            CarrinhoRoles.EnviadoCozinha: b"enviadoCozinha",
+        }
+
+    # ---------- Slots QML ----------
+
+    @Slot(int, float)
+    def adicionar(self, produto_id: int, qtd: float = 1.0):
+        """Adiciona produto ao carrinho. qtd vem do QML como float → Decimal(str())."""
+        # Busca info do produto
+        if self._conn is None:
+            return
+        from src.db.repos import produtos as produtos_repo
+        p = produtos_repo.obter_produto(self._conn, produto_id)
+        # Se já existe item com mesmo produto E mesma obs vazia, incrementa qtd
+        for i, item in enumerate(self._itens):
+            if item.produto_id == produto_id and not item.observacao and not item.enviado_cozinha:
+                self.alterarQuantidade(i, float(item.qtd + Decimal(str(qtd))))
+                return
+        novo = CarrinhoItem(
+            produto_id=p.id, nome=p.nome, qtd=Decimal(str(qtd)),
+            preco_unit_centavos=p.preco_centavos,
+        )
+        self.beginInsertRows(QModelIndex(), len(self._itens), len(self._itens))
+        self._itens.append(novo)
+        self.endInsertRows()
+        self._recalcular_e_persistir()
+
+    @Slot(int)
+    def remover(self, row: int):
+        if row < 0 or row >= len(self._itens):
+            return
+        item = self._itens[row]
+        if item.enviado_cozinha:
+            # Item já na cozinha: não apaga, cancela com motivo
+            self._cancelar_item_enviado(row, "removido do carrinho")
+            return
+        self.beginRemoveRows(QModelIndex(), row, row)
+        del self._itens[row]
+        self.endRemoveRows()
+        self._recalcular_e_persistir()
+
+    @Slot(int, float)
+    def alterarQuantidade(self, row: int, qtd: float):
+        if row < 0 or row >= len(self._itens):
+            return
+        item = self._itens[row]
+        if item.enviado_cozinha:
+            self._cancelar_item_enviado(row, "quantidade alterada após envio")
+            return
+        if qtd <= 0:
+            self.remover(row)
+            return
+        item.qtd = Decimal(str(qtd))
+        idx = self.index(row, 0)
+        self.dataChanged.emit(idx, idx)
+        self._recalcular_e_persistir()
+
+    @Slot(int, int)
+    def aplicarDescontoItem(self, row: int, centavos: int):
+        if row < 0 or row >= len(self._itens):
+            return
+        self._itens[row].desconto_centavos = centavos
+        idx = self.index(row, 0)
+        self.dataChanged.emit(idx, idx)
+        self._recalcular_e_persistir()
+
+    @Slot(int, str)
+    def definirObservacao(self, row: int, texto: str):
+        if row < 0 or row >= len(self._itens):
+            return
+        self._itens[row].observacao = texto
+        idx = self.index(row, 0)
+        self.dataChanged.emit(idx, idx)
+        self._recalcular_e_persistir()
+
+    @Slot(int, int)
+    def adicionarAdicional(self, row: int, adicional_id: int):
+        if row < 0 or row >= len(self._itens):
+            return
+        if self._conn is None:
+            return
+        from src.db.repos import produtos as produtos_repo
+        # Busca adicional
+        for adv in produtos_repo.listar_adicionais(self._conn):
+            if adv.id == adicional_id:
+                self._itens[row].adicionais.append({
+                    "adicionalId": adv.id, "nome": adv.nome,
+                    "precoCentavos": adv.preco_centavos,
+                })
+                idx = self.index(row, 0)
+                self.dataChanged.emit(idx, idx)
+                self._recalcular_e_persistir()
+                return
+
+    @Slot()
+    def limpar(self):
+        self.beginResetModel()
+        self._itens.clear()
+        self._pedido_id = None
+        self.endResetModel()
+        self._recalcular_e_persistir()
+
+    @Slot(int)
+    def carregarPedido(self, pedido_id: int):
+        """Carrega um pedido existente no carrinho."""
+        if self._conn is None:
+            return
+        pedido = pedidos_repo.obter_pedido(self._conn, pedido_id)
+        self.beginResetModel()
+        self._itens.clear()
+        self._pedido_id = pedido_id
+        for it in pedido.itens:
+            if it.cancelado_em:
+                continue
+            self._itens.append(CarrinhoItem(
+                produto_id=it.produto_id, nome=it.nome_produto,
+                qtd=it.quantidade, preco_unit_centavos=it.preco_unitario_centavos,
+                desconto_centavos=it.desconto_centavos,
+                observacao=it.observacao or "",
+                adicionais=[{"adicionalId": a.get("adicional_id"), "nome": a["nome"],
+                              "precoCentavos": a["preco_centavos"]} for a in it.adicionais],
+            ))
+        self.endResetModel()
+        self._desconto_total = pedido.desconto_centavos
+        self._recalcular_totais()
+
+    @Slot()
+    def enviarParaCozinha(self):
+        """Marca itens como enviados e persiste. A impressão é assíncrona (plano 07)."""
+        if self._conn is None or self._pedido_id is None:
+            return
+        item_ids = []
+        for i, item in enumerate(self._itens):
+            if not item.enviado_cozinha:
+                item.enviado_cozinha = True
+                idx = self.index(i, 0)
+                self.dataChanged.emit(idx, idx, [CarrinhoRoles.EnviadoCozinha])
+        self._persistir()
+
+    # ---------- Interno ----------
+
+    def set_connection(self, conn: sqlite3.Connection):
+        self._conn = conn
+
+    def definirDescontoTotal(self, centavos: int):
+        self._desconto_total = centavos
+        self._recalcular_e_persistir()
+
+    def alternarTaxaServico(self, ativo: bool):
+        self._taxa_servico_pct = 10 if ativo else None
+        self._recalcular_e_persistir()
+
+    def _recalcular_totais(self):
+        itens_calc = [
+            ItemCalc(
+                qtd=i.qtd, preco_unit=i.preco_unit_centavos,
+                desconto=i.desconto_centavos,
+                adicionais=tuple(a["precoCentavos"] for a in i.adicionais),
+            )
+            for i in self._itens
+        ]
+        self._totais = totais_mod.calcular(
+            itens_calc, desconto_total=self._desconto_total,
+            taxa_servico_pct=self._taxa_servico_pct,
+        )
+        self.totaisAlterados.emit()
+
+    def _recalcular_e_persistir(self):
+        self._recalcular_totais()
+        self._persistir()
+
+    def _persistir(self):
+        """Grava o carrinho como rascunho do pedido no SQLite."""
+        if self._conn is None:
+            return
+        if self._pedido_id is None:
+            # Cria pedido balcão se ainda não existir (precisa de turno aberto)
+            from src.db.repos import caixa as caixa_repo
+            turno = caixa_repo.turno_aberto(self._conn)
+            if turno is None:
+                return  # sem turno aberto, não persiste
+            self._pedido_id = pedidos_repo.abrir_pedido(self._conn, "balcao", turno.id)
+        # Remove itens antigos e reinsere (simples para rascunho)
+        with self._conn:
+            self._conn.execute("DELETE FROM itens_pedido WHERE pedido_id = ?", (self._pedido_id,))
+            for item in self._itens:
+                iid = pedidos_repo.adicionar_item(
+                    self._conn, self._pedido_id, item.produto_id, item.qtd,
+                    item.preco_unit_centavos, item.desconto_centavos,
+                    item.observacao or None,
+                    adicionais=[{"adicional_id": a.get("adicionalId"), "nome": a["nome"],
+                                  "preco_centavos": a["precoCentavos"]} for a in item.adicionais],
+                )
+                if item.enviado_cozinha:
+                    self._conn.execute(
+                        "UPDATE itens_pedido SET impresso_cozinha = 1 WHERE id = ?", (iid,)
+                    )
+        pedidos_repo.recalcular(
+            self._conn, self._pedido_id,
+            desconto_total=self._desconto_total,
+            taxa_servico_pct=self._taxa_servico_pct,
+        )
+
+    def _cancelar_item_enviado(self, row: int, motivo: str):
+        """Item já na cozinha: cancela (não apaga) e marca para reimpressão."""
+        if self._conn is None or self._pedido_id is None:
+            return
+        item = self._itens[row]
+        # Encontra o item_id no banco
+        row_db = self._conn.execute(
+            "SELECT id FROM itens_pedido WHERE pedido_id = ? AND produto_id = ? "
+            "AND cancelado_em IS NULL ORDER BY id DESC LIMIT 1",
+            (self._pedido_id, item.produto_id),
+        ).fetchone()
+        if row_db:
+            pedidos_repo.cancelar_item(self._conn, row_db["id"], motivo)
+        self.beginRemoveRows(QModelIndex(), row, row)
+        del self._itens[row]
+        self.endRemoveRows()
+        self._recalcular_e_persistir()

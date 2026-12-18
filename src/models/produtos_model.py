@@ -1,19 +1,148 @@
-"""ProdutosModel — lista com busca e filtro por categoria. Plano: docs/plans/04-models-qml.md."""
+"""ProdutosModel — lista reativa com busca e filtro por categoria. Plano 04."""
 
 from __future__ import annotations
 
-from PySide6.QtCore import QAbstractListModel, QModelIndex, Qt
+import sqlite3
+from pathlib import Path
+
+from PySide6.QtCore import QAbstractListModel, QModelIndex, Qt, QTimer, Property, Slot
 from PySide6.QtQml import QmlElement
+
+from src.db.repos import produtos as produtos_repo
+from src.domain.dinheiro import formatar_brl
 
 QML_IMPORT_NAME = "KPdv"
 QML_IMPORT_MAJOR_VERSION = 1
 
 
+class ProdutosRoles:
+    ProdutoId = Qt.ItemDataRole.UserRole + 1
+    Nome = Qt.ItemDataRole.UserRole + 2
+    CodigoInterno = Qt.ItemDataRole.UserRole + 3
+    PrecoCentavos = Qt.ItemDataRole.UserRole + 4
+    PrecoTexto = Qt.ItemDataRole.UserRole + 5
+    CategoriaId = Qt.ItemDataRole.UserRole + 6
+    Unidade = Qt.ItemDataRole.UserRole + 7
+
+
 @QmlElement
 class ProdutosModel(QAbstractListModel):
-    # TODO(04): roles + propriedades `busca` e `categoriaId` (consulta SQL, não filtro em memória)
+    def __init__(self, conn: sqlite3.Connection | None = None, parent=None):
+        super().__init__(parent)
+        self._conn = conn
+        self._itens: list[produtos_repo.Produto] = []
+        self._busca = ""
+        self._categoria_id = 0  # 0 = todas
+        self._debounce = QTimer(self)
+        self._debounce.setSingleShot(True)
+        self._debounce.setInterval(150)
+        self._debounce.timeout.connect(self._recarregar)
+
+    # ---------- Propriedades QML ----------
+
+    @Property(str, notify=lambda self: None)
+    def busca(self) -> str:
+        return self._busca
+
+    @busca.setter
+    def busca(self, valor: str):
+        if valor != self._busca:
+            self._busca = valor
+            self._debounce.start()  # debounce de 150 ms
+
+    @Property(int, notify=lambda self: None)
+    def categoriaId(self) -> int:
+        return self._categoria_id
+
+    @categoriaId.setter
+    def categoriaId(self, valor: int):
+        if valor != self._categoria_id:
+            self._categoria_id = valor
+            self._debounce.start()
+
+    @Property(int, notify=lambda self: None)
+    def count(self) -> int:
+        return len(self._itens)
+
+    # ---------- Qt model interface ----------
+
     def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:
-        return 0
+        if parent.isValid():
+            return 0
+        return len(self._itens)
 
     def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole):
+        if not index.isValid() or index.row() >= len(self._itens):
+            return None
+        item = self._itens[index.row()]
+        if role == ProdutosRoles.ProdutoId:
+            return item.id
+        if role == ProdutosRoles.Nome:
+            return item.nome
+        if role == ProdutosRoles.CodigoInterno:
+            return item.codigo_interno or ""
+        if role == ProdutosRoles.PrecoCentavos:
+            return item.preco_centavos
+        if role == ProdutosRoles.PrecoTexto:
+            return formatar_brl(item.preco_centavos)
+        if role == ProdutosRoles.CategoriaId:
+            return item.categoria_id
+        if role == ProdutosRoles.Unidade:
+            return item.unidade
+        if role == Qt.ItemDataRole.DisplayRole:
+            return item.nome
         return None
+
+    def roleNames(self) -> dict:
+        return {
+            ProdutosRoles.ProdutoId: b"produtoId",
+            ProdutosRoles.Nome: b"nome",
+            ProdutosRoles.CodigoInterno: b"codigoInterno",
+            ProdutosRoles.PrecoCentavos: b"precoCentavos",
+            ProdutosRoles.PrecoTexto: b"precoTexto",
+            ProdutosRoles.CategoriaId: b"categoriaId",
+            ProdutosRoles.Unidade: b"unidade",
+        }
+
+    # ---------- Slots QML ----------
+
+    @Slot(str, result="QVariant")
+    def produtoPorCodigo(self, codigo: str):
+        """Busca exata por código de barras ou interno (leitor de código)."""
+        if not self._conn:
+            return None
+        p = produtos_repo.por_codigo_barras(self._conn, codigo)
+        if p is None:
+            # tenta código interno
+            for item in self._itens:
+                if item.codigo_interno == codigo:
+                    return {"produtoId": item.id, "nome": item.nome,
+                            "precoCentavos": item.preco_centavos}
+            return None
+        return {"produtoId": p.id, "nome": p.nome, "precoCentavos": p.preco_centavos}
+
+    @Slot()
+    def refresh(self):
+        self._recarregar()
+
+    # ---------- Interno ----------
+
+    def set_connection(self, conn: sqlite3.Connection):
+        self._conn = conn
+        self._recarregar()
+
+    def _recarregar(self):
+        if self._conn is None:
+            return
+        self.beginResetModel()
+        if self._busca:
+            self._itens = produtos_repo.buscar_produtos(
+                self._conn, self._busca,
+                categoria_id=self._categoria_id or None,
+            )
+        else:
+            self._itens = produtos_repo.listar_produtos(
+                self._conn,
+                categoria_id=self._categoria_id or None,
+            )
+        self.endResetModel()
