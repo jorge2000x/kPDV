@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kpdv"
+version = "0.1.0"
+description = "PDV de restaurante 100% local para Linux, com NFC-e e impressão térmica ESC/POS (PySide6 + Kirigami + SQLite)"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "AGPL-3.0-or-later" }
+# PySide6 NÃO entra aqui de propósito: use o pacote da distro (mesma versão do Qt 6
+# do Kirigami instalado pelo sistema) ou um venv com --system-site-packages.
+dependencies = [
+    "keyring>=24",
+]
+
+[project.optional-dependencies]
+escpos = ["python-escpos>=3.1"]
+pynfe = ["PyNFe"]
+dev = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+include = ["src*"]
+
+[tool.setuptools.package-data]
+"src.db" = ["migrations/*.sql"]
+"src" = ["qml/*.qml"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-q"

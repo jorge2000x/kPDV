@@ -1,0 +1,21 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+build/
+dist/
+*.egg-info/
+
+# Dados sensíveis / locais — nunca versionar
+*.db
+*.db-wal
+*.db-shm
+*.pfx
+*.p12
+.env
+
+# Binários ACBrLib (baixados à parte, ver docs/plans/08-motor-fiscal-nfce.md)
+libs/*.so
+libs/*.so.*
+!libs/.gitkeep
