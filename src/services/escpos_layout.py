@@ -49,14 +49,17 @@ def selecionar_fonte(fonte: int) -> bytes:
     return ESC + b"M" + bytes([fonte])
 
 
-def codigo_pagina(numero: int) -> bytes:
-    """ESC t n — seleciona página de código ESC/POS.
+# Mapeamento codepage Python → código ESC/POS (ESC t n)
+_CODEPAGE_ESC_POS = {
+    "cp437": 0,   # USA
+    "cp850": 2,   # Multilingual
+    "cp860": 16,  # Portuguese
+}
 
-    Mapeia nomes Python de codepage para códigos ESC/POS:
-    cp860 → 16, cp850 → 2, cp437 → 0 (padrão USA).
-    """
-    mapa = {"cp860": 16, "cp850": 2, "cp437": 0}
-    codigo = mapa.get(numero if isinstance(numero, str) else "", numero if isinstance(numero, int) and numero < 256 else 0)
+
+def codigo_pagina(codepage: str = "cp860") -> bytes:
+    """ESC t n — seleciona página de código ESC/POS a partir do nome Python."""
+    codigo = _CODEPAGE_ESC_POS.get(codepage, 16)  # padrão cp860
     return ESC + b"t" + bytes([codigo])
 
 

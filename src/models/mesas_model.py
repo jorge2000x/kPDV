@@ -4,9 +4,8 @@ from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass
-from datetime import datetime
 
-from PySide6.QtCore import QAbstractListModel, QModelIndex, Qt, QTimer, Property, Slot
+from PySide6.QtCore import QAbstractListModel, QModelIndex, Qt, QTimer, Slot
 from PySide6.QtQml import QmlElement
 
 from src.domain.dinheiro import formatar_brl
@@ -43,7 +42,6 @@ class MesasModel(QAbstractListModel):
         super().__init__(parent)
         self._conn = conn
         self._mesas: list[MesaInfo] = []
-        # Atualização periódica leve (30 s) só para o tempo decorrido
         self._timer = QTimer(self)
         self._timer.setInterval(30_000)
         self._timer.timeout.connect(self._atualizar_tempo)
@@ -107,7 +105,6 @@ class MesasModel(QAbstractListModel):
     def _recarregar(self):
         if self._conn is None:
             return
-        # Query agregada: mesas LEFT JOIN pedido aberto + soma de itens
         rows = self._conn.execute(
             """SELECT m.id, m.numero, m.identificacao, m.status,
                       p.id AS pedido_id, p.criado_em, p.total_centavos,
@@ -129,7 +126,6 @@ class MesasModel(QAbstractListModel):
         self.endResetModel()
 
     def _atualizar_tempo(self):
-        # Só emite dataChanged para a role AbertaDesde (tempo decorrido)
         if not self._mesas:
             return
         for i, m in enumerate(self._mesas):

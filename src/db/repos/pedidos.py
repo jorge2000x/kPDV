@@ -25,6 +25,7 @@ class ItemPedido:
     observacao: str | None = None
     adicionais: list[dict] = field(default_factory=list)
     cancelado_em: str | None = None
+    impresso_cozinha: bool = False
 
 
 @dataclass
@@ -158,9 +159,7 @@ def listar_itens_nao_impressos(conn: sqlite3.Connection, pedido_id: int) -> list
     """Itens ainda não enviados à cozinha, agrupados por setor de impressão."""
     rows = conn.execute(
         """SELECT i.id, i.quantidade, i.observacao, i.preco_unitario_centavos,
-                  p.nome AS produto_nome, c.setor_impressao,
-                  (SELECT GROUP_CONCAT(a.nome || '|' || a.preco_centavos, ';')
-                   FROM itens_pedido_adicionais a WHERE a.item_id = i.id) AS adicionais
+                  p.nome AS produto_nome, c.setor_impressao
            FROM itens_pedido i
            JOIN produtos p ON p.id = i.produto_id
            JOIN categorias c ON c.id = p.categoria_id
@@ -170,18 +169,17 @@ def listar_itens_nao_impressos(conn: sqlite3.Connection, pedido_id: int) -> list
     ).fetchall()
     por_setor: dict[str, list[dict]] = {}
     for r in rows:
+        advs = conn.execute(
+            "SELECT nome, preco_centavos FROM itens_pedido_adicionais WHERE item_id = ? ORDER BY id",
+            (r["id"],),
+        ).fetchall()
         setor = r["setor_impressao"]
-        advs = []
-        if r["adicionais"]:
-            for par in r["adicionais"].split(";"):
-                nome, _, preco = par.partition("|")
-                advs.append({"nome": nome, "preco_centavos": int(preco)})
         por_setor.setdefault(setor, []).append({
             "item_id": r["id"],
             "produto": r["produto_nome"],
             "quantidade": r["quantidade"],
             "observacao": r["observacao"],
-            "adicionais": advs,
+            "adicionais": [{"nome": a["nome"], "preco_centavos": a["preco_centavos"]} for a in advs],
         })
     return [{"setor": s, "itens": items} for s, items in por_setor.items()]
 
@@ -270,6 +268,7 @@ def _row_para_pedido(conn: sqlite3.Connection, row: sqlite3.Row) -> Pedido:
             preco_unitario_centavos=ir["preco_unitario_centavos"],
             desconto_centavos=ir["desconto_centavos"], observacao=ir["observacao"],
             adicionais=[dict(a) for a in advs], cancelado_em=ir["cancelado_em"],
+            impresso_cozinha=bool(ir["impresso_cozinha"]),
         ))
     return Pedido(
         id=row["id"], tipo=row["tipo"], status=row["status"], mesa_id=row["mesa_id"],

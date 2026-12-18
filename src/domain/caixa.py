@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 
 @dataclass
@@ -16,7 +16,7 @@ class ResumoCaixa:
     suprimentos: int = 0
     sangrias: int = 0
     descontos: int = 0
-    taxas_servico: int = 0
+    acrescimo_centavos: int = 0
     notas_emitidas: int = 0
     notas_contingencia: int = 0
     notas_canceladas: int = 0
@@ -36,8 +36,13 @@ class ResumoCaixa:
         )
 
     @property
-    def total_cartões(self) -> int:
+    def total_cartera(self) -> int:
         return self.vendas_cartao
+
+    @property
+    def taxas_servico(self) -> int:
+        """Alias para acrescimo_centavos (taxa de serviço é registrada como/acréscimo)."""
+        return self.acrescimo_centavos
 
     def diferenca(self, contado: int) -> int:
         """contado − esperado. Positiva = sobra, negativa = falta."""
@@ -82,10 +87,9 @@ def resumir(
 
     for p in pedidos:
         r.descontos += p.get("desconto_centavos") or 0
-        r.acrescimo = getattr(r, "acrescimo", 0) + (p.get("acrescimo_centavos") or 0)
+        r.acrescimo_centavos += p.get("acrescimo_centavos") or 0
         if p["status"] == "cancelado":
             r.pedidos_cancelados += 1
-    r.taxas_servico = getattr(r, "acrescimo", 0)
 
     for n in notas:
         if n["status"] == "autorizada":

@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import sqlite3
-from pathlib import Path
 
-from PySide6.QtCore import QAbstractListModel, QModelIndex, Qt, QTimer, Property, Slot
+from PySide6.QtCore import QAbstractListModel, QModelIndex, Qt, QTimer, Property, Slot, Signal
 from PySide6.QtQml import QmlElement
 
 from src.db.repos import produtos as produtos_repo
@@ -27,6 +26,9 @@ class ProdutosRoles:
 
 @QmlElement
 class ProdutosModel(QAbstractListModel):
+    buscaChanged = Signal()
+    categoriaIdChanged = Signal()
+
     def __init__(self, conn: sqlite3.Connection | None = None, parent=None):
         super().__init__(parent)
         self._conn = conn
@@ -40,7 +42,7 @@ class ProdutosModel(QAbstractListModel):
 
     # ---------- Propriedades QML ----------
 
-    @Property(str, notify=lambda self: None)
+    @Property(str, notify=buscaChanged)
     def busca(self) -> str:
         return self._busca
 
@@ -48,9 +50,10 @@ class ProdutosModel(QAbstractListModel):
     def busca(self, valor: str):
         if valor != self._busca:
             self._busca = valor
-            self._debounce.start()  # debounce de 150 ms
+            self.buscaChanged.emit()
+            self._debounce.start()
 
-    @Property(int, notify=lambda self: None)
+    @Property(int, notify=categoriaIdChanged)
     def categoriaId(self) -> int:
         return self._categoria_id
 
@@ -58,9 +61,10 @@ class ProdutosModel(QAbstractListModel):
     def categoriaId(self, valor: int):
         if valor != self._categoria_id:
             self._categoria_id = valor
+            self.categoriaIdChanged.emit()
             self._debounce.start()
 
-    @Property(int, notify=lambda self: None)
+    @Property(int, notify=lambda: None)
     def count(self) -> int:
         return len(self._itens)
 
@@ -112,14 +116,13 @@ class ProdutosModel(QAbstractListModel):
         if not self._conn:
             return None
         p = produtos_repo.por_codigo_barras(self._conn, codigo)
-        if p is None:
-            # tenta código interno
-            for item in self._itens:
-                if item.codigo_interno == codigo:
-                    return {"produtoId": item.id, "nome": item.nome,
-                            "precoCentavos": item.preco_centavos}
-            return None
-        return {"produtoId": p.id, "nome": p.nome, "precoCentavos": p.preco_centavos}
+        if p is not None:
+            return {"produtoId": p.id, "nome": p.nome, "precoCentavos": p.preco_centavos}
+        for item in self._itens:
+            if item.codigo_interno == codigo:
+                return {"produtoId": item.id, "nome": item.nome,
+                        "precoCentavos": item.preco_centavos}
+        return None
 
     @Slot()
     def refresh(self):

@@ -43,10 +43,11 @@ class ResultadoPagamento:
 def validar(pagamentos: list[Pagamento], total: int) -> ResultadoPagamento:
     """Valida lista de pagamentos contra o total.
 
-    - restante = total − Σ valor (deve chegar a 0)
+    Regras:
+    - restante = total − Σ valor (deve chegar a 0 para quitar)
     - troco só existe se houver dinheiro e Σ valor > total
     - troco ≤ valor pago em dinheiro (não se dá troco de cartão/Pix)
-    - cartão/Pix não pode exceder o restante
+    - cada pagamento não-dinheiro não pode exceder o restante na hora em que é applied
     """
     erros: list[str] = []
     if total < 0:
@@ -55,19 +56,19 @@ def validar(pagamentos: list[Pagamento], total: int) -> ResultadoPagamento:
         return ResultadoPagamento(restante=total, erros=["nenhum pagamento informado"])
 
     soma = sum(p.valor for p in pagamentos)
-    resto = total - soma
 
-    # Cartões/Pix não podem exceder o restante (exceto o último que pode ser dinheiro com troco).
-    acumular = 0
-    for i, p in enumerate(pagamentos):
-        acumular += p.valor
-        if p.forma != "dinheiro" and acumular > total:
+    # Verifica se cada pagamento não-dinheiro respeitou o restante na hora
+    restante_acumulado = total
+    for p in pagamentos:
+        if p.forma != "dinheiro" and p.valor > restante_acumulado:
             erros.append(
-                f"{p.forma} excede o total da conta "
-                f"({acumular} > {total}); troco só é possível com dinheiro"
+                f"{p.forma} de {p.valor} excede o restante de {restante_acumulado}; "
+                "troco só é possível com dinheiro"
             )
+        restante_acumulado -= p.valor
 
     troco = 0
+    restante = total - soma
     if soma > total:
         valor_dinheiro = sum(p.valor for p in pagamentos if p.forma == "dinheiro")
         if valor_dinheiro == 0:
@@ -78,9 +79,10 @@ def validar(pagamentos: list[Pagamento], total: int) -> ResultadoPagamento:
                 erros.append(
                     f"troco ({troco}) maior que o valor em dinheiro ({valor_dinheiro})"
                 )
-        resto = 0  # com troco, a conta está quitada
+        # Com troco, a conta está quitada (restante = 0) mesmo que soma > total
+        restante = 0
 
-    return ResultadoPagamento(restante=max(resto, 0), troco=troco, erros=erros)
+    return ResultadoPagamento(restante=max(restante, 0), troco=troco, erros=erros)
 
 
 def dividir_igualmente(total: int, n: int) -> list[int]:
