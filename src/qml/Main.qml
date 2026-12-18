@@ -1,6 +1,8 @@
 import QtQuick
 import QtQuick.Controls as QQC2
+import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
+import KPdv
 
 Kirigami.ApplicationWindow {
     id: root
@@ -8,6 +10,11 @@ Kirigami.ApplicationWindow {
     title: "kPDV"
     width: 1100
     height: 720
+
+    // Controllers injetados via context property (definidos em main.py)
+    property var pdvController: null
+    property var caixaController: null
+    property var configController: null
 
     function irPara(pagina) {
         root.pageStack.clear()
@@ -29,5 +36,24 @@ Kirigami.ApplicationWindow {
 
     pageStack.initialPage: Qt.resolvedUrl("MesasPage.qml")
 
-    // TODO(11): atalhos F2/F4/F8/F9/Esc e indicador de status SEFAZ/contingência no rodapé
+    // Atalhos globais (plano 11)
+    Shortcut { sequence: "F2"; context: Qt.ApplicationShortcut; onActivated: { if (root.pdvController) root.pdvController.novaVendaBalcao(); root.irPara("VendaPage.qml") } }
+    Shortcut { sequence: "F4"; context: Qt.ApplicationShortcut; onActivated: { root.irPara("VendaPage.qml"); /* foca busca na VendaPage */ } }
+    Shortcut { sequence: "F8"; context: Qt.ApplicationShortcut; onActivated: root.irPara("FechamentoPage.qml") }
+    Shortcut { sequence: "F9"; context: Qt.ApplicationShortcut; onActivated: { if (root.pageStack.currentItem && root.pageStack.currentItem.fecharEEmitir) root.pageStack.currentItem.fecharEEmitir() } }
+    Shortcut { sequence: "Esc"; context: Qt.ApplicationShortcut; onActivated: { if (root.pageStack.depth > 1) root.pageStack.pop() } }
+
+    // Barra de status no rodapé (plano 11)
+    footer: Kirigami.InlineMessage {
+        visible: true
+        type: Kirigami.MessageType.Information
+        text: {
+            var parts = []
+            if (root.caixaController) {
+                parts.push(root.caixaController.turnoAberto ? "Caixa aberto" : "Caixa fechado")
+            }
+            parts.push("SEFAZ: verificar")
+            return parts.join("  |  ")
+        }
+    }
 }

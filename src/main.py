@@ -38,6 +38,29 @@ def main() -> int:
     if extra_qml:
         engine.addImportPath(extra_qml)
 
+    # Instanciar controllers e expô-los ao QML como context properties
+    from src.controllers.pdv_controller import PdvController
+    from src.controllers.caixa_controller import CaixaController
+    from src.controllers.config_controller import ConfigController
+    from src.models.produtos_model import ProdutosModel
+    from src.models.mesas_model import MesasModel
+    from src.models.carrinho_model import CarrinhoModel
+
+    pdv = PdvController(conn)
+    caixa = CaixaController(conn)
+    config_ctrl = ConfigController(conn)
+    produtos_model = ProdutosModel(conn)
+    mesas_model = MesasModel(conn)
+    carrinho_model = CarrinhoModel(conn)
+
+    ctx = engine.rootContext()
+    ctx.setContextProperty("pdvController", pdv)
+    ctx.setContextProperty("caixaController", caixa)
+    ctx.setContextProperty("configController", config_ctrl)
+    ctx.setContextProperty("produtosModel", produtos_model)
+    ctx.setContextProperty("mesasModel", mesas_model)
+    ctx.setContextProperty("carrinhoModel", carrinho_model)
+
     engine.load(QUrl.fromLocalFile(str(QML_DIR / "Main.qml")))
     if not engine.rootObjects():
         conn.close()

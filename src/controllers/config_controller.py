@@ -1,9 +1,15 @@
-"""ConfigController — A1 (.pfx), CSC, impressoras, série NFC-e. Plano: docs/plans/12-configuracao-seguranca.md."""
+"""ConfigController — emitente, certificado, CSC, impressoras. Plano 12/11."""
 
 from __future__ import annotations
 
-from PySide6.QtCore import QObject
+import sqlite3
+
+from PySide6.QtCore import QObject, Property, Slot, Signal
 from PySide6.QtQml import QmlElement
+
+from src.db.repos import config_emitente as config_repo
+from src.db.repos import parametros as parametros_repo
+from src.domain.erros import RegraDeNegocioError
 
 QML_IMPORT_NAME = "KPdv"
 QML_IMPORT_MAJOR_VERSION = 1
@@ -11,5 +17,130 @@ QML_IMPORT_MAJOR_VERSION = 1
 
 @QmlElement
 class ConfigController(QObject):
-    # TODO(12): carregar/salvar emitente, importar certificado, testar impressora, testar SEFAZ
-    pass
+    configAlterada = Signal()
+    erro = Signal(str)
+    sucesso = Signal(str)
+
+    def __init__(self, conn: sqlite3.Connection | None = None, parent=None):
+        super().__init__(parent)
+        self._conn = conn
+        self._config: dict = {}
+
+    def set_connection(self, conn: sqlite3.Connection):
+        self._conn = conn
+        self.carregar()
+
+    @Slot()
+    def carregar(self):
+        if self._conn is None:
+            return
+        cfg = config_repo.obter(self._conn)
+        self._config = {
+            "razao_social": cfg.razao_social,
+            "nome_fantasia": cfg.nome_fantasia,
+            "cnpj": cfg.cnpj,
+            "inscricao_estadual": cfg.inscricao_estadual,
+            "crt": cfg.crt,
+            "uf": cfg.uf,
+            "codigo_municipio_ibge": cfg.codigo_municipio_ibge,
+            "logradouro": cfg.logradouro,
+            "numero": cfg.numero,
+            "bairro": cfg.bairro,
+            "cep": cfg.cep,
+            "ambiente": cfg.ambiente,
+            "serie_nfce": cfg.serie_nfce,
+            "proximo_numero_nfce": cfg.proximo_numero_nfce,
+            "csc_id": cfg.csc_id or "",
+            "impressora_caixa_tipo": cfg.impressora_caixa_tipo,
+            "impressora_caixa_destino": cfg.impressora_caixa_destino or "",
+            "impressora_cozinha_tipo": cfg.impressora_cozinha_tipo,
+            "impressora_cozinha_destino": cfg.impressora_cozinha_destino or "",
+        }
+        self.configAlterada.emit()
+
+    @Slot(str, str, str, str, int, str, str, str, str, str, str, int, int)
+    def salvarEmitente(self, razao: str, fantasia: str, cnpj: str, ie: str, crt: int,
+                        uf: str, municipio: str, logradouro: str, numero: str,
+                        bairro: str, cep: str, ambiente: int, serie: int):
+        if self._conn is None:
+            return
+        try:
+            cfg = config_repo.ConfigEmitente(
+                razao_social=razao, nome_fantasia=fantasia, cnpj=cnpj,
+                inscricao_estadual=ie, crt=crt, uf=uf,
+                codigo_municipio_ibge=municipio, logradouro=logradouro,
+                numero=numero, bairro=bairro, cep=cep,
+                ambiente=ambiente, serie_nfce=serie,
+            )
+            # Preserva campos que não são editados aqui
+            atual = config_repo.obter(self._conn)
+            cfg.proximo_numero_nfce = atual.proximo_numero_nfce
+            cfg.csc_id = atual.csc_id
+            cfg.csc_token = atual.csc_token
+            cfg.caminho_certificado_a1 = atual.caminho_certificado_a1
+            cfg.senha_certificado_a1 = atual.senha_certificado_a1
+            cfg.impressora_caixa_tipo = atual.impressora_caixa_tipo
+            cfg.impressora_caixa_destino = atual.impressora_caixa_destino
+            cfg.impressora_cozinha_tipo = atual.impressora_cozinha_tipo
+            cfg.impressora_cozinha_destino = atual.impressora_cozinha_destino
+            config_repo.salvar(self._conn, cfg)
+            self.carregar()
+            self.sucesso.emit("Emitente salvo com sucesso")
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    @Slot(str, str)
+    def salvarCsc(self, csc_id: str, csc_token: str):
+        if self._conn is None:
+            return
+        cfg = config_repo.obter(self._conn)
+        cfg.csc_id = csc_id
+        cfg.csc_token = csc_token
+        config_repo.salvar(self._conn, cfg)
+        self.carregar()
+        self.sucesso.emit("CSC salvo")
+
+    @Slot(str, str, str, str)
+    def salvarImpressoras(self, caixa_tipo: str, caixa_destino: str,
+                           cozinha_tipo: str, cozinha_destino: str):
+        if self._conn is None:
+            return
+        cfg = config_repo.obter(self._conn)
+        cfg.impressora_caixa_tipo = caixa_tipo
+        cfg.impressora_caixa_destino = caixa_destino or None
+        cfg.impressora_cozinha_tipo = cozinha_tipo
+        cfg.impressora_cozinha_destino = cozinha_destino or None
+        config_repo.salvar(self._conn, cfg)
+        self.carregar()
+        self.sucesso.emit("Impressoras salvas")
+
+    @Slot(str, str)
+    def salvarParametro(self, chave: str, valor: str):
+        if self._conn is None:
+            return
+        parametros_repo.definir(self._conn, chave, valor)
+        self.sucesso.emit(f"Parâmetro {chave} salvo")
+
+    @Slot(result="QVariant")
+    def obterParametro(self, chave: str, padrao: str = ""):
+        if self._conn is None:
+            return padrao
+        return parametros_repo.obter(self._conn, chave, padrao) or padrao
+
+    # ---------- Properties ----------
+
+    @Property("QVariantMap", notify=configAlterada)
+    def config(self) -> dict:
+        return self._config
+
+    @Property(int, notify=configAlterada)
+    def proximoNumeroNfce(self) -> int:
+        return self._config.get("proximo_numero_nfce", 1)
+
+    @Property(int, notify=configAlterada)
+    def serieNfce(self) -> int:
+        return self._config.get("serie_nfce", 1)
+
+    @Property(int, notify=configAlterada)
+    def ambiente(self) -> int:
+        return self._config.get("ambiente", 2)
