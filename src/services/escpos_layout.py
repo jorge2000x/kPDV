@@ -100,8 +100,7 @@ def linha(esq: str, dir: str, largura: int = 48, codepage: str = "cp860") -> byt
     esq_b = texto(esq, codepage)
     dir_b = texto(dir, codepage)
     espaço = largura - len(esq_b) - len(dir_b)
-    if espaço < 1:
-        espaço = 1
+    espaço = max(espaço, 1)
     return esq_b + b" " * espaço + dir_b + LF
 
 

@@ -11,7 +11,6 @@ from src.domain import contingencia as cont
 from src.domain import ibs_cbs
 from src.domain.erros import ValidationError
 
-
 NOW = datetime(2026, 12, 18, 14, 0, 0)
 
 

@@ -10,7 +10,6 @@ from datetime import datetime, timedelta
 
 from src.domain.erros import RegraDeNegocioError, ValidationError
 
-
 # ---------- Hash de senha / PIN ----------
 
 def hash_senha(senha: str, salt: bytes | None = None) -> str:

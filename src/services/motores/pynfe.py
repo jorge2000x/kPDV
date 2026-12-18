@@ -304,8 +304,7 @@ class PyNfeMotor:
             if self._ambiente == 1:
                 url = "https://nfe.svrs.rs.gov.br/ws/recepcaoevento/RecepcaoEvento4"
 
-            cuf = "25"  # PB
-            ano = datetime.now().strftime("%y")
+            datetime.now().strftime("%y")
             evento = f"""<?xml version="1.0" encoding="UTF-8"?>
 <envEvento xmlns="{NS_NFE}" versao="1.00">
   <idLote>1</idLote>

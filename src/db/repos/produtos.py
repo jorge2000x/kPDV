@@ -8,7 +8,6 @@ from dataclasses import dataclass
 from src.db.database import transaction
 from src.domain.erros import DuplicateError, RegraDeNegocioError, ResourceNotFoundError
 
-
 # ---------- Categorias ----------
 
 @dataclass

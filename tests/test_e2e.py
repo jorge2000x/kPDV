@@ -14,7 +14,6 @@ from src.db.repos import pedidos as pedidos_repo
 from src.db.repos import produtos as produtos_repo
 from src.db.repos import usuarios as usuarios_repo
 from src.domain import pagamento as pgto
-from src.domain.totais import ItemCalc
 
 
 @pytest.fixture()
@@ -46,8 +45,8 @@ def test_fluxo_completo_venda(conn):
     assert mesa.status == "ocupada"
 
     # 3. Adicionar itens
-    pedidos_repo.adicionar_item(conn, pedido_id, pid1, Decimal("2"), 1990)
-    pedidos_repo.adicionar_item(conn, pedido_id, pid2, Decimal("1"), 500)
+    pedidos_repo.adicionar_item(conn, pedido_id, pid1, Decimal(2), 1990)
+    pedidos_repo.adicionar_item(conn, pedido_id, pid2, Decimal(1), 500)
 
     # 4. Recalcular com desconto e taxa
     totais = pedidos_repo.recalcular(

@@ -75,7 +75,7 @@ class TestPedidosRepo:
 
     def test_adicionar_item_e_recalcular(self, conn, turno_id, produto_id):
         pid = pedidos_repo.abrir_pedido(conn, "balcao", turno_id)
-        pedidos_repo.adicionar_item(conn, pid, produto_id, Decimal("2"), 1990)
+        pedidos_repo.adicionar_item(conn, pid, produto_id, Decimal(2), 1990)
         t = pedidos_repo.recalcular(conn, pid)
         assert t.subtotal == 3980
         assert t.total == 3980
@@ -86,7 +86,7 @@ class TestPedidosRepo:
     def test_adicionar_item_com_adicional(self, conn, turno_id, produto_id):
         pid = pedidos_repo.abrir_pedido(conn, "balcao", turno_id)
         pedidos_repo.adicionar_item(
-            conn, pid, produto_id, Decimal("1"), 1990,
+            conn, pid, produto_id, Decimal(1), 1990,
             adicionais=[{"adicional_id": None, "nome": "Bacon", "preco_centavos": 500}],
         )
         t = pedidos_repo.recalcular(conn, pid)
@@ -94,14 +94,14 @@ class TestPedidosRepo:
 
     def test_cancelar_item(self, conn, turno_id, produto_id):
         pid = pedidos_repo.abrir_pedido(conn, "balcao", turno_id)
-        iid = pedidos_repo.adicionar_item(conn, pid, produto_id, Decimal("1"), 1990)
+        iid = pedidos_repo.adicionar_item(conn, pid, produto_id, Decimal(1), 1990)
         pedidos_repo.cancelar_item(conn, iid, "cliente desistiu")
         t = pedidos_repo.recalcular(conn, pid)
         assert t.subtotal == 0
 
     def test_fechar_pedido_com_pagamento(self, conn, turno_id, mesa_id, produto_id):
         pid = pedidos_repo.abrir_pedido(conn, "salao", turno_id, mesa_id=mesa_id)
-        pedidos_repo.adicionar_item(conn, pid, produto_id, Decimal("1"), 1990)
+        pedidos_repo.adicionar_item(conn, pid, produto_id, Decimal(1), 1990)
         pedidos_repo.recalcular(conn, pid)
         resultado = pedidos_repo.fechar_pedido(
             conn, pid, [pgto.Pagamento("dinheiro", 2000)]
@@ -114,14 +114,14 @@ class TestPedidosRepo:
 
     def test_fechar_pedido_pagamento_insuficiente(self, conn, turno_id, produto_id):
         pid = pedidos_repo.abrir_pedido(conn, "balcao", turno_id)
-        pedidos_repo.adicionar_item(conn, pid, produto_id, Decimal("1"), 1990)
+        pedidos_repo.adicionar_item(conn, pid, produto_id, Decimal(1), 1990)
         pedidos_repo.recalcular(conn, pid)
         with pytest.raises(RegraDeNegocioError):
             pedidos_repo.fechar_pedido(conn, pid, [pgto.Pagamento("pix", 1000)])
 
     def test_fechar_pedido_ja_fechado(self, conn, turno_id, produto_id):
         pid = pedidos_repo.abrir_pedido(conn, "balcao", turno_id)
-        pedidos_repo.adicionar_item(conn, pid, produto_id, Decimal("1"), 1990)
+        pedidos_repo.adicionar_item(conn, pid, produto_id, Decimal(1), 1990)
         pedidos_repo.recalcular(conn, pid)
         pedidos_repo.fechar_pedido(conn, pid, [pgto.Pagamento("dinheiro", 1990)])
         with pytest.raises(StateError):
@@ -142,7 +142,7 @@ class TestPedidosRepo:
 
     def test_listar_itens_nao_impressos(self, conn, turno_id, categoria_id, produto_id):
         pid = pedidos_repo.abrir_pedido(conn, "balcao", turno_id)
-        pedidos_repo.adicionar_item(conn, pid, produto_id, Decimal("1"), 1990, observacao="sem cebola")
+        pedidos_repo.adicionar_item(conn, pid, produto_id, Decimal(1), 1990, observacao="sem cebola")
         grupos = pedidos_repo.listar_itens_nao_impressos(conn, pid)
         assert len(grupos) == 1
         assert grupos[0]["setor"] == "cozinha"
@@ -205,7 +205,7 @@ class TestCaixaRepo:
 
     def test_resumo_com_venda_fechada(self, conn, usuario_id, turno_id, produto_id):
         pid = pedidos_repo.abrir_pedido(conn, "balcao", turno_id)
-        pedidos_repo.adicionar_item(conn, pid, produto_id, Decimal("1"), 1990)
+        pedidos_repo.adicionar_item(conn, pid, produto_id, Decimal(1), 1990)
         pedidos_repo.recalcular(conn, pid)
         pedidos_repo.fechar_pedido(conn, pid, [pgto.Pagamento("dinheiro", 2000)])
         resumo = caixa_repo.resumir_turno(conn, turno_id)

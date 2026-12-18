@@ -4,16 +4,14 @@ from __future__ import annotations
 
 import sqlite3
 from decimal import Decimal
-from pathlib import Path
 
-from PySide6.QtCore import QObject, Property, Slot, Signal, QThreadPool
+from PySide6.QtCore import Property, QObject, QThreadPool, Signal, Slot
 from PySide6.QtQml import QmlElement
 
+from src.db.repos import auditoria as auditoria_repo
 from src.db.repos import caixa as caixa_repo
-from src.db.repos import mesas as mesas_repo
 from src.db.repos import pedidos as pedidos_repo
 from src.db.repos import produtos as produtos_repo
-from src.db.repos import auditoria as auditoria_repo
 from src.domain import pagamento as pgto
 from src.domain import seguranca as seg
 from src.domain.erros import RegraDeNegocioError

@@ -7,7 +7,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 _UM = Decimal(1)
 
 
-def _para_decimal(valor: Decimal | int | float | str) -> Decimal:
+def _para_decimal(valor: Decimal | float | str) -> Decimal:
     # str(float) evita artefatos binários: Decimal(0.1) != Decimal("0.1")
     return valor if isinstance(valor, Decimal) else Decimal(str(valor))
 
@@ -16,12 +16,12 @@ def _arredondar(valor: Decimal) -> int:
     return int(valor.quantize(_UM, rounding=ROUND_HALF_UP))
 
 
-def multiplicar_centavos(preco_centavos: int, quantidade: Decimal | int | float | str) -> int:
+def multiplicar_centavos(preco_centavos: int, quantidade: Decimal | float | str) -> int:
     """Total de um item: ``preço × quantidade`` arredondado ao centavo (ex.: 0,350 kg)."""
     return _arredondar(Decimal(preco_centavos) * _para_decimal(quantidade))
 
 
-def aplicar_percentual(valor_centavos: int, percentual: Decimal | int | float | str) -> int:
+def aplicar_percentual(valor_centavos: int, percentual: Decimal | float | str) -> int:
     """``valor × percentual%`` arredondado ao centavo (ex.: taxa de serviço de 10%)."""
     return _arredondar(Decimal(valor_centavos) * _para_decimal(percentual) / Decimal(100))
 

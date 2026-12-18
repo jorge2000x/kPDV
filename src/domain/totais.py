@@ -34,7 +34,7 @@ def total_item(item: ItemCalc) -> int:
 
 
 def calcular(itens: list[ItemCalc], desconto_total: int = 0,
-             taxa_servico_pct: Decimal | int | float | str | None = None) -> Totais:
+             taxa_servico_pct: Decimal | float | str | None = None) -> Totais:
     """Ordem: subtotal = Σ total_item → − desconto_total → taxa sobre (subtotal − desconto) → total."""
     subtotal = sum(total_item(i) for i in itens)
     if desconto_total < 0:

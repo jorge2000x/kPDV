@@ -12,13 +12,16 @@ from pathlib import Path
 # Precisa estar definido ANTES de criar a aplicação/engine.
 os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "org.kde.desktop")
 
-from PySide6.QtCore import QUrl  # noqa: E402
-from PySide6.QtQml import QQmlApplicationEngine  # noqa: E402
-from PySide6.QtWidgets import QApplication  # noqa: E402  (qqc2-desktop-style exige QApplication)
+from PySide6.QtCore import QUrl
+from PySide6.QtQml import QQmlApplicationEngine
+from PySide6.QtWidgets import QApplication
 
-from src import config  # noqa: E402
-from src import controllers, models  # noqa: E402,F401  (importar registra os @QmlElement)
-from src.db import database  # noqa: E402
+from src import (  # noqa: F401  (importar registra os @QmlElement)
+    config,
+    controllers,
+    models,
+)
+from src.db import database
 
 QML_DIR = Path(__file__).parent / "qml"
 
@@ -38,13 +41,13 @@ def main() -> int:
         engine.addImportPath(extra_qml)
 
     # Instanciar controllers e models
-    from src.controllers.pdv_controller import PdvController
+    from src.controllers.auth_controller import AuthController
     from src.controllers.caixa_controller import CaixaController
     from src.controllers.config_controller import ConfigController
-    from src.controllers.auth_controller import AuthController
-    from src.models.produtos_model import ProdutosModel
-    from src.models.mesas_model import MesasModel
+    from src.controllers.pdv_controller import PdvController
     from src.models.carrinho_model import CarrinhoModel
+    from src.models.mesas_model import MesasModel
+    from src.models.produtos_model import ProdutosModel
 
     auth = AuthController(conn)
     pdv = PdvController(conn)
@@ -93,6 +96,7 @@ def main() -> int:
 
     # Backup agendado diário (04:00) — plano 13
     from PySide6.QtCore import QTimer
+
     from src.services import backup_service
     backup_timer = QTimer()
     backup_timer.setInterval(24 * 60 * 60 * 1000)  # 24h

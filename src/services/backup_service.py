@@ -7,8 +7,8 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
-from src.db import database
 from src import config
+from src.db import database
 
 
 def backup_db(conn: sqlite3.Connection, diretorio: Path | None = None) -> Path:

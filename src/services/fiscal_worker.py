@@ -7,11 +7,9 @@ Regra: workers NÃO tocam em objetos da UI. Devolve resultado por sinais
 from __future__ import annotations
 
 import logging
-import sqlite3
-import time
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot
+from PySide6.QtCore import QObject, QRunnable, Signal, Slot
 
 from src.db import database
 from src.db.repos import fila_impressao as fila_repo
@@ -95,8 +93,8 @@ class EmitirNfceWorker(QRunnable):
             for item in pedido.itens:
                 if item.cancelado_em:
                     continue
+
                 from src.domain.totais import ItemCalc
-                from decimal import Decimal
                 itens_calc.append(ItemCalc(
                     qtd=item.quantidade,
                     preco_unit=item.preco_unitario_centavos,

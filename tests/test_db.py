@@ -47,10 +47,9 @@ def test_foreign_keys_sao_aplicadas(conn):
 
 
 def test_transaction_faz_rollback_em_erro(conn):
-    with pytest.raises(RuntimeError):
-        with database.transaction(conn):
-            conn.execute("INSERT INTO categorias (nome) VALUES ('Bebidas')")
-            raise RuntimeError("falha")
+    with pytest.raises(RuntimeError), database.transaction(conn):
+        conn.execute("INSERT INTO categorias (nome) VALUES ('Bebidas')")
+        raise RuntimeError("falha")
     assert conn.execute("SELECT COUNT(*) FROM categorias").fetchone()[0] == 0
 
 

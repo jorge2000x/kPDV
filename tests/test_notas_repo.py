@@ -5,8 +5,9 @@ from __future__ import annotations
 import pytest
 
 from src.db import database
-from src.db.repos import config_emitente, notas, pedidos as pedidos_repo
 from src.db.repos import caixa as caixa_repo
+from src.db.repos import notas
+from src.db.repos import pedidos as pedidos_repo
 from src.db.repos import produtos as produtos_repo
 from src.db.repos import usuarios as usuarios_repo
 from src.domain.erros import ResourceNotFoundError, StateError
@@ -28,7 +29,7 @@ def setup_completo(conn):
     pid = produtos_repo.criar_produto(conn, cid, "X-Burguer", 1990, "16810100", "102")
     pedido_id = pedidos_repo.abrir_pedido(conn, "balcao", tid)
     from decimal import Decimal
-    pedidos_repo.adicionar_item(conn, pedido_id, pid, Decimal("1"), 1990)
+    pedidos_repo.adicionar_item(conn, pedido_id, pid, Decimal(1), 1990)
     pedidos_repo.recalcular(conn, pedido_id)
     return {"pedido_id": pedido_id, "turno_id": tid, "usuario_id": uid}
 
@@ -83,7 +84,7 @@ class TestNotasRepo:
     def test_listar_por_status(self, conn, setup_completo):
         nid1 = notas.criar_pendente(conn, setup_completo["pedido_id"], 1, 1, 2)
         notas.atualizar_autorizada(conn, nid1, "chave1", "proc1", None, "/tmp/1.xml")
-        nid2 = notas.criar_pendente(conn, setup_completo["pedido_id"], 1, 2, 2)
+        notas.criar_pendente(conn, setup_completo["pedido_id"], 1, 2, 2)
         notas_atualizadas = notas.listar_notas(conn, status="autorizada")
         assert len(notas_atualizadas) == 1
         assert notas_atualizadas[0].id == nid1

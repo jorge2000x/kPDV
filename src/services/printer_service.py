@@ -32,7 +32,7 @@ class TcpTransporte:
         try:
             with socket.create_connection((self.host, self.porta), timeout=self.timeout) as sock:
                 sock.sendall(conteudo)
-        except (socket.timeout, TimeoutError) as e:
+        except TimeoutError as e:
             raise ErroImpressao(f"timeout ao conectar em {self.host}:{self.porta}") from e
         except ConnectionRefusedError as e:
             raise ErroImpressao(f"conexão recusada em {self.host}:{self.porta}") from e

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from PySide6.QtCore import QObject, Property, Slot, Signal
+from PySide6.QtCore import Property, QObject, Signal, Slot
 from PySide6.QtQml import QmlElement
 
 from src.db.repos import caixa as caixa_repo
@@ -94,7 +94,7 @@ class CaixaController(QObject):
         if self._conn is None:
             return
         try:
-            resultado = caixa_repo.fechar_turno(
+            caixa_repo.fechar_turno(
                 self._conn, turno_id, usuario_id, valor_contado, observacao or None
             )
             self._turno_atual_id = None

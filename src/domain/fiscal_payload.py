@@ -127,7 +127,7 @@ def montar_payload(
     itens_calc: list[ItemCalc],
     produtos: list[dict],
     desconto_total: int = 0,
-    taxa_servico_pct: Decimal | int | float | str | None = None,
+    taxa_servico_pct: Decimal | float | str | None = None,
     pagamentos: list[pgto.Pagamento] | None = None,
     cpf_cnpj: str | None = None,
     limite_cpf_obrigatorio_centavos: int = 50000,

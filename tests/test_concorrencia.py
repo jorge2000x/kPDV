@@ -2,11 +2,7 @@
 
 from __future__ import annotations
 
-import sqlite3
 import threading
-from pathlib import Path
-
-import pytest
 
 from src.db import database
 from src.db.repos import config_emitente
@@ -50,6 +46,7 @@ def test_reserva_numero_concorrente(tmp_path):
 def test_fechar_pedido_atomico(tmp_path):
     """Fechar pedido com mesa deve ser atômico — não deixa estado híbrido."""
     from decimal import Decimal
+
     from src.db.repos import caixa as caixa_repo
     from src.db.repos import mesas as mesas_repo
     from src.db.repos import pedidos as pedidos_repo
@@ -67,7 +64,7 @@ def test_fechar_pedido_atomico(tmp_path):
     cid = produtos_repo.criar_categoria(conn, "Lanches")
     pid = produtos_repo.criar_produto(conn, cid, "Item", 1000, "00000000", "102")
     pedido_id = pedidos_repo.abrir_pedido(conn, "salao", tid, mesa_id=mid)
-    pedidos_repo.adicionar_item(conn, pedido_id, pid, Decimal("1"), 1000)
+    pedidos_repo.adicionar_item(conn, pedido_id, pid, Decimal(1), 1000)
     pedidos_repo.recalcular(conn, pedido_id)
 
     # Fecha o pedido

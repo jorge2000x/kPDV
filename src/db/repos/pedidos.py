@@ -142,7 +142,7 @@ def _coletar_itens_calc(conn: sqlite3.Connection, pedido_id: int) -> list[ItemCa
 
 
 def recalcular(conn: sqlite3.Connection, pedido_id: int, desconto_total: int = 0,
-                taxa_servico_pct: Decimal | int | float | str | None = None) -> Totais:
+                taxa_servico_pct: Decimal | float | str | None = None) -> Totais:
     """Recalcula e grava subtotal/desconto/acrescimo/total do pedido."""
     itens = _coletar_itens_calc(conn, pedido_id)
     t = totais_mod.calcular(itens, desconto_total=desconto_total, taxa_servico_pct=taxa_servico_pct)

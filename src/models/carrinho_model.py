@@ -6,7 +6,7 @@ import sqlite3
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from PySide6.QtCore import QAbstractListModel, QModelIndex, Qt, Property, Slot, Signal
+from PySide6.QtCore import Property, QAbstractListModel, QModelIndex, Qt, Signal, Slot
 from PySide6.QtQml import QmlElement
 
 from src.db.repos import pedidos as pedidos_repo

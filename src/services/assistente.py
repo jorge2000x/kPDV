@@ -9,7 +9,7 @@ from pathlib import Path
 from src.db.repos import config_emitente as config_repo
 from src.db.repos import usuarios as usuarios_repo
 from src.domain import seguranca as seg
-from src.domain.erros import RegraDeNegocioError, ValidationError
+from src.domain.erros import ValidationError
 
 
 @dataclass

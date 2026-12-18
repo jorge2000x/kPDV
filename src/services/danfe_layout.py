@@ -59,13 +59,13 @@ def danfe_nfce(emitente: dict, nota: dict, itens: list[dict], pagamentos: list[d
     parts.append(lay.separador("-", codepage=codepage))
 
     # Totais
-    parts.append(lay.linha("TOTAL PRODUTOS:", totals.get("vProd", "0.00"), codepage=codepage))
+    parts.append(lay.linha("TOTAL PRODUTOS:", totais.get("vProd", "0.00"), codepage=codepage))
     if totais.get("vDesc") and totais["vDesc"] != "0.00":
-        parts.append(lay.linha("DESCONTO:", totals["vDesc"], codepage=codepage))
+        parts.append(lay.linha("DESCONTO:", totais["vDesc"], codepage=codepage))
     if totais.get("vOutro") and totais["vOutro"] != "0.00":
-        parts.append(lay.linha("OUTRAS DESPESA:", totals["vOutro"], codepage=codepage))
+        parts.append(lay.linha("OUTRAS DESPESA:", totais["vOutro"], codepage=codepage))
     parts.append(lay.negrito(True))
-    parts.append(lay.linha("TOTAL NFC-e:", totals.get("vNF", "0.00"), codepage=codepage))
+    parts.append(lay.linha("TOTAL NFC-e:", totais.get("vNF", "0.00"), codepage=codepage))
     parts.append(lay.negrito(False))
     parts.append(lay.separador("=", codepage=codepage))
 

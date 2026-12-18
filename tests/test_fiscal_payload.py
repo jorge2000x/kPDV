@@ -7,7 +7,6 @@ from decimal import Decimal
 import pytest
 
 from src.domain import pagamento as pgto
-from src.domain import totais as tot
 from src.domain.erros import ValidationError
 from src.domain.fiscal_payload import montar_payload
 from src.domain.totais import ItemCalc

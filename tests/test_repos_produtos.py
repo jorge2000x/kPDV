@@ -6,8 +6,13 @@ import pytest
 
 from src.db import database
 from src.db.repos import mesas, produtos
-from src.domain.erros import DuplicateError, RegraDeNegocioError, ResourceNotFoundError, ValidationError
 from src.domain import validacao_fiscal as vf
+from src.domain.erros import (
+    DuplicateError,
+    RegraDeNegocioError,
+    ResourceNotFoundError,
+    ValidationError,
+)
 
 
 @pytest.fixture()
@@ -74,7 +79,7 @@ class TestValidacaoFiscal:
 
 class TestCategorias:
     def test_criar_e_listar(self, conn):
-        cid = produtos.criar_categoria(conn, "Bebidas", ordem=2, setor_impressao="bar")
+        produtos.criar_categoria(conn, "Bebidas", ordem=2, setor_impressao="bar")
         lista = produtos.listar_categorias(conn)
         assert len(lista) == 1
         assert lista[0].nome == "Bebidas"
@@ -105,7 +110,7 @@ class TestCategorias:
 
 class TestProdutos:
     def test_criar_e_listar(self, conn, categoria_id):
-        pid = produtos.criar_produto(
+        produtos.criar_produto(
             conn, categoria_id, "X-Burguer", 1590, "16810100", "102",
             codigo_interno="XB01", codigo_barras="7891234567894",
         )
@@ -164,7 +169,7 @@ class TestProdutos:
 
 class TestAdicionais:
     def test_criar_e_listar(self, conn):
-        aid = produtos.criar_adicional(conn, "Bacon extra", 500)
+        produtos.criar_adicional(conn, "Bacon extra", 500)
         lista = produtos.listar_adicionais(conn)
         assert len(lista) == 1
         assert lista[0].nome == "Bacon extra"
@@ -190,7 +195,7 @@ class TestAdicionais:
 
 class TestMesas:
     def test_criar_e_listar(self, conn):
-        mid = mesas.criar_mesa(conn, 1, "Mesa 1 - Área externa")
+        mesas.criar_mesa(conn, 1, "Mesa 1 - Área externa")
         lista = mesas.listar_mesas(conn)
         assert len(lista) == 1
         assert lista[0].numero == 1

@@ -4,10 +4,8 @@ from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass
-from datetime import datetime
 
 from src.db.database import transaction
-from src.db.repos import config_emitente as config_repo
 from src.domain.erros import ResourceNotFoundError, StateError
 
 

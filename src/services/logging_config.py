@@ -12,20 +12,21 @@ from pathlib import Path
 from src import config
 
 
+_Padroes = [
+    (re.compile(r"(senha|password|pwd|token|csc[_-]?token|secret)[\"\s:=]+([^\s,\"}\]]+)", re.IGNORECASE),
+     r"\1=***MASKED***"),
+    (re.compile(r"(csc_id)[\"\s:=]+([^\s,\"}\]]+)", re.IGNORECASE), r"\1=***MASKED***"),
+    (re.compile(r"([A-Fa-f0-9]{40,})"), "***CHAVE***"),  # chaves de acesso NF-e
+    (re.compile(r"\.pfx\b"), "***.pfx***"),
+]
+
+
 class FiltroSegredos(logging.Filter):
     """Mascará senhas, CSC, tokens e caminhos de certificado nos logs."""
 
-    Padroes = [
-        (re.compile(r"(senha|password|pwd|token|csc[_-]?token|secret)[\"\s:=]+([^\s,\"}\]]+)", re.IGNORECASE),
-         r"\1=***MASKED***"),
-        (re.compile(r"(csc_id)[\"\s:=]+([^\s,\"}\]]+)", re.IGNORECASE), r"\1=***MASKED***"),
-        (re.compile(r"([A-Fa-f0-9]{40,})"), "***CHAVE***"),  # chaves de acesso NF-e
-        (re.compile(r"\.pfx\b"), "***.pfx***"),
-    ]
-
     def filter(self, record: logging.LogRecord) -> bool:
         msg = record.getMessage()
-        for padrao, repl in self.Padroes:
+        for padrao, repl in _Padroes:
             msg = padrao.sub(repl, msg)
         record.msg = msg
         record.args = ()

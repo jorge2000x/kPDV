@@ -3,17 +3,14 @@
 from __future__ import annotations
 
 import logging
-import sqlite3
 from datetime import datetime, timedelta
-from pathlib import Path
 
 import pytest
 
 from src.db import database
 from src.domain import seguranca as seg
 from src.domain.erros import RegraDeNegocioError, ValidationError
-from src.services import backup_service, logging_config, exportacao_xml
-
+from src.services import backup_service, exportacao_xml, logging_config
 
 NOW = datetime(2026, 12, 18, 14, 0, 0)
 
