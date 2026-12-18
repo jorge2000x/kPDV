@@ -238,17 +238,123 @@ class PyNfeMotor:
         return self._transmitir(xml, {})
 
     def cancelar(self, chave_acesso: str, protocolo: str, justificativa: str) -> ResultadoFiscal:
-        return ResultadoFiscal(
-            status=StatusNota.REJEITADA,
-            motivo_sefaz="Cancelamento requer ACBrLib — não implementado no PyNFe",
-        )
+        """Cancela NFC-e via evento 110111 (cancelamento)."""
+        try:
+            import requests
+            url = "https://nfe-homologacao.svrs.rs.gov.br/ws/recepcaoevento/RecepcaoEvento4"
+            if self._ambiente == 1:
+                url = "https://nfe.svrs.rs.gov.br/ws/recepcaoevento/RecepcaoEvento4"
+
+            evento = f"""<?xml version="1.0" encoding="UTF-8"?>
+<envEvento xmlns="{NS_NFE}" versao="1.00">
+  <idLote>1</idLote>
+  <evento versao="1.00">
+    <infEvento>
+      <cOrgao>25</cOrgao>
+      <tpAmb>{self._ambiente}</tpAmb>
+      <CNPJ>{self._emitente.get('cnpj', '')}</CNPJ>
+      <chNFe>{chave_acesso}</chNFe>
+      <dhEvento>{datetime.now().isoformat()}</dhEvento>
+      <tpEvento>110111</tpEvento>
+      <nSeqEvento>1</nSeqEvento>
+      <detEvento versao="1.00">
+        <nProt>{protocolo}</nProt>
+        <xJust>{justificativa}</xJust>
+      </detEvento>
+    </infEvento>
+  </evento>
+</envEvento>"""
+
+            soap = f"""<?xml version="1.0" encoding="UTF-8"?>
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
+                  xmlns:nfe="{NS_NFE}">
+  <soapenv:Body>
+    <nfe:eventoDadosMsg>{evento}</nfe:eventoDadosMsg>
+  </soapenv:Body>
+</soapenv:Envelope>"""
+
+            response = requests.post(
+                url, data=soap.encode("utf-8"),
+                headers={"Content-Type": "application/soap+xml; charset=utf-8"},
+                timeout=30,
+            )
+            if response.status_code == 200 and ("cStat>135<" in response.text or "cStat>155<" in response.text):
+                return ResultadoFiscal(
+                    status=StatusNota.CANCELADA,
+                    codigo_status_sefaz="135",
+                    motivo_sefaz="Cancelamento autorizado",
+                )
+            return ResultadoFiscal(
+                status=StatusNota.REJEITADA,
+                motivo_sefaz=f"SEFAZ: {response.text[:300]}",
+            )
+        except Exception as e:
+            return ResultadoFiscal(
+                status=StatusNota.REJEITADA,
+                motivo_sefaz=str(e),
+                erro_de_rede=isinstance(e, (ConnectionError, TimeoutError)),
+            )
 
     def inutilizar(self, serie: int, numero_inicial: int, numero_final: int,
                     justificativa: str) -> ResultadoFiscal:
-        return ResultadoFiscal(
-            status=StatusNota.REJEITADA,
-            motivo_sefaz="Inutilização requer ACBrLib — não implementada no PyNFe",
-        )
+        """Inutiliza faixa de numeração via evento de inutilização."""
+        try:
+            import requests
+            url = "https://nfe-homologacao.svrs.rs.gov.br/ws/recepcaoevento/RecepcaoEvento4"
+            if self._ambiente == 1:
+                url = "https://nfe.svrs.rs.gov.br/ws/recepcaoevento/RecepcaoEvento4"
+
+            cuf = "25"  # PB
+            ano = datetime.now().strftime("%y")
+            evento = f"""<?xml version="1.0" encoding="UTF-8"?>
+<envEvento xmlns="{NS_NFE}" versao="1.00">
+  <idLote>1</idLote>
+  <evento versao="1.00">
+    <infEvento>
+      <cOrgao>25</cOrgao>
+      <tpAmb>{self._ambiente}</tpAmb>
+      <CNPJ>{self._emitente.get('cnpj', '')}</CNPJ>
+      <dhEvento>{datetime.now().isoformat()}</dhEvento>
+      <tpEvento>110111</tpEvento>
+      <nSeqEvento>1</nSeqEvento>
+      <detEvento versao="1.00">
+        <nNFIni>{numero_inicial}</nNFIni>
+        <nNFFin>{numero_final}</nNFFin>
+        <xJust>{justificativa}</xJust>
+      </detEvento>
+    </infEvento>
+  </evento>
+</envEvento>"""
+
+            soap = f"""<?xml version="1.0" encoding="UTF-8"?>
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
+                  xmlns:nfe="{NS_NFE}">
+  <soapenv:Body>
+    <nfe:eventoDadosMsg>{evento}</nfe:eventoDadosMsg>
+  </soapenv:Body>
+</soapenv:Envelope>"""
+
+            response = requests.post(
+                url, data=soap.encode("utf-8"),
+                headers={"Content-Type": "application/soap+xml; charset=utf-8"},
+                timeout=30,
+            )
+            if response.status_code == 200 and "cStat>102<" in response.text:
+                return ResultadoFiscal(
+                    status=StatusNota.INUTILIZADA,
+                    codigo_status_sefaz="102",
+                    motivo_sefaz="Inutilização autorizada",
+                )
+            return ResultadoFiscal(
+                status=StatusNota.REJEITADA,
+                motivo_sefaz=f"SEFAZ: {response.text[:300]}",
+            )
+        except Exception as e:
+            return ResultadoFiscal(
+                status=StatusNota.REJEITADA,
+                motivo_sefaz=str(e),
+                erro_de_rede=isinstance(e, (ConnectionError, TimeoutError)),
+            )
 
     def status_servico(self) -> ResultadoFiscal:
         try:

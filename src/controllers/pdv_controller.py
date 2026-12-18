@@ -183,8 +183,10 @@ class PdvController(QObject):
         try:
             pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
             if centavos > 0 and pedido.subtotal_centavos > 0:
+                from src.db.repos import parametros as param_repo
+                limite_pct = param_repo.obter_int(self._conn, "desconto_grande_percentual", 10)
                 percentual = (centavos / pedido.subtotal_centavos) * 100
-                if percentual > 10:  # limite de desconto grande
+                if percentual > limite_pct:
                     self._verificar("desconto_grande")
                 else:
                     self._verificar("desconto_pequeno")

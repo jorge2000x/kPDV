@@ -9,6 +9,8 @@ Kirigami.ScrollablePage {
     title: "Notas fiscais"
 
     property var notasModel: null
+    property var configController: null
+    property var motor: null
 
     Kirigami.InlineMessage {
         id: erroMsg
@@ -95,23 +97,112 @@ Kirigami.ScrollablePage {
                         QQC2.ToolButton {
                             icon.name: "document-print"
                             ToolTip.text: "Reimprimir DANFE"
-                            onClicked: { /* TODO(08): reimprimir */ }
+                            onClicked: { /* TODO: reimprimir */ }
                         }
                         QQC2.ToolButton {
                             icon.name: "view-refresh"
                             ToolTip.text: "Reenviar contingência"
                             visible: model.status === "contingencia"
-                            onClicked: { /* TODO(09): reenviar */ }
+                            onClicked: { /* TODO: reenviar */ }
                         }
                         QQC2.ToolButton {
                             icon.name: "edit-delete"
                             ToolTip.text: "Cancelar NFC-e"
                             visible: model.status === "autorizada"
-                            onClicked: { /* TODO(09): cancelar */ }
+                            onClicked: cancelDialog.notaId = model.id; cancelDialog.open()
                         }
                     }
                 }
             }
+        }
+
+        // Ações em lote
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Kirigami.Units.smallSpacing
+
+            QQC2.Button {
+                text: "Exportar XMLs do mês"
+                icon.name: "document-save-as"
+                Layout.fillWidth: true
+                onClicked: exportDialog.open()
+            }
+
+            QQC2.Button {
+                text: "Inutilizar numeração"
+                icon.name: "edit-delete"
+                Layout.fillWidth: true
+                onClicked: inutilizarDialog.open()
+            }
+        }
+    }
+
+    // Dialog de cancelamento
+    QQC2.Dialog {
+        id: cancelDialog
+        title: "Cancelar NFC-e"
+        property int notaId: 0
+        standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
+        width: Kirigami.Units.gridUnit * 16
+
+        onAccepted: {
+            // Chama motor.cancelar() via worker
+            if (page.motor && cancelDialog.notaId > 0) {
+                // TODO: implementar worker de cancelamento
+            }
+        }
+
+        ColumnLayout {
+            Label { text: "Justificativa (15–255 caracteres):" }
+            QQC2.TextArea {
+                id:justificativaField
+                placeholderText: "Motivo do cancelamento..."
+                Layout.fillWidth: true
+                Layout.preferredHeight: Kirigami.Units.gridUnit * 4
+            }
+        }
+    }
+
+    // Dialog de exportação
+    QQC2.Dialog {
+        id: exportDialog
+        title: "Exportar XMLs"
+        standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
+        width: Kirigami.Units.gridUnit * 16
+
+        onAccepted: {
+            if (page.configController) {
+                // Chama exportacao_xml.exportar_mes()
+                // TODO: implementar
+            }
+        }
+
+        ColumnLayout {
+            QQC2.TextField {
+                id: mesField
+                placeholderText: "Mês (AAAA-MM, ex: 2026-12)"
+                Layout.fillWidth: true
+            }
+        }
+    }
+
+    // Dialog de inutilização
+    QQC2.Dialog {
+        id: inutilizarDialog
+        title: "Inutilizar numeração"
+        standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
+        width: Kirigami.Units.gridUnit * 16
+
+        onAccepted: {
+            // Chama motor.inutilizar() via worker
+            // TODO: implementar
+        }
+
+        ColumnLayout {
+            QQC2.TextField { placeholderText: "Série"; Layout.fillWidth: true }
+            QQC2.TextField { placeholderText: "Número inicial"; Layout.fillWidth: true }
+            QQC2.TextField { placeholderText: "Número final"; Layout.fillWidth: true }
+            QQC2.TextArea { placeholderText: "Justificativa (mín. 15 caracteres)"; Layout.fillWidth: true; Layout.preferredHeight: Kirigami.Units.gridUnit * 3 }
         }
     }
 }
