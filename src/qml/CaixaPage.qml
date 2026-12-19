@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.kirigamiaddons.formcard as FormCard
 import KPdv
+import "components"
 
 Kirigami.ScrollablePage {
     id: page
@@ -13,6 +14,11 @@ Kirigami.ScrollablePage {
         var limpo = (texto || "").replace(/\./g, "").replace(",", ".").trim()
         var num = parseFloat(limpo)
         return isNaN(num) ? 0 : Math.round(num * 100)
+    }
+
+    function formatarBRL(centavos) {
+        var v = (Number(centavos || 0) / 100).toFixed(2).replace(".", ",")
+        return "R$ " + v.replace(/\B(?=(\d{3})+(?!\d))/g, ".")
     }
 
     Kirigami.InlineMessage {
@@ -38,7 +44,7 @@ Kirigami.ScrollablePage {
         anchors.margins: Kirigami.Units.largeSpacing
         spacing: Kirigami.Units.largeSpacing
 
-        // Indicador de caixa cego
+        // ─── Banner caixa cego ───
         Kirigami.InlineMessage {
             visible: caixaController.caixaCegoAtivo && caixaController.turnoAberto
             type: Kirigami.MessageType.Warning
@@ -46,7 +52,7 @@ Kirigami.ScrollablePage {
             Layout.fillWidth: true
         }
 
-        // Blocco de abertura de turno (visível quando caixa fechado)
+        // ─── Bloco de abertura de turno ───
         Kirigami.Card {
             Layout.fillWidth: true
             visible: !caixaController.turnoAberto
@@ -71,48 +77,60 @@ Kirigami.ScrollablePage {
                     onClicked: {
                         var valor = page.parseCentavos(fundoInicialField.text)
                         caixaController.abrirTurno(valor)
+                        fundoInicialField.text = ""
                     }
                 }
             }
         }
 
-        // Status do turno
+        // ─── Status do turno ───
         Kirigami.Card {
             Layout.fillWidth: true
+            visible: caixaController.turnoAberto
             contentItem: ColumnLayout {
-                QQC2.Label {
-                    text: caixaController.turnoAberto ? "Turno ABERTO" : "Turno FECHADO"
-                    font.bold: true
-                    font.pixelSize: Kirigami.Units.gridUnit * 1.5
-                    color: caixaController.turnoAberto
-                        ? Kirigami.Theme.positiveTextColor : Kirigami.Theme.negativeTextColor
-                    Layout.alignment: Qt.AlignHCenter
+                RowLayout {
+                    Layout.fillWidth: true
+                    QQC2.Label {
+                        text: "Turno ABERTO #" + caixaController.turnoAtualId
+                        font.bold: true
+                        font.pixelSize: Kirigami.Units.gridUnit * 1.3
+                        color: Kirigami.Theme.positiveTextColor
+                        Layout.fillWidth: true
+                    }
+                    Kirigami.InlineMessage {
+                        visible: caixaController.caixaCegoAtivo
+                        type: Kirigami.MessageType.Warning
+                        text: "CEGO"
+                    }
                 }
 
-                QQC2.Label {
-                    visible: caixaController.turnoAberto
-                    text: "Dinheiro esperado: " + caixaController.dinheiroEsperadoTexto
-                    font.pixelSize: Kirigami.Units.gridUnit * 1.2
-                    Layout.alignment: Qt.AlignHCenter
+                // Resumo — SO VISÍVEL SE PODE VER ESPERADO
+                FormCard.FormCard {
+                    Layout.fillWidth: true
+                    visible: caixaController.podeVerEsperado
+                    title: "Resumo do turno"
+
+                    FormCard.FormTextDelegate { text: "Vendas em dinheiro"; description: caixaController.vendasDinheiroTexto }
+                    FormCard.FormTextDelegate { text: "Vendas em cartão"; description: caixaController.vendasCartaoTexto }
+                    FormCard.FormTextDelegate { text: "Vendas em Pix"; description: caixaController.vendasPixTexto }
+                    FormCard.FormTextDelegate { text: "Vendas em VR"; description: caixaController.vendasVrTexto }
+                    FormCard.FormTextDelegate { text: "Dinheiro esperado em caixa"; description: caixaController.dinheiroEsperadoTexto }
+                }
+
+                // Mensaje quando caixa cego
+                Kirigami.InlineMessage {
+                    visible: !caixaController.podeVerEsperado
+                    type: Kirigami.MessageType.Information
+                    text: "Valores ocultos. Informe a contagem ao fechar o turno."
+                    Layout.fillWidth: true
                 }
             }
         }
 
-        // Resumo do turno
+        // ─── Ações rápidas ───
         FormCard.FormCard {
             Layout.fillWidth: true
             visible: caixaController.turnoAberto
-            title: "Resumo do turno"
-
-            FormCard.FormTextDelegate { text: "Vendas em dinheiro"; description: caixaController.vendasDinheiroTexto }
-            FormCard.FormTextDelegate { text: "Vendas em cartão"; description: caixaController.vendasCartaoTexto }
-            FormCard.FormTextDelegate { text: "Vendas em Pix"; description: caixaController.vendasPixTexto }
-            FormCard.FormTextDelegate { text: "Dinheiro esperado em caixa"; description: caixaController.dinheiroEsperadoTexto }
-        }
-
-        // Ações de turno
-        FormCard.FormCard {
-            Layout.fillWidth: true
             title: "Movimentações"
 
             RowLayout {
@@ -123,24 +141,33 @@ Kirigami.ScrollablePage {
                     text: "Sangria"
                     icon.name: "list-remove"
                     Layout.fillWidth: true
-                    enabled: caixaController.turnoAberto
-                    onClicked: sangriaDialog.open()
+                    onClicked: {
+                        valorSangria.text = ""
+                        motivoSangria.text = ""
+                        sangriaDialog.open()
+                    }
                 }
 
                 QQC2.Button {
                     text: "Suprimento"
                     icon.name: "list-add"
                     Layout.fillWidth: true
-                    enabled: caixaController.turnoAberto
-                    onClicked: suprimentoDialog.open()
+                    onClicked: {
+                        valorSuprimento.text = ""
+                        motivoSuprimento.text = ""
+                        suprimentoDialog.open()
+                    }
                 }
 
                 QQC2.Button {
                     text: "Despesa"
                     icon.name: "list-add"
                     Layout.fillWidth: true
-                    enabled: caixaController.turnoAberto
-                    onClicked: despesaDialog.open()
+                    onClicked: {
+                        valorDespesa.text = ""
+                        descricaoDespesa.text = ""
+                        despesaDialog.open()
+                    }
                 }
             }
 
@@ -149,76 +176,68 @@ Kirigami.ScrollablePage {
                 spacing: Kirigami.Units.smallSpacing
 
                 QQC2.Button {
-                    text: "Relatório X"
+                    text: "Leitura X"
                     icon.name: "document-print"
                     Layout.fillWidth: true
-                    enabled: caixaController.turnoAberto
                     onClicked: caixaController.imprimirRelatorioX()
                 }
 
                 QQC2.Button {
-                    text: "Relatório Z"
-                    icon.name: "document-print"
+                    text: "Contar cédulas"
+                    icon.name: "cash"
                     Layout.fillWidth: true
-                    enabled: caixaController.turnoAberto
-                    onClicked: caixaController.imprimirRelatorioZ(caixaController.turnoAtualId)
+                    onClicked: contagemDialog.open()
                 }
             }
         }
 
-        // Fechamento
+        // ─── Fechamento de turno ───
         FormCard.FormCard {
             Layout.fillWidth: true
             title: "Fechamento"
             visible: caixaController.turnoAberto
 
-            // Modo caixa cego: informar valor contado por forma
             Kirigami.InlineMessage {
                 visible: caixaController.caixaCegoAtivo
                 type: Kirigami.MessageType.Information
-                text: "Caixa cego: informe o valor contado de cada forma de pagamento"
+                text: "Caixa cego: informe o valor contado de cada forma. O sistema calculará a diferença."
                 Layout.fillWidth: true
             }
 
+            // Campos por forma (sempre visíveis — operador informa contato)
             FormCard.FormTextFieldDelegate {
                 id: contadoDinheiroField
                 label: "Dinheiro contado (R$)"
                 placeholderText: "0,00"
                 inputMethodHints: Qt.ImhFormattedNumbersOnly
-                visible: caixaController.caixaCegoAtivo
             }
 
             FormCard.FormTextFieldDelegate {
-                id: contadoCartaoField
-                label: "Cartão contado (R$)"
+                id: contadoCreditoField
+                label: "Crédito contato (R$)"
                 placeholderText: "0,00"
                 inputMethodHints: Qt.ImhFormattedNumbersOnly
-                visible: caixaController.caixaCegoAtivo
+            }
+
+            FormCard.FormTextFieldDelegate {
+                id: contadoDebitoField
+                label: "Débito contato (R$)"
+                placeholderText: "0,00"
+                inputMethodHints: Qt.ImhFormattedNumbersOnly
             }
 
             FormCard.FormTextFieldDelegate {
                 id: contadoPixField
-                label: "Pix contado (R$)"
+                label: "Pix contato (R$)"
                 placeholderText: "0,00"
                 inputMethodHints: Qt.ImhFormattedNumbersOnly
-                visible: caixaController.caixaCegoAtivo
             }
 
             FormCard.FormTextFieldDelegate {
                 id: contadoVrField
-                label: "VR contado (R$)"
+                label: "VR contato (R$)"
                 placeholderText: "0,00"
                 inputMethodHints: Qt.ImhFormattedNumbersOnly
-                visible: caixaController.caixaCegoAtivo
-            }
-
-            // Modo normal: apenas dinheiro contado
-            FormCard.FormTextFieldDelegate {
-                id: contadosField
-                label: "Dinheiro contado (R$)"
-                placeholderText: "0,00"
-                inputMethodHints: Qt.ImhFormattedNumbersOnly
-                visible: !caixaController.caixaCegoAtivo
             }
 
             FormCard.FormTextFieldDelegate {
@@ -229,66 +248,102 @@ Kirigami.ScrollablePage {
 
             QQC2.Button {
                 Layout.fillWidth: true
-                text: caixaController.caixaCegoAtivo ? "Fechar turno (conferência por forma)" : "Fechar turno"
+                text: "Fechar turno (conferência por forma)"
                 icon.name: "dialog-ok"
                 highlighted: true
                 onClicked: {
+                    var formas = []
+                    ;[
+                        {forma: "dinheiro", field: contadoDinheiroField},
+                        {forma: "credito", field: contadoCreditoField},
+                        {forma: "debito", field: contadoDebitoField},
+                        {forma: "pix", field: contadoPixField},
+                        {forma: "vr", field: contadoVrField}
+                    ].forEach(function(item) {
+                        var informado = page.parseCentavos(item.field.text)
+                        formas.push({ forma: item.forma, informado: informado })
+                    })
                     var obs = obsField.text
-                    if (caixaController.caixaCegoAtivo) {
-                        // Modo caixa cego: envia formas individually
-                        var formas = []
-                        var totalInformado = 0
-                        var totalEsperado = 0
-                        ;[
-                            {forma: "dinheiro", field: contadoDinheiroField, esperado: caixaController.vendasDinheiro},
-                            {forma: "cartao", field: contadoCartaoField, esperado: caixaController.vendasCartao},
-                            {forma: "pix", field: contadoPixField, esperado: caixaController.vendasPix},
-                            {forma: "vr", field: contadoVrField, esperado: caixaController.vendasVr}
-                        ].forEach(function(item) {
-                            var informado = page.parseCentavos(item.field.text)
-                            formas.push({
-                                forma: item.forma,
-                                esperado: item.esperado,
-                                informado: informado
-                            })
-                            totalInformado += informado
-                            totalEsperado += item.esperado
-                        })
-                        var diferenca = totalInformado - totalEsperado
-                        if (diferenca !== 0 && obs.trim().length < 5) {
-                            erroMsg.text = "Observação obrigatória quando há diferença de caixa."
-                            erroMsg.visible = true
-                            return
-                        }
-                        erroMsg.visible = false
-                        if (caixaController.turnoAtualId) {
-                            caixaController.fecharTurnoComFormas(
-                                caixaController.turnoAtualId, formas, obs
-                            )
-                        }
-                    } else {
-                        // Modo normal
-                        var valor = page.parseCentavos(contadosField.text)
-                        var esperado = caixaController.dinheiroEsperado
-                        var diferenca = valor - esperado
-                        if (diferenca !== 0 && obs.trim().length < 5) {
-                            erroMsg.text = "Observação obrigatória quando há diferença de caixa."
-                            erroMsg.visible = true
-                            return
-                        }
-                        erroMsg.visible = false
-                        if (caixaController.turnoAtualId) {
-                            caixaController.fecharTurno(
-                                caixaController.turnoAtualId, valor, obs
-                            )
-                        }
+                    // Validação de observação é feita no backend
+                    if (caixaController.turnoAtualId) {
+                        caixaController.fecharTurnoComFormas(
+                            caixaController.turnoAtualId, formas, obs
+                        )
+                        // Limpa campos
+                        contadoDinheiroField.text = ""
+                        contadoCreditoField.text = ""
+                        contadoDebitoField.text = ""
+                        contadoPixField.text = ""
+                        contadoVrField.text = ""
+                        obsField.text = ""
                     }
                 }
             }
         }
     }
 
-    // Dialog de sangria
+    // ─── Diálogo de contagem de cédulas ───
+    QQC2.Dialog {
+        id: contagemDialog
+        title: "Contagem de cédulas e moedas"
+        standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
+        width: Kirigami.Units.gridUnit * 20
+
+        property var valores: [200, 100, 50, 20, 10, 5, 2, 1, 0.50, 0.25, 0.10, 0.05]
+
+        function calcularTotal() {
+            var total = 0
+            for (var i = 0; i < valores.length; i++) {
+                var field = countdownFields.children[i]
+                if (field) {
+                    var qtd = parseInt(field.text) || 0
+                    total += qtd * Math.round(valores[i] * 100)
+                }
+            }
+            return total
+        }
+
+        onAccepted: {
+            var total = calcularTotal()
+            contadoDinheiroField.text = (total / 100).toFixed(2).replace(".", ",")
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            QQC2.Label { text: "Quantidade de cada cédula/moeda:"; font.bold: true }
+
+            GridLayout {
+                columns: 3
+                Layout.fillWidth: true
+                Repeater {
+                    model: contagemDialog.valores
+                    delegate: RowLayout {
+                        QQC2.Label {
+                            text: "R$ " + modelData.toFixed(2).replace(".", ",")
+                            Layout.preferredWidth: Kirigami.Units.gridUnit * 6
+                        }
+                        QQC2.TextField {
+                            property var countdownField: true
+                            placeholderText: "0"
+                            inputMethodHints: Qt.ImhDigitsOnly
+                            Layout.preferredWidth: Kirigami.Units.gridUnit * 4
+                        }
+                    }
+                }
+            }
+
+            Kirigami.Separator { Layout.fillWidth: true }
+
+            QQC2.Label {
+                text: "Total contado: " + page.formatarBRL(contagemDialog.calcularTotal())
+                font.bold: true
+                font.pixelSize: Kirigami.Units.gridUnit * 1.2
+                color: Kirigami.Theme.highlightColor
+            }
+        }
+    }
+
+    // ─── Diálogo de sangria ───
     QQC2.Dialog {
         id: sangriaDialog
         title: "Registrar sangria"
@@ -310,7 +365,7 @@ Kirigami.ScrollablePage {
         }
     }
 
-    // Dialog de suprimento
+    // ─── Diálogo de suprimento ───
     QQC2.Dialog {
         id: suprimentoDialog
         title: "Registrar suprimento"
@@ -332,7 +387,7 @@ Kirigami.ScrollablePage {
         }
     }
 
-    // Dialog de despesa
+    // ─── Diálogo de despesa ───
     QQC2.Dialog {
         id: despesaDialog
         title: "Registrar despesa"

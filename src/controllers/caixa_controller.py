@@ -181,7 +181,8 @@ class CaixaController(QObject):
     def fecharTurnoComFormas(self, turno_id: int, formas: list, observacao: str = ""):
         """Fecha turno com conferência por forma de pagamento.
 
-        `formas`: lista de {forma, esperado, informado} em centavos.
+        `formas`: lista de {forma, informado} em centavos.
+        O valor esperado é calculado no backend (fundo + vendas + suprimentos - sangrias).
         """
         if self._conn is None:
             return
@@ -190,16 +191,32 @@ class CaixaController(QObject):
             return
         try:
             self._verificar("fechar_caixa")
+            resumo = caixa_repo.resumir_turno(self._conn, turno_id)
+
+            # Mapeia forma -> valor esperado calculado no backend
+            esperado_por_forma = {
+                "dinheiro": resumo.dinheiro_esperado,
+                "credito": resumo.vendas_cartao,
+                "debito": resumo.vendas_cartao,
+                "cartao": resumo.vendas_cartao,
+                "pix": resumo.vendas_pix,
+                "vr": resumo.vendas_vr,
+                "va": resumo.vendas_vr,
+            }
+
             with self._conn:
                 for f in formas:
+                    forma = f["forma"]
+                    informado = f["informado"]
+                    esperado = esperado_por_forma.get(forma, 0)
+                    diferenca = informado - esperado
                     self._conn.execute(
                         """INSERT OR REPLACE INTO caixa_fechamento_formas
                            (turno_id, forma, esperado_centavos, informado_centavos, diferenca_centavos)
                            VALUES (?, ?, ?, ?, ?)""",
-                        (turno_id, f["forma"], f["esperado"], f["informado"],
-                         f["informado"] - f["esperado"]),
+                        (turno_id, forma, esperado, informado, diferenca),
                     )
-                # Calcula valor contado total (soma das formas em dinheiro)
+                # Valor contado total (soma das formas em dinheiro)
                 valor_contado = sum(f["informado"] for f in formas if f["forma"] == "dinheiro")
                 caixa_repo.fechar_turno(
                     self._conn, turno_id, self._usuario_atual_id, valor_contado, observacao or None
@@ -416,6 +433,11 @@ class CaixaController(QObject):
     def caixaCegoAtivo(self) -> bool:
         """Indica se o modo caixa cego está aplicando para o usuário atual."""
         return self._caixa_cego_aplicavel()
+
+    @Property(bool, notify=turnoAlterado)
+    def podeVerEsperado(self) -> bool:
+        """True se o usuário pode ver valores esperados (admin ou caixa cego desativado)."""
+        return not self._caixa_cego_aplicavel()
 
     @Property(int, notify=resumoAlterado)
     def dinheiroEsperado(self) -> int:
