@@ -33,16 +33,45 @@ class _CancelarNotaWorker(QRunnable):
         self.signals = _NotasSignals()
 
     def run(self):
+        from datetime import datetime
+        from src.db.repos import config_emitente as config_repo
+        from src import config
         conn = database.connect(self._db_path)
         try:
             nota = notas_repo.obter_nota(conn, self._nota_id)
+            cfg = config_repo.obter(conn)
+
+            # Valida janela de 30 min
+            from src.domain.contingencia import NotaCancelamentoInfo, pode_cancelar
+            from src.domain.erros import ValidationError
+            try:
+                info = NotaCancelamentoInfo(
+                    status=nota.status,
+                    autorizada_em=datetime.fromisoformat(nota.emitida_em) if nota.emitida_em else None,
+                    papel="admin",  # Supervisor já validou no controller
+                )
+                pode, motivo = pode_cancelar(info, datetime.now())
+                if not pode:
+                    self.signals.erro.emit(motivo)
+                    return
+            except (ValidationError, ValueError) as e:
+                self.signals.erro.emit(f"Erro ao validar cancelamento: {e}")
+                return
+
             resultado = self._motor.cancelar(
                 nota.chave_acesso or "", nota.protocolo or "", self._justificativa
             )
             if resultado.status.value in ("cancelada",):
+                # Salva XML de cancelamento se disponível
+                xml_cancel_path = ""
+                if resultado.xml:
+                    xml_dir = config.data_dir() / "xml" / datetime.now().strftime("%Y-%m")
+                    xml_dir.mkdir(parents=True, exist_ok=True)
+                    xml_cancel_path = str(xml_dir / f"cancelamento-{nota.serie}-{nota.numero}.xml")
+                    Path(xml_cancel_path).write_text(resultado.xml, encoding="utf-8")
                 notas_repo.cancelar_nota(
                     conn, self._nota_id, self._justificativa,
-                    resultado.protocolo or "", "",
+                    resultado.protocolo or "", xml_cancel_path,
                 )
                 self.signals.resultado.emit({"ok": True, "nota_id": self._nota_id})
             else:
@@ -159,7 +188,10 @@ class NotasController(QObject):
                 return
             from src import config
             worker = _CancelarNotaWorker(str(config.db_path()), nota_id, self._motor, justificativa)
-            worker.signals.resultado.connect(lambda _: self.sucesso.emit("NFC-e cancelada"))
+            worker.signals.resultado.connect(lambda _: {
+                self.sucesso.emit("NFC-e cancelada"),
+                self.notasAlteradas.emit(),
+            })
             worker.signals.erro.connect(self.erro.emit)
             self._threadpool.start(worker)
         except RegraDeNegocioError as e:
