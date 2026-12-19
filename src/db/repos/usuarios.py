@@ -21,8 +21,9 @@ class Usuario:
 def criar(conn: sqlite3.Connection, nome: str, login: str, senha: str, papel: str) -> int:
     if papel not in seg.PAPEIS:
         raise RegraDeNegocioError(f"papel inválido: {papel!r}")
-    if not senha or len(senha) < 4:
-        raise RegraDeNegocioError("senha deve ter pelo menos 4 caracteres")
+    min_len = 4 if login == "pin" else 8
+    if not senha or len(senha) < min_len:
+        raise RegraDeNegocioError(f"senha deve ter pelo menos {min_len} caracteres")
     try:
         cur = conn.execute(
             "INSERT INTO usuarios (nome, login, senha_hash, papel) VALUES (?, ?, ?, ?)",
@@ -88,8 +89,10 @@ def obter_por_id(conn: sqlite3.Connection, usuario_id: int) -> Usuario:
 
 
 def alterar_senha(conn: sqlite3.Connection, usuario_id: int, senha_nova: str) -> None:
-    if len(senha_nova) < 4:
-        raise RegraDeNegocioError("senha deve ter pelo menos 4 caracteres")
+    user = obter_por_id(conn, usuario_id)
+    min_len = 4 if user.login == "pin" else 8
+    if len(senha_nova) < min_len:
+        raise RegraDeNegocioError(f"senha deve ter pelo menos {min_len} caracteres")
     conn.execute(
         "UPDATE usuarios SET senha_hash = ? WHERE id = ?",
         (seg.hash_senha(senha_nova), usuario_id),

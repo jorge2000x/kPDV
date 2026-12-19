@@ -1,8 +1,10 @@
-"""Gerenciamento de segredos no keyring do sistema. Plano 12."""
+"""Gerenciamento de segredos no keyring do sistema com fallback em arquivo 0600. Plano 12."""
 
 from __future__ import annotations
 
 import logging
+import os
+from pathlib import Path
 
 logger = logging.getLogger("kpdv.keyring")
 
@@ -12,6 +14,14 @@ try:
 except ImportError:
     _KEYRING_DISPONIVEL = False
     logger.warning("keyring não instalado — segredos ficarão em arquivo 0600")
+
+
+def _arquivo_segredo(chave: str) -> Path:
+    from src import config
+    pasta = config.data_dir() / ".segredos"
+    pasta.mkdir(parents=True, exist_ok=True)
+    os.chmod(pasta, 0o700)
+    return pasta / f"{chave}.secret"
 
 
 def salvar_segredo(chave: str, valor: str) -> bool:
@@ -46,19 +56,33 @@ def deletar_segredo(chave: str) -> None:
         logger.debug(f"Falha ao deletar segredo {chave}: {e}")
 
 
-def salvar_senha_certificado(senha: str) -> str:
-    """Salva senha do certificado A1. Retorna marcador para o banco.
+def salvar_segredo_com_fallback(chave: str, valor: str) -> str:
+    """Salva segredo no keyring ou em arquivo 0600. Retorna marcador."""
+    if salvar_segredo(chave, valor):
+        return f"keyring:{chave}"
+    arq = _arquivo_segredo(chave)
+    arq.write_text(valor, encoding="utf-8")
+    os.chmod(arq, 0o600)
+    return f"file:{chave}"
 
-    Se keyring disponível: salva no keyring e retorna 'keyring:a1'.
-    Senão: retorna None (chamador deve salvar em arquivo 0600).
-    """
-    if salvar_segredo("a1", senha):
-        return "keyring:a1"
-    return None  # fallback: arquivo 0600
+
+def obter_segredo_com_fallback(marcador: str | None) -> str | None:
+    """Obtém segredo a partir do marcador (keyring: ou file:)."""
+    if not marcador:
+        return None
+    if marcador.startswith("keyring:"):
+        return obter_segredo(marcador.split(":", 1)[1])
+    if marcador.startswith("file:"):
+        arq = _arquivo_segredo(marcador.split(":", 1)[1])
+        return arq.read_text(encoding="utf-8") if arq.exists() else None
+    return None
+
+
+def salvar_senha_certificado(senha: str) -> str:
+    """Salva senha do certificado A1. Retorna marcador para o banco."""
+    return salvar_segredo_com_fallback("a1", senha)
 
 
 def obter_senha_certificado(marcador: str | None) -> str | None:
     """Obtém senha do certificado a partir do marcador do banco."""
-    if marcador == "keyring:a1":
-        return obter_segredo("a1")
-    return None  # marcador não reconhecido ou fallback em arquivo
+    return obter_segredo_com_fallback(marcador)

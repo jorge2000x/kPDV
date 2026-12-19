@@ -178,8 +178,8 @@ class NotasController(QObject):
         self._supervisor_auth = supervisor_auth
 
     def _exigir_supervisor(self, acao: str):
-        """Exige authorization de supervisor para ações sensíveis."""
-        if getattr(self, "_supervisor_auth", None) is not None and not self._supervisor_auth.esta_autorizado():
+        """Exige e consome authorization de supervisor (uso único)."""
+        if getattr(self, "_supervisor_auth", None) is not None and not self._supervisor_auth.consumir():
             raise RegraDeNegocioError(
                 f"{acao} requer authorization de supervisor. "
                 "Peça a um admin para autorizar."

@@ -7,8 +7,10 @@ import sqlite3
 from PySide6.QtCore import Property, QObject, Signal, Slot
 from PySide6.QtQml import QmlElement
 
+from src.db.repos import auditoria as auditoria_repo
 from src.db.repos import config_emitente as config_repo
 from src.db.repos import parametros as parametros_repo
+from src.domain import seguranca as seg
 from src.domain.erros import RegraDeNegocioError
 
 QML_IMPORT_NAME = "KPdv"
@@ -26,10 +28,21 @@ class ConfigController(QObject):
         self._conn = conn
         self._config: dict = {}
         self._motor = None
+        self._usuario_atual_id: int | None = None
+        self._papel_atual: str = "garcom"
 
     def set_connection(self, conn: sqlite3.Connection):
         self._conn = conn
         self.carregar()
+
+    def set_usuario(self, usuario_id: int, papel: str):
+        self._usuario_atual_id = usuario_id
+        self._papel_atual = papel
+
+    def _exigir_permissao(self, acao: str, detalhe: str = ""):
+        seg.exigir_papel(acao, self._papel_atual)
+        if self._conn is not None and self._usuario_atual_id is not None:
+            auditoria_repo.registrar(self._conn, self._usuario_atual_id, acao, detalhe)
 
     @Slot()
     def carregar(self):
@@ -66,6 +79,24 @@ class ConfigController(QObject):
         if self._conn is None:
             return
         try:
+            atual = config_repo.obter(self._conn)
+            self._exigir_permissao("config_fiscal", f"CNPJ={cnpj}")
+            if ambiente != atual.ambiente:
+                self._exigir_permissao("trocar_ambiente", f"{atual.ambiente} -> {ambiente}")
+            # Validações
+            if ambiente not in (1, 2):
+                raise RegraDeNegocioError("Ambiente inválido (use 1=Produção ou 2=Homologação)")
+            if not seg.validar_cnpj(cnpj):
+                raise RegraDeNegocioError("CNPJ inválido")
+            if len(uf.strip()) != 2 or not uf.strip().isalpha():
+                raise RegraDeNegocioError("UF inválida")
+            cep_dig = "".join(c for c in cep if c.isdigit())
+            if len(cep_dig) != 8:
+                raise RegraDeNegocioError("CEP deve ter 8 dígitos")
+            ibge_dig = "".join(c for c in municipio if c.isdigit())
+            if len(ibge_dig) != 7:
+                raise RegraDeNegocioError("Código IBGE do município deve ter 7 dígitos")
+
             cfg = config_repo.ConfigEmitente(
                 razao_social=razao, nome_fantasia=fantasia, cnpj=cnpj,
                 inscricao_estadual=ie, crt=crt, uf=uf,
@@ -74,7 +105,6 @@ class ConfigController(QObject):
                 ambiente=ambiente, serie_nfce=serie,
             )
             # Preserva campos que não são editados aqui
-            atual = config_repo.obter(self._conn)
             cfg.proximo_numero_nfce = atual.proximo_numero_nfce
             cfg.csc_id = atual.csc_id
             cfg.csc_token = atual.csc_token
@@ -94,33 +124,45 @@ class ConfigController(QObject):
     def salvarCsc(self, csc_id: str, csc_token: str):
         if self._conn is None:
             return
-        cfg = config_repo.obter(self._conn)
-        cfg.csc_id = csc_id
-        cfg.csc_token = csc_token
-        config_repo.salvar(self._conn, cfg)
-        self.carregar()
-        self.sucesso.emit("CSC salvo")
+        try:
+            self._exigir_permissao("config_fiscal", "CSC")
+            cfg = config_repo.obter(self._conn)
+            cfg.csc_id = csc_id
+            cfg.csc_token = csc_token
+            config_repo.salvar(self._conn, cfg)
+            self.carregar()
+            self.sucesso.emit("CSC salvo")
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
 
     @Slot(str, str, str, str)
     def salvarImpressoras(self, caixa_tipo: str, caixa_destino: str,
                            cozinha_tipo: str, cozinha_destino: str):
         if self._conn is None:
             return
-        cfg = config_repo.obter(self._conn)
-        cfg.impressora_caixa_tipo = caixa_tipo
-        cfg.impressora_caixa_destino = caixa_destino or None
-        cfg.impressora_cozinha_tipo = cozinha_tipo
-        cfg.impressora_cozinha_destino = cozinha_destino or None
-        config_repo.salvar(self._conn, cfg)
-        self.carregar()
-        self.sucesso.emit("Impressoras salvas")
+        try:
+            self._exigir_permissao("config_impressoras")
+            cfg = config_repo.obter(self._conn)
+            cfg.impressora_caixa_tipo = caixa_tipo
+            cfg.impressora_caixa_destino = caixa_destino or None
+            cfg.impressora_cozinha_tipo = cozinha_tipo
+            cfg.impressora_cozinha_destino = cozinha_destino or None
+            config_repo.salvar(self._conn, cfg)
+            self.carregar()
+            self.sucesso.emit("Impressoras salvas")
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
 
     @Slot(str, str)
     def salvarParametro(self, chave: str, valor: str):
         if self._conn is None:
             return
-        parametros_repo.definir(self._conn, chave, valor)
-        self.sucesso.emit(f"Parâmetro {chave} salvo")
+        try:
+            self._exigir_permissao("config_parametros", chave)
+            parametros_repo.definir(self._conn, chave, valor)
+            self.sucesso.emit(f"Parâmetro {chave} salvo")
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
 
     @Slot(result="QVariant")
     def obterParametro(self, chave: str, padrao: str = ""):
@@ -178,13 +220,11 @@ class ConfigController(QObject):
             "sqlite": sqlite3.sqlite_version,
             "platform": platform.platform(),
         }
-        # Tamanho do banco
         db_path = config.db_path()
         if db_path.exists():
             info["db_mb"] = round(db_path.stat().st_size / (1024 * 1024), 2)
         else:
             info["db_mb"] = 0
-        # Contadores
         if self._conn is not None:
             try:
                 info["notas_contingencia"] = self._conn.execute(

@@ -67,17 +67,26 @@ class AuthController(QObject):
 
     @Slot(str)
     def loginPin(self, pin: str):
-        """Login rápido por PIN. Busca usuário com login='pin' e valida o PIN."""
+        """Login rápido por PIN com bloqueio de força bruta."""
         if self._conn is None:
             return
-        if not pin or not pin.isdigit() or len(pin) < 4:
+        agora = datetime.now()
+        chave = "__pin__"
+        tent = self._tentativas.get(chave, seg.TentativasLogin())
+        if tent.esta_bloqueado(agora):
+            self.erro.emit("Muitas tentativas de PIN. Aguarde antes de tentar novamente.")
+            return
+        if not pin or not pin.isdigit() or not (4 <= len(pin) <= 6):
             self.erro.emit("PIN deve ter 4–6 dígitos")
             return
-        # Busca usuário com login "pin" (usuário especial para login rápido)
         user = usuarios_repo.autenticar(self._conn, "pin", pin)
         if user is None:
+            tent.registrar_falha(agora)
+            self._tentativas[chave] = tent
             self.erro.emit("PIN inválido")
             return
+        tent.registrar_sucesso()
+        self._tentativas[chave] = tent
         self._usuario_atual = UsuarioInfo(
             id=user.id, nome=user.nome, login=user.login, papel=user.papel
         )

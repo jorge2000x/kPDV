@@ -199,6 +199,7 @@ class AcbrMotor:
             ("NFe", "CSCID", cfg["csc_id"]),
             ("NFe", "CSCToken", cfg["csc_token"]),
         ]
+        _CHAVES_SENSIVEIS = ("senha", "token", "csc", "secret", "password")
         for sessao, chave, valor in config_map:
             ret = self._chamar(
                 "NFE_ConfigGravarValor",
@@ -206,8 +207,10 @@ class AcbrMotor:
             )
             if ret != 0:
                 _, msg = self._ultimo_retorno()
+                chave_lower = chave.lower()
+                valor_exibido = "***" if any(k in chave_lower for k in _CHAVES_SENSIVEIS) else valor
                 raise AcbrLibError(
-                    f"Falha ao configurar {sessao}.{chave}={valor}: {msg}"
+                    f"Falha ao configurar {sessao}.{chave}={valor_exibido}: {msg}"
                 )
 
     def emitir(self, payload: dict, *, contingencia: bool = False) -> ResultadoFiscal:

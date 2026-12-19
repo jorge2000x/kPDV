@@ -5,12 +5,14 @@ from __future__ import annotations
 import csv
 import io
 import platform
+import re
 import sqlite3
 import zipfile
 from datetime import datetime
 from pathlib import Path
 
 from src import config
+from src.domain.erros import ValidationError
 
 
 def exportar_mes(conn: sqlite3.Connection, ano_mes: str,
@@ -19,6 +21,8 @@ def exportar_mes(conn: sqlite3.Connection, ano_mes: str,
 
     `ano_mes` no formato 'AAAA-MM' (ex.: '2026-12').
     """
+    if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", ano_mes):
+        raise ValidationError(f"Mês inválido (use AAAA-MM): {ano_mes!r}")
     diretorio_saida = diretorio_saida or (config.data_dir() / "exportacoes")
     diretorio_saida.mkdir(parents=True, exist_ok=True)
     xml_dir = config.data_dir() / "xml" / ano_mes

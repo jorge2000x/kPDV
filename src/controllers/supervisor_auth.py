@@ -69,6 +69,14 @@ class SupervisorAuth(QObject):
             return False
         return True
 
+    @Slot(result=bool)
+    def consumir(self) -> bool:
+        """Consome a autorização (uso único). Revoga imediatamente após uso."""
+        if not self.esta_autorizado():
+            return False
+        self.revogar()
+        return True
+
     @Slot()
     def revogar(self):
         self._autorizado_ate = None

@@ -58,7 +58,7 @@ def test_fechar_pedido_atomico(tmp_path):
     conn = database.connect(db_path)
     database.migrate(conn)
 
-    uid = usuarios_repo.criar(conn, "Op", "op", "senha", "caixa")
+    uid = usuarios_repo.criar(conn, "Op", "op", "senha123", "caixa")
     tid = caixa_repo.abrir_turno(conn, uid, 10000)
     mid = mesas_repo.criar_mesa(conn, 1, "Mesa 1")
     cid = produtos_repo.criar_categoria(conn, "Lanches")

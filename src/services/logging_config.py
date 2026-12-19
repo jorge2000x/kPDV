@@ -12,9 +12,10 @@ from pathlib import Path
 from src import config
 
 _Padroes = [
-    (re.compile(r"(senha|password|pwd|token|csc[_-]?token|secret)[\"\s:=]+([^\s,\"}\]]+)", re.IGNORECASE),
-     r"\1=***MASKED***"),
-    (re.compile(r"(csc_id)[\"\s:=]+([^\s,\"}\]]+)", re.IGNORECASE), r"\1=***MASKED***"),
+    (re.compile(
+        r"(senha\w*|password\w*|pwd|token\w*|csc[_-]?(?:token|id)|secret\w*)([\"\s:=]+)([^\s,\"}\]]+)",
+        re.IGNORECASE,
+    ), r"\1\2***MASKED***"),
     (re.compile(r"([A-Fa-f0-9]{40,})"), "***CHAVE***"),  # chaves de acesso NF-e
     (re.compile(r"\.pfx\b"), "***.pfx***"),
 ]

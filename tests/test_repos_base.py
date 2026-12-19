@@ -87,27 +87,27 @@ class TestUsuarios:
         assert usuarios.autenticar(conn, "naoexiste", "qualquer") is None
 
     def test_login_duplicado(self, conn):
-        usuarios.criar(conn, "Ana", "ana", "senha", "garcom")
+        usuarios.criar(conn, "Ana", "ana", "senha123", "garcom")
         with pytest.raises(DuplicateError):
-            usuarios.criar(conn, "Ana outra", "ana", "outrasenha", "caixa")
+            usuarios.criar(conn, "Ana outra", "ana", "outrasenha123", "caixa")
 
     def test_papel_invalido(self, conn):
         with pytest.raises(RegraDeNegocioError):
-            usuarios.criar(conn, "X", "x", "senha", "superuser")
+            usuarios.criar(conn, "X", "x", "senha123", "superuser")
 
     def test_senha_curta(self, conn):
         with pytest.raises(RegraDeNegocioError):
             usuarios.criar(conn, "X", "x", "abc", "caixa")
 
     def test_desativar(self, conn):
-        uid = usuarios.criar(conn, "Bob", "bob", "senha", "caixa")
-        assert usuarios.autenticar(conn, "bob", "senha") is not None
+        uid = usuarios.criar(conn, "Bob", "bob", "senha123", "caixa")
+        assert usuarios.autenticar(conn, "bob", "senha123") is not None
         usuarios.desativar(conn, uid)
-        assert usuarios.autenticar(conn, "bob", "senha") is None
+        assert usuarios.autenticar(conn, "bob", "senha123") is None
 
     def test_listar(self, conn):
-        usuarios.criar(conn, "Carlos", "carlos", "senha", "admin")
-        usuarios.criar(conn, "Daniela", "daniela", "senha", "garcom")
+        usuarios.criar(conn, "Carlos", "carlos", "senha123", "admin")
+        usuarios.criar(conn, "Daniela", "daniela", "senha123", "garcom")
         lista = usuarios.listar(conn)
         assert len(lista) == 2
         nomes = {u.nome for u in lista}

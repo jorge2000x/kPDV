@@ -126,11 +126,13 @@ def main() -> int:
             caixa.set_usuario(user["id"], user["papel"])
             usuarios_ctrl.set_usuario(user["id"], user["papel"])
             cadastros_ctrl.set_usuario(user["id"], user["papel"])
+            config_ctrl.set_usuario(user["id"], user["papel"])
         else:
             pdv.set_usuario(0, "garcom")
             caixa.set_usuario(0, "garcom")
             usuarios_ctrl.set_usuario(0, "garcom")
             cadastros_ctrl.set_usuario(0, "garcom")
+            config_ctrl.set_usuario(0, "garcom")
     auth.usuarioAlterado.connect(on_usuario_alterado)
 
     # Timer de backup diário (24h)
