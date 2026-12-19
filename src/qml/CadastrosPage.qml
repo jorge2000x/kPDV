@@ -431,7 +431,11 @@ Kirigami.ScrollablePage {
                     parseInt(catOrdemField.text) || 0
                 )
             } else {
-                // TODO: atualizarCategoria
+                cadastrosController.atualizarCategoria(
+                    categoriaId, catNomeField.text,
+                    ["cozinha", "bar", "nenhum"][catSetorCombo.currentIndex],
+                    parseInt(catOrdemField.text) || 0
+                )
             }
             page.carregarCategorias()
         }
@@ -465,7 +469,9 @@ Kirigami.ScrollablePage {
             if (adicionalId < 0) {
                 cadastrosController.criarAdicional(advNomeField.text, preco, catId)
             } else {
-                // TODO: atualizarAdicional
+                cadastrosController.atualizarAdicional(
+                    adicionalId, advNomeField.text, preco, catId
+                )
             }
             page.carregarAdicionais()
         }

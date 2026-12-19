@@ -208,3 +208,32 @@ class CadastrosController(QObject):
             self.cadastrosAlterados.emit()
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
+
+    @Slot(int, str, str, int, int)
+    def atualizarCategoria(self, categoria_id: int, nome: str, setor: str, ordem: int):
+        if self._conn is None:
+            return
+        try:
+            self._verificar("gerenciar_cadastros")
+            produtos_repo.atualizar_categoria(
+                self._conn, categoria_id, nome, setor, ordem
+            )
+            self.sucesso.emit("Categoria atualizada")
+            self.cadastrosAlterados.emit()
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    @Slot(int, str, int, int)
+    def atualizarAdicional(self, adicional_id: int, nome: str, preco_centavos: int, categoria_id: int):
+        if self._conn is None:
+            return
+        try:
+            self._verificar("gerenciar_cadastros")
+            produtos_repo.atualizar_adicional(
+                self._conn, adicional_id, nome, preco_centavos,
+                categoria_id=categoria_id or None,
+            )
+            self.sucesso.emit("Adicional atualizado")
+            self.cadastrosAlterados.emit()
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))

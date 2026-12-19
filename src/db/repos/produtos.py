@@ -36,6 +36,19 @@ def listar_categorias(conn: sqlite3.Connection) -> list[Categoria]:
     ]
 
 
+def atualizar_categoria(conn: sqlite3.Connection, categoria_id: int, nome: str,
+                        setor_impressao: str = "cozinha", ordem: int = 0) -> None:
+    if setor_impressao not in ("cozinha", "bar", "nenhum"):
+        raise RegraDeNegocioError(f"setor_impressao inválido: {setor_impressao!r}")
+    if not nome.strip():
+        raise RegraDeNegocioError("nome é obrigatório")
+    with transaction(conn):
+        conn.execute(
+            "UPDATE categorias SET nome = ?, setor_impressao = ?, ordem = ? WHERE id = ?",
+            (nome.strip(), setor_impressao, ordem, categoria_id),
+        )
+
+
 def reordenar_categorias(conn: sqlite3.Connection, ids_em_ordem: list[int]) -> None:
     with transaction(conn):
         for i, cid in enumerate(ids_em_ordem):
@@ -237,6 +250,19 @@ def criar_adicional(conn: sqlite3.Connection, nome: str, preco_centavos: int = 0
         (categoria_id, nome, preco_centavos),
     )
     return cur.lastrowid
+
+
+def atualizar_adicional(conn: sqlite3.Connection, adicional_id: int, nome: str,
+                        preco_centavos: int, categoria_id: int | None = None) -> None:
+    if preco_centavos < 0:
+        raise RegraDeNegocioError("preço do adicional não pode ser negativo")
+    if not nome.strip():
+        raise RegraDeNegocioError("nome é obrigatório")
+    with transaction(conn):
+        conn.execute(
+            "UPDATE adicionais SET nome = ?, preco_centavos = ?, categoria_id = ? WHERE id = ?",
+            (nome.strip(), preco_centavos, categoria_id, adicional_id),
+        )
 
 
 def listar_adicionais(conn: sqlite3.Connection, categoria_id: int | None = None) -> list[Adicional]:
