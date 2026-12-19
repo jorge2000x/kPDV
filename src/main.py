@@ -11,7 +11,8 @@ import sys
 from pathlib import Path
 
 # Precisa estar definido ANTES de criar a aplicação/engine.
-os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "org.kde.desktop")
+# Force o tema Breeze (padrão visual KDE Plasma) explicitamente.
+os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "breeze")
 
 from PySide6.QtCore import QUrl, QTimer  # noqa: E402
 from PySide6.QtQml import QQmlApplicationEngine  # noqa: E402
@@ -59,12 +60,14 @@ def main() -> int:
     from src.controllers.caixa_controller import CaixaController
     from src.controllers.config_controller import ConfigController
     from src.controllers.pdv_controller import PdvController
+    from src.controllers.supervisor_auth import SupervisorAuth
     from src.models.carrinho_model import CarrinhoModel
     from src.models.mesas_model import MesasModel
     from src.models.notas_model import NotasModel
     from src.models.produtos_model import ProdutosModel
 
     auth = AuthController(conn)
+    supervisor_auth = SupervisorAuth(conn)
     pdv = PdvController(conn)
     caixa = CaixaController(conn)
     config_ctrl = ConfigController(conn)
@@ -170,6 +173,7 @@ def main() -> int:
     # Injeta no contexto QML
     ctx = engine.rootContext()
     ctx.setContextProperty("authController", auth)
+    ctx.setContextProperty("supervisorAuth", supervisor_auth)
     ctx.setContextProperty("pdvController", pdv)
     ctx.setContextProperty("caixaController", caixa)
     ctx.setContextProperty("configController", config_ctrl)
