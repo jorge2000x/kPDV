@@ -170,7 +170,10 @@ Kirigami.ScrollablePage {
             cadastrosController.criarProduto(
                 1, nomeField.text, preco, ncmField.text, csosnField.text,
                 cfopField.text, codigoField.text, barrasField.text,
-                "UN", "", 0.0, 0.0, 0.0
+                "UN", "", 0.0, 0.0, 0.0,
+                cstIbsCbsField.text, cClassTribField.text,
+                parseFloat(aliqIbsField.text.replace(",", ".")) || 0.0,
+                parseFloat(aliqCbsField.text.replace(",", ".")) || 0.0
             )
             produtosModel.refresh()
         }
@@ -183,6 +186,11 @@ Kirigami.ScrollablePage {
             QQC2.TextField { id: ncmField; placeholderText: "NCM"; Layout.fillWidth: true }
             QQC2.TextField { id: cfopField; placeholderText: "CFOP"; text: "5102"; Layout.fillWidth: true }
             QQC2.TextField { id: csosnField; placeholderText: "CSOSN/CST"; text: "102"; Layout.fillWidth: true }
+            QQC2.Label { text: "Reforma Tributária (IBS/CBS):"; font.bold: true; Layout.topMargin: Kirigami.Units.smallSpacing }
+            QQC2.TextField { id: cstIbsCbsField; placeholderText: "CST IBS/CBS"; Layout.fillWidth: true }
+            QQC2.TextField { id: cClassTribField; placeholderText: "cClassTrib"; Layout.fillWidth: true }
+            QQC2.TextField { id: aliqIbsField; placeholderText: "Alíquota IBS (%)"; inputMethodHints: Qt.ImhFormattedNumbersOnly; Layout.fillWidth: true }
+            QQC2.TextField { id: aliqCbsField; placeholderText: "Alíquota CBS (%)"; inputMethodHints: Qt.ImhFormattedNumbersOnly; Layout.fillWidth: true }
         }
     }
 

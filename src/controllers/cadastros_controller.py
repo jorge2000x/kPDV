@@ -86,11 +86,13 @@ class CadastrosController(QObject):
         if preco_centavos <= 0:
             raise RegraDeNegocioError("Preço deve ser maior que zero")
 
-    @Slot(int, str, int, str, str, str, str, str, str, str, float, float, float)
+    @Slot(int, str, int, str, str, str, str, str, str, str, float, float, float, str, str, float, float)
     def criarProduto(self, categoria_id: int, nome: str, preco_centavos: int,
                       ncm: str, csosn: str, cfop: str, codigo_interno: str,
                       codigo_barras: str, unidade: str, cest: str,
-                      aliquota_icms: float, aliquota_pis: float, aliquota_cofins: float):
+                      aliquota_icms: float, aliquota_pis: float, aliquota_cofins: float,
+                      cst_ibs_cbs: str, c_class_trib: str,
+                      aliquota_ibs: float, aliquota_cbs: float):
         if self._conn is None:
             return
         try:
@@ -103,17 +105,22 @@ class CadastrosController(QObject):
                 unidade=unidade, cfop=cfop, cest=cest or None,
                 aliquota_icms=aliquota_icms, aliquota_pis=aliquota_pis,
                 aliquota_cofins=aliquota_cofins,
+                cst_ibs_cbs=cst_ibs_cbs or None,
+                c_class_trib=c_class_trib or None,
+                aliquota_ibs=aliquota_ibs, aliquota_cbs=aliquota_cbs,
             )
             self.sucesso.emit(f"Produto '{nome}' criado")
             self.cadastrosAlterados.emit()
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
 
-    @Slot(int, str, int, str, str, str, str, str, str, str, float, float, float)
+    @Slot(int, str, int, str, str, str, str, str, str, str, float, float, float, str, str, float, float)
     def atualizarProduto(self, produto_id: int, nome: str, preco_centavos: int,
                           ncm: str, csosn: str, cfop: str, codigo_interno: str,
                           codigo_barras: str, unidade: str, cest: str,
-                          aliquota_icms: float, aliquota_pis: float, aliquota_cofins: float):
+                          aliquota_icms: float, aliquota_pis: float, aliquota_cofins: float,
+                          cst_ibs_cbs: str, c_class_trib: str,
+                          aliquota_ibs: float, aliquota_cbs: float):
         if self._conn is None:
             return
         try:
@@ -126,6 +133,13 @@ class CadastrosController(QObject):
                 unidade=unidade, cest=cest or None,
                 aliquota_icms=aliquota_icms, aliquota_pis=aliquota_pis,
                 aliquota_cofins=aliquota_cofins,
+            )
+            # Atualiza campos IBS/CBS separadamente (requer UPDATE adicional)
+            self._conn.execute(
+                """UPDATE produtos SET cst_ibs_cbs = ?, c_class_trib = ?,
+                   aliquota_ibs = ?, aliquota_cbs = ? WHERE id = ?""",
+                (cst_ibs_cbs or None, c_class_trib or None,
+                 aliquota_ibs, aliquota_cbs, produto_id),
             )
             self.sucesso.emit(f"Produto '{nome}' atualizado")
             self.cadastrosAlterados.emit()

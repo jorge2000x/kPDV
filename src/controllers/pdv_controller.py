@@ -147,11 +147,40 @@ class PdvController(QObject):
             return
         try:
             self._verificar("cancelar_item")
+            # Busca info do item antes de cancelar (para saber se foi impresso)
+            item_info = self._conn.execute(
+                "SELECT i.impresso_cozinha, c.setor_impressao FROM itens_pedido i "
+                "JOIN produtos p ON p.id = i.produto_id "
+                "JOIN categorias c ON c.id = p.categoria_id WHERE i.id = ?",
+                (item_id,),
+            ).fetchone()
             pedidos_repo.cancelar_item(self._conn, item_id, "removido pelo operador")
             pedidos_repo.recalcular(self._conn, self._pedido_atual_id)
+            # Se item foi impresso, dispara worker para imprimir ticket de cancelamento
+            if item_info and item_info["impresso_cozinha"] and item_info["setor_impressao"] != "nenhum":
+                self._disparar_impressao_setor(item_info["setor_impressao"])
             self.pedidoAlterado.emit()
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
+
+    def _disparar_impressao_setor(self, setor: str):
+        """Dispara ImpressaoWorker para um setor específico."""
+        from src import config
+        from src.db.repos import config_emitente as config_repo
+        from src.services import printer_service
+        from src.services.fiscal_worker import ImpressaoWorker
+        try:
+            cfg = config_repo.obter(self._conn)
+            tipo = cfg.impressora_cozinha_tipo
+            destino = cfg.impressora_cozinha_destino
+            if not destino:
+                return
+            transporte = printer_service.transporte_por_config(tipo, destino)
+            worker = ImpressaoWorker(str(config.db_path()), setor, transporte)
+            self._threadpool.start(worker)
+        except Exception as e:  # noqa: BLE001
+            import logging
+            logging.getLogger("kpdv").warning(f"Falha ao iniciar worker de impressão: {e}")
 
     @Slot()
     def enviarParaCozinha(self):
@@ -159,11 +188,8 @@ class PdvController(QObject):
             return
         try:
             self._verificar("enviar_cozinha")
-            from src import config
             from src.db.repos import fila_impressao as fila_repo
             from src.services import escpos_layout as lay
-            from src.services import printer_service
-            from src.services.fiscal_worker import ImpressaoWorker
 
             grupos = pedidos_repo.listar_itens_nao_impressos(self._conn, self._pedido_atual_id)
             item_ids = []
@@ -190,21 +216,11 @@ class PdvController(QObject):
                     pedidos_repo.marcar_itens_impressos(self._conn, item_ids)
 
                 # Dispara ImpressaoWorker para cada setor
-                from src.db.repos import config_emitente as config_repo
-                cfg = config_repo.obter(self._conn)
                 for g in grupos:
                     setor = g["setor"]
                     if setor == "nenhum":
                         continue
-                    tipo = cfg.impressora_cozinha_tipo
-                    destino = cfg.impressora_cozinha_destino
-                    try:
-                        transporte = printer_service.transporte_por_config(tipo, destino)
-                        worker = ImpressaoWorker(str(config.db_path()), setor, transporte)
-                        self._threadpool.start(worker)
-                    except Exception as e:  # noqa: BLE001 — worker deve não crashar a UI
-                        import logging
-                        logging.getLogger("kpdv").warning(f"Falha ao iniciar worker de impresión: {e}")
+                    self._disparar_impressao_setor(setor)
             self.pedidoAlterado.emit()
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
