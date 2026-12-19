@@ -1,0 +1,847 @@
+"""PdvController — fluxo de pedido, mesa e pagamento. Plano 05/08/11."""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import datetime
+from decimal import Decimal
+
+from PySide6.QtCore import Property, QThreadPool, Signal, Slot
+from PySide6.QtQml import QmlElement
+
+from src.db.database import transaction
+from src.db.repos import auditoria as auditoria_repo
+from src.db.repos import caixa as caixa_repo
+from src.db.repos import pedidos as pedidos_repo
+from src.db.repos import produtos as produtos_repo
+from src.domain import pagamento as pgto
+from src.domain import seguranca as seg
+from src.domain.dinheiro import aplicar_percentual, multiplicar_centavos
+from src.domain.erros import RegraDeNegocioError, ResourceNotFoundError
+from src.services.fiscal_worker import EmitirNfceWorker, EmitirNfe55Worker
+from src.ui.viewmodels.base import BaseViewModel
+
+QML_IMPORT_NAME = "KPdv"
+QML_IMPORT_MAJOR_VERSION = 1
+
+
+@QmlElement
+class PdvController(BaseViewModel):
+    pedidoAlterado = Signal()
+    erro = Signal(str)
+    sucesso = Signal(str)
+    notaEmitida = Signal(int)  # pedidoId
+    pagamentoInsuficiente = Signal(int)  # restante em centavos
+    mesaAlterada = Signal()
+    erroOcorrido = Signal(str)
+    avisoSucesso = Signal(str)
+    itemCancelado = Signal(int)  # item_id
+    contextoAlterado = Signal()
+
+    def __init__(self, conn: sqlite3.Connection | None = None, parent=None):
+        super().__init__(parent)
+        self._conn = conn
+        self._pedido_atual_id: int | None = None
+        self._mesa_atual_id: int | None = None
+        self._usuario_atual_id: int | None = None
+        self._papel_atual: str = "garcom"
+        self._threadpool = QThreadPool.globalInstance()
+        self._motor_fiscal = None  # injetado via set_motor
+        self._supervisor_auth = None  # injetado via set_supervisor_auth
+
+    def set_connection(self, conn: sqlite3.Connection):
+        self._conn = conn
+
+    def set_motor(self, motor):
+        self._motor_fiscal = motor
+
+    def set_supervisor_auth(self, supervisor_auth):
+        self._supervisor_auth = supervisor_auth
+
+    def _exigir_supervisor(self, acao: str):
+        """Exige e consome authorization de supervisor (uso único).
+
+        Fase 2, passo 11: falha fechada — nega se não houver auth configurada.
+        """
+        supervisor = getattr(self, "_supervisor_auth", None)
+        if supervisor is None or not supervisor.consumir():
+            raise RegraDeNegocioError(
+                f"{acao} requer authorization de supervisor. "
+                "Peça a um admin para autorizar."
+            )
+
+    def set_usuario(self, usuario_id: int, papel: str):
+        self._usuario_atual_id = usuario_id
+        self._papel_atual = papel
+
+    def _verificar(self, acao: str):
+        """Verifica permissão do usuário atual."""
+        seg.exigir_papel(acao, self._papel_atual, self._conn)
+        if self._conn is not None and self._usuario_atual_id is not None:
+            auditoria_repo.registrar(self._conn, self._usuario_atual_id, acao)
+
+    # ---------- Slots ----------
+
+    @Slot(int)
+    def abrirMesa(self, mesa_id: int):
+        if self._conn is None:
+            return
+        try:
+            self._verificar("lancar_item")
+            existente = pedidos_repo.obter_pedido_aberto_da_mesa(self._conn, mesa_id)
+            if existente:
+                self._pedido_atual_id = existente.id
+                self._mesa_atual_id = mesa_id
+            else:
+                turno = caixa_repo.turno_aberto(self._conn)
+                if turno is None:
+                    self.erro.emit("Não há turno de caixa aberto. Abra o caixa primeiro.")
+                    return
+                pid = pedidos_repo.abrir_pedido(self._conn, "salao", turno.id, mesa_id=mesa_id)
+                self._pedido_atual_id = pid
+                self._mesa_atual_id = mesa_id
+            self.pedidoAlterado.emit()
+            self.mesaAlterada.emit()
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    @Slot()
+    def novaVendaBalcao(self):
+        if self._conn is None:
+            return
+        try:
+            self._verificar("lancar_item")
+            turno = caixa_repo.turno_aberto(self._conn)
+            if turno is None:
+                self.erro.emit("Não há turno de caixa aberto. Abra o caixa primeiro.")
+                return
+            pid = pedidos_repo.abrir_pedido(self._conn, "balcao", turno.id)
+            self._pedido_atual_id = pid
+            self._mesa_atual_id = None
+            self.pedidoAlterado.emit()
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    @Slot(int, int, str)
+    def moverItemParaMesa(self, item_id: int, pedido_destino_id: int, motivo: str = ""):
+        """Move um item de um pedido para outro."""
+        if self._conn is None:
+            return
+        try:
+            self._verificar("transferir_item")
+            pedidos_repo.transferir_item(
+                self._conn, item_id, pedido_destino_id,
+                usuario_id=self._usuario_atual_id,
+            )
+            self.pedidoAlterado.emit()
+            self.sucesso.emit("Item movido")
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    @Slot(int, str)
+    def cancelarItem(self, item_id: int, motivo: str):
+        """Cancela um item. Exige supervisor se já foi impresso na cozinha."""
+        if self._conn is None:
+            return
+        if item_id <= 0:
+            self.erroOcorrido.emit("Item inválido")
+            return
+        if len(motivo.strip()) < 5:
+            self.erroOcorrido.emit("Motivo do cancelamento deve ter pelo menos 5 caracteres")
+            return
+        try:
+            self._verificar("cancelar_item")
+            # Verifica se item foi impresso
+            item = self._conn.execute(
+                "SELECT impresso_cozinha FROM itens_pedido WHERE id = ?",
+                (item_id,),
+            ).fetchone()
+            if item and item["impresso_cozinha"]:
+                self._exigir_supervisor("Cancelamento de item já enviado")
+                info = pedidos_repo.cancelar_item_pos_envio(
+                    self._conn, item_id, self._usuario_atual_id or 0, motivo
+                )
+                # Enfileira ticket de cancelamento
+                self._enfileirar_ticket_cancelamento(info)
+            else:
+                pedidos_repo.cancelar_item(self._conn, item_id, motivo)
+            if self._pedido_atual_id:
+                pedidos_repo.recalcular(self._conn, self._pedido_atual_id)
+            self.pedidoAlterado.emit()
+            self.itemCancelado.emit(item_id)
+            self.avisoSucesso.emit("Item cancelado e ticket impresso")
+            self.sucesso.emit("Item cancelado")
+        except RegraDeNegocioError as e:
+            self.erroOcorrido.emit(str(e))
+            self.erro.emit(str(e))
+
+    def _enfileirar_ticket_cancelamento(self, info: dict):
+        """Enfileira ticket de cancelamento na cozinha."""
+        from src.db.repos import fila_impressao as fila_repo
+        from src.services import escpos_layout as lay
+        setor = info.get("setor_impressao", "cozinha")
+        if setor == "nenhum":
+            return
+        bytes_ticket = lay.ticket_cancelamento_cozinha(
+            mesa="Balcão",
+            pedido_id=info["pedido_id"],
+            item_nome=info["produto_nome"],
+            quantidade=info["quantidade"],
+            motivo=info["motivo"],
+            usuario="Operador",
+        )
+        fila_repo.enfileirar(self._conn, setor, bytes_ticket)
+        self._disparar_impressao_setor(setor)
+
+    @Slot(int)
+    def definirPessoas(self, pessoas: int):
+        """Define o número de pessoas para divisão de conta."""
+        if self._conn is None or self._pedido_atual_id is None:
+            return
+        if pessoas < 1:
+            self.erro.emit("Número de pessoas deve ser >= 1")
+            return
+        self._conn.execute(
+            "UPDATE pedidos SET pessoas_qtd = ? WHERE id = ?",
+            (pessoas, self._pedido_atual_id),
+        )
+        self.pedidoAlterado.emit()
+
+    @Slot(int, result="QVariant")
+    def calcularDivisaoIgual(self, pessoas: int):
+        """Calcula divisão igualitária da conta atual."""
+        if self._conn is None or self._pedido_atual_id is None:
+            return []
+        from src.domain.salao import calcular_divisao_igual
+        pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
+        try:
+            return calcular_divisao_igual(pedido.total_centavos, pessoas)
+        except Exception as e:  # noqa: BLE001
+            self.erro.emit(str(e))
+            return []
+
+    @Slot(list, result="QVariant")
+    def calcularDivisaoPorItens(self, item_ids: list):
+        """Calcula total dos itens selecionados."""
+        if self._conn is None or self._pedido_atual_id is None:
+            return 0
+        pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
+        from src.domain.totais import ItemCalc
+        itens_calc = []
+        for item in pedido.itens:
+            if item.cancelado_em:
+                continue
+            itens_calc.append(ItemCalc(
+                qtd=item.quantidade,
+                preco_unit=item.preco_unitario_centavos,
+                desconto=item.desconto_centavos,
+                adicionais=tuple(a["preco_centavos"] for a in item.adicionais),
+            ))
+        from src.domain.salao import calcular_divisao_por_itens
+        try:
+            return calcular_divisao_por_itens(itens_calc, set(item_ids))
+        except Exception as e:  # noqa: BLE001
+            self.erro.emit(str(e))
+            return 0
+
+    @Slot()
+    def imprimirConferenciaMesa(self):
+        """Imprime pré-conta da mesa atual."""
+        if self._conn is None or self._pedido_atual_id is None:
+            return
+        try:
+            self._verificar("imprimir_conferencia")
+            pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
+            from src.db.repos import config_emitente as config_repo
+            from src.db.repos import fila_impressao as fila_repo
+            from src.domain.dinheiro import formatar_brl
+            from src.services import escpos_layout as lay
+
+            cfg = config_repo.obter(self._conn)
+            itens = [
+                (str(it.quantidade), it.nome_produto,
+                 formatar_brl(int(it.preco_unitario_centavos * it.quantidade) - it.desconto_centavos))
+                for it in pedido.itens if not it.cancelado_em
+            ]
+            total_sem = formatar_brl(pedido.subtotal_centavos)
+            total_com = formatar_brl(pedido.total_centavos)
+            pessoas = max(1, getattr(pedido, "pessoas_qtd", 1) or 1)
+            valor_pp = formatar_brl(pedido.total_centavos // pessoas)
+            mesa_num = "Balcão"
+            if pedido.mesa_id:
+                from src.db.repos import mesas as mesas_repo
+                mesa = mesas_repo.obter_mesa(self._conn, pedido.mesa_id)
+                mesa_num = str(mesa.numero)
+            bytes_conf = lay.conferencia_mesa(
+                emitente_nome=cfg.nome_fantasia or cfg.razao_social,
+                mesa=mesa_num,
+                pedido_id=pedido.id,
+                itens=itens,
+                total_sem_taxa=total_sem,
+                total_com_taxa=total_com,
+                valor_por_pessoa=valor_pp,
+                pessoas=pessoas,
+            )
+            fila_repo.enfileirar(self._conn, "caixa", bytes_conf)
+            self._disparar_impressao("caixa")
+            self.sucesso.emit("Pré-conta enfileirada")
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    @Slot(int, int, str)
+    def transferirMesa(self, pedido_id: int, nova_mesa_id: int, motivo: str = ""):
+        """Transfere um pedido aberto de uma mesa para outra."""
+        if self._conn is None:
+            return
+        try:
+            self._verificar("transferir_mesa")
+            pedidos_repo.transferir_mesa(
+                self._conn, pedido_id, nova_mesa_id,
+                usuario_id=self._usuario_atual_id, motivo=motivo or None,
+            )
+            self.mesaAlterada.emit()
+            self.sucesso.emit("Mesa transferida")
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    @Slot(int, int, str)
+    def juntarMesas(self, mesa_origem_id: int, mesa_destino_id: int, motivo: str = ""):
+        """Junta dois pedidos de mesas diferentes."""
+        if self._conn is None:
+            return
+        try:
+            self._verificar("juntar_mesas")
+            info = pedidos_repo.juntar_mesas(
+                self._conn, mesa_origem_id, mesa_destino_id,
+                usuario_id=self._usuario_atual_id, motivo=motivo or None,
+            )
+            self._pedido_atual_id = info["pedido_destino_id"]
+            # Dispara ticket de transferência na cozinha
+            self._enfileirar_ticket_transferencia(
+                info["mesa_origem_numero"], info["mesa_destino_numero"],
+                info["pedido_destino_id"],
+            )
+            self.mesaAlterada.emit()
+            self.pedidoAlterado.emit()
+            self.sucesso.emit("Mesas unidas")
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    def _enfileirar_ticket_transferencia(self, mesa_origem: str, mesa_destino: str, pedido_id: int):
+        """Enfileira ticket de transferência na cozinha."""
+        from src.db.repos import fila_impressao as fila_repo
+        from src.services import escpos_layout as lay
+        bytes_ticket = lay.ticket_transferencia_cozinha(
+            mesa_origem=mesa_origem,
+            mesa_destino=mesa_destino,
+            pedido_id=pedido_id,
+        )
+        fila_repo.enfileirar(self._conn, "cozinha", bytes_ticket)
+        self._disparar_impressao_setor("cozinha")
+
+    @Slot(int)
+    def carregarPedido(self, pedido_id: int):
+        if self._conn is None:
+            return
+        try:
+            p = pedidos_repo.obter_pedido(self._conn, pedido_id)
+            if p.status != "aberto":
+                self.erro.emit(f"Pedido {pedido_id} está {p.status}")
+                return
+            self._pedido_atual_id = pedido_id
+            self._mesa_atual_id = p.mesa_id
+            self.pedidoAlterado.emit()
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    @Slot(int, float)
+    def adicionarItem(self, produto_id: int, qtd: float = 1.0):
+        if self._conn is None or self._pedido_atual_id is None:
+            self.erro.emit("Nenhum pedido aberto")
+            return
+        try:
+            self._verificar("lancar_item")
+            p = produtos_repo.obter_produto(self._conn, produto_id)
+            pedidos_repo.adicionar_item(
+                self._conn, self._pedido_atual_id, produto_id,
+                Decimal(str(qtd)), p.preco_centavos,
+            )
+            pedidos_repo.recalcular(self._conn, self._pedido_atual_id)
+            self.pedidoAlterado.emit()
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    @Slot(int)
+    def removerItem(self, item_id: int):
+        if self._conn is None or self._pedido_atual_id is None:
+            return
+        try:
+            self._verificar("cancelar_item")
+            # Busca info do item antes de cancelar (para saber se foi impresso)
+            item_info = self._conn.execute(
+                "SELECT i.impresso_cozinha, c.setor_impressao FROM itens_pedido i "
+                "JOIN produtos p ON p.id = i.produto_id "
+                "JOIN categorias c ON c.id = p.categoria_id WHERE i.id = ?",
+                (item_id,),
+            ).fetchone()
+            if item_info and item_info["impresso_cozinha"]:
+                # Mesmo caminho do slot cancelarItem: item já enviado exige
+                # supervisor e gera ticket de cancelamento na cozinha.
+                self._exigir_supervisor("Cancelamento de item já enviado")
+                info = pedidos_repo.cancelar_item_pos_envio(
+                    self._conn, item_id, self._usuario_atual_id or 0, "removido pelo operador"
+                )
+                self._enfileirar_ticket_cancelamento(info)
+            else:
+                pedidos_repo.cancelar_item(self._conn, item_id, "removido pelo operador")
+                pedidos_repo.recalcular(self._conn, self._pedido_atual_id)
+            self.pedidoAlterado.emit()
+        except (RegraDeNegocioError, ResourceNotFoundError) as e:
+            self.erro.emit(str(e))
+
+    def _disparar_impressao_setor(self, setor: str):
+        """Dispara ImpressaoWorker para um setor específico."""
+        from src import config
+        from src.db.repos import config_emitente as config_repo
+        from src.services import printer_service
+        from src.services.fiscal_worker import ImpressaoWorker
+        try:
+            cfg = config_repo.obter(self._conn)
+            tipo = cfg.impressora_cozinha_tipo
+            destino = cfg.impressora_cozinha_destino
+            if not destino:
+                return
+            transporte = printer_service.transporte_por_config(tipo, destino)
+            worker = ImpressaoWorker(str(config.db_path()), setor, transporte)
+            self._threadpool.start(worker)
+        except Exception as e:  # noqa: BLE001
+            import logging
+            logging.getLogger("kpdv").warning(f"Falha ao iniciar worker de impressão: {e}")
+
+    def _disparar_impressao(self, destino: str):
+        """Dispara ImpressaoWorker para um destino (caixa ou cozinha)."""
+        from src import config
+        from src.db.repos import config_emitente as config_repo
+        from src.services import printer_service
+        from src.services.fiscal_worker import ImpressaoWorker
+        try:
+            cfg = config_repo.obter(self._conn)
+            if destino == "caixa":
+                tipo = cfg.impressora_caixa_tipo
+                address = cfg.impressora_caixa_destino
+            else:
+                tipo = cfg.impressora_cozinha_tipo
+                address = cfg.impressora_cozinha_destino
+            if not address:
+                return
+            transporte = printer_service.transporte_por_config(tipo, address)
+            worker = ImpressaoWorker(str(config.db_path()), destino, transporte)
+            self._threadpool.start(worker)
+        except Exception as e:  # noqa: BLE001
+            import logging
+            logging.getLogger("kpdv").warning(f"Falha ao iniciar worker: {e}")
+
+    @Slot()
+    def enviarParaCozinha(self):
+        if self._conn is None or self._pedido_atual_id is None:
+            return
+        try:
+            self._verificar("enviar_cozinha")
+            from src.db.repos import fila_impressao as fila_repo
+            from src.services import escpos_layout as lay
+
+            grupos = pedidos_repo.listar_itens_nao_impressos(self._conn, self._pedido_atual_id)
+            item_ids = []
+            for g in grupos:
+                for it in g["itens"]:
+                    item_ids.append(it["item_id"])
+
+            # Enfileira ANTES de marcar como impresso (mesma transação)
+            if item_ids:
+                with transaction(self._conn):
+                    for g in grupos:
+                        bytes_comanda = lay.comanda_cabecalho(
+                            f"Pedido #{self._pedido_atual_id}",
+                            datetime.now().strftime("%H:%M"),
+                        )
+                        for it in g["itens"]:
+                            bytes_comanda += lay.comanda_item(
+                                str(it["quantidade"]), it["produto"],
+                                observacao=it["observacao"] or "",
+                                adicionais=[(a["nome"], a["preco_centavos"]) for a in it["adicionais"]],
+                            )
+                        bytes_comanda += lay.comanda_rodape()
+                        fila_repo.enfileirar(self._conn, g["setor"], bytes_comanda)
+                    pedidos_repo.marcar_itens_impressos(self._conn, item_ids)
+
+                # Dispara ImpressaoWorker para cada setor
+                for g in grupos:
+                    setor = g["setor"]
+                    if setor == "nenhum":
+                        continue
+                    self._disparar_impressao_setor(setor)
+            self.pedidoAlterado.emit()
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    @Slot(int)
+    def definirDesconto(self, centavos: int):
+        if self._conn is None or self._pedido_atual_id is None:
+            return
+        try:
+            pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
+            if centavos < 0 or centavos > pedido.subtotal_centavos:
+                self.erroOcorrido.emit("Desconto deve estar entre 0 e o subtotal")
+                return
+            if centavos > 0 and pedido.subtotal_centavos > 0:
+                from src.db.repos import parametros as param_repo
+                limite_pct = param_repo.obter_int(self._conn, "desconto_grande_percentual", 10)
+                percentual = (centavos / pedido.subtotal_centavos) * 100
+                if percentual > limite_pct:
+                    self._verificar("desconto_grande")
+                    self._exigir_supervisor("Desconto grande")
+                else:
+                    self._verificar("desconto_pequeno")
+            pedidos_repo.recalcular(self._conn, self._pedido_atual_id, desconto_total=centavos)
+            self.pedidoAlterado.emit()
+            self.contextoAlterado.emit()
+        except RegraDeNegocioError as e:
+            self.erroOcorrido.emit(str(e))
+            self.erro.emit(str(e))
+
+    @Slot(float)
+    def definirDescontoPercentual(self, percentual: float):
+        """Define desconto em percentual do subtotal."""
+        if self._conn is None or self._pedido_atual_id is None:
+            return
+        try:
+            pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
+            if percentual < 0 or percentual > 100:
+                self.erroOcorrido.emit("Percentual deve estar entre 0 e 100")
+                return
+            centavos = aplicar_percentual(pedido.subtotal_centavos, percentual)
+            self.definirDesconto(centavos)
+        except RegraDeNegocioError as e:
+            self.erroOcorrido.emit(str(e))
+
+    @Slot(bool)
+    def alternarTaxaServico(self, ativo: bool):
+        if self._conn is None or self._pedido_atual_id is None:
+            return
+        try:
+            if ativo:
+                from src.db.repos import parametros as parametros_repo
+                pct = parametros_repo.obter_int(
+                    self._conn, "taxa_servico_percentual", 10
+                )
+            else:
+                pct = None
+            pedidos_repo.recalcular(self._conn, self._pedido_atual_id, taxa_servico_pct=pct)
+            self.pedidoAlterado.emit()
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    @Slot(str)
+    def definirCpf(self, texto: str):
+        if self._conn is None or self._pedido_atual_id is None:
+            return
+        digitos = "".join(c for c in texto if c.isdigit())
+        if digitos:
+            from src.domain.seguranca import validar_cnpj, validar_cpf
+            if len(digitos) == 11 and not validar_cpf(digitos):
+                self.erroOcorrido.emit("CPF inválido (dígito verificador incorreto)")
+                return
+            if len(digitos) == 14 and not validar_cnpj(digitos):
+                self.erroOcorrido.emit("CNPJ inválido (dígito verificador incorreto)")
+                return
+            if len(digitos) not in (11, 14):
+                self.erroOcorrido.emit("CPF/CNPJ inválido")
+                return
+        pedidos_repo.definir_cliente_doc(self._conn, self._pedido_atual_id, digitos or None)
+        self.pedidoAlterado.emit()
+        self.contextoAlterado.emit()
+
+    @Slot(str)
+    def cancelarPedidoAtual(self, motivo: str):
+        """Cancela a venda de balcão inteira antes do fechamento."""
+        if self._conn is None or self._pedido_atual_id is None:
+            return
+        if len(motivo.strip()) < 5:
+            self.erroOcorrido.emit("Motivo do cancelamento deve ter pelo menos 5 caracteres")
+            return
+        try:
+            self._verificar("cancelar_pedido")
+            pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
+            # Exige supervisor se houver item enviado para cozinha
+            tem_enviado = any(it.impresso_cozinha for it in pedido.itens if not it.cancelado_em)
+            if tem_enviado:
+                self._exigir_supervisor("Cancelamento de pedido com itens enviados")
+            pedidos_repo.cancelar_pedido(
+                self._conn, self._pedido_atual_id, motivo, self._papel_atual
+            )
+            self._pedido_atual_id = None
+            self._mesa_atual_id = None
+            self.pedidoAlterado.emit()
+            self.mesaAlterada.emit()
+            self.contextoAlterado.emit()
+            self.avisoSucesso.emit("Pedido cancelado")
+        except RegraDeNegocioError as e:
+            self.erroOcorrido.emit(str(e))
+            self.erro.emit(str(e))
+
+    @Slot(result="QVariant")
+    def gerarPagamentosPorItem(self):
+        """Gera lista de pagamentos dividindo por item do pedido.
+
+        Retorna lista de maps {forma: 'dinheiro', valor: centavos, descricao: nome_do_item}.
+        """
+        if self._conn is None or self._pedido_atual_id is None:
+            return []
+        try:
+            pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
+            pagamentos = []
+            for item in pedido.itens:
+                if item.cancelado_em:
+                    continue
+                valor = (
+                    multiplicar_centavos(
+                        item.preco_unitario_centavos
+                        + sum(a["preco_centavos"] for a in item.adicionais),
+                        item.quantidade,
+                    )
+                    - item.desconto_centavos
+                )
+                if valor > 0:
+                    pagamentos.append({
+                        "forma": "dinheiro",
+                        "valor": valor,
+                        "descricao": f"{item.nome_produto} ({item.quantidade}x)",
+                    })
+            # Adiciona taxa de serviço e desconto como linhas separadas se houver
+            if pedido.acrescimo_centavos > 0:
+                pagamentos.append({
+                    "forma": "dinheiro",
+                    "valor": pedido.acrescimo_centavos,
+                    "descricao": "Taxa de serviço",
+                })
+            if pedido.desconto_centavos > 0:
+                pagamentos.append({
+                    "forma": "dinheiro",
+                    "valor": -pedido.desconto_centavos,
+                    "descricao": "Desconto",
+                })
+            return pagamentos
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+            return []
+
+    @Slot(str, int, str)
+    def configurarDelivery(self, entregador: str, taxa_entrega_centavos: int, endereco: str):
+        """Configura dados de delivery no pedido atual.
+
+        A taxa de entrega passa a compor o total (``recalcular`` soma
+        ``taxa_entrega_centavos`` ao total do pedido).
+        """
+        if self._conn is None or self._pedido_atual_id is None:
+            return
+        try:
+            self._conn.execute(
+                """UPDATE pedidos SET entregador = ?, taxa_entrega_centavos = ?,
+                   endereco_entrega = ?, status_entrega = 'preparo' WHERE id = ?""",
+                (entregador or None, taxa_entrega_centavos,
+                 endereco or None, self._pedido_atual_id),
+            )
+            pedidos_repo.recalcular(self._conn, self._pedido_atual_id)
+            self.pedidoAlterado.emit()
+            self.sucesso.emit("Delivery configurado")
+        except Exception as e:  # noqa: BLE001
+            self.erro.emit(str(e))
+
+    @Slot(str)
+    def atualizarStatusEntrega(self, status: str):
+        """Atualiza status de entrega: preparo, saiu, entregue."""
+        if self._conn is None or self._pedido_atual_id is None:
+            return
+        if status not in ("preparo", "saiu", "entregue"):
+            self.erro.emit(f"Status inválido: {status}")
+            return
+        self._conn.execute(
+            "UPDATE pedidos SET status_entrega = ? WHERE id = ?",
+            (status, self._pedido_atual_id),
+        )
+        self.pedidoAlterado.emit()
+        self.sucesso.emit(f"Status de entrega: {status}")
+
+    @Slot(list)
+    def fecharEEmitir(self, pagamentos: list):
+        """Fecha o pedido com pagamentos e dispara emissão NFC-e.
+
+        `pagamentos`: lista de maps {forma, valor, bandeira?, autorizacao?}
+        """
+        if self._conn is None or self._pedido_atual_id is None:
+            self.erro.emit("Nenhum pedido aberto")
+            return
+        try:
+            self._verificar("fechar_comanda")
+            self._verificar("emitir_nfce")
+
+            pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
+            if pedido.total_centavos <= 0:
+                self.erro.emit("Pedido sem itens ou total zero")
+                return
+
+            # Converte pagamentos QML → domain
+            pgtos = []
+            for p in pagamentos:
+                pgtos.append(pgto.Pagamento(
+                    forma=p["forma"], valor=int(p["valor"]),
+                    bandeira=p.get("bandeira"), autorizacao=p.get("autorizacao"),
+                ))
+
+            # Fecha o pedido (transação atômica)
+            resultado = pedidos_repo.fechar_pedido(self._conn, self._pedido_atual_id, pgtos)
+            if not resultado.quitado:
+                self.pagamentoInsuficiente.emit(resultado.restante)
+                self.erro.emit("Pagamento insuficiente")
+                return
+
+            # Emissão automática NFC-e (parâmetro emitir_nfce_automatico)
+            from src.db.repos import parametros as params_repo
+            emitido_auto = params_repo.obter(self._conn, "emitir_nfce_automatico", "0") == "1"
+
+            # Dispara worker de emissão NFC-e apenas se automático está ativado
+            if self._motor_fiscal is not None and emitido_auto:
+                from src import config
+                worker = EmitirNfceWorker(
+                    db_path=str(config.db_path()),
+                    pedido_id=self._pedido_atual_id,
+                    motor=self._motor_fiscal,
+                )
+                worker.signals.resultado.connect(self._on_nota_emitida)
+                worker.signals.erro.connect(self.erro.emit)
+                self._threadpool.start(worker)
+
+            # Venda concluída: não deixar o controller apontando para o
+            # pedido já fechado (uma segunda chamada fecharia de novo).
+            self._pedido_atual_id = None
+            self._mesa_atual_id = None
+            self.pedidoAlterado.emit()
+            self.mesaAlterada.emit()
+
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    @Slot(object)
+    def _on_nota_emitida(self, resultado: dict):
+        self.notaEmitida.emit(resultado.get("pedido_id", 0))
+
+    @Slot(int, object)
+    def emitirNfe55(self, cliente_id: int, pagamentos: list):
+        """Emite NF-e modelo 55 para o pedido atual com cliente PJ/PF.
+
+        `pagamentos`: lista de maps {forma, valor, bandeira?, autorizacao?}
+        """
+        if self._conn is None or self._pedido_atual_id is None:
+            self.erro.emit("Nenhum pedido aberto")
+            return
+        try:
+            self._verificar("emitir_nfce")  # mesma permissão
+            if self._motor_fiscal is None:
+                self.erro.emit("Motor fiscal não configurado")
+                return
+
+            # Converte pagamentos QML → domain
+            pgtos = []
+            for p in pagamentos:
+                pgtos.append(pgto.Pagamento(
+                    forma=p["forma"], valor=int(p["valor"]),
+                    bandeira=p.get("bandeira"), autorizacao=p.get("autorizacao"),
+                ))
+
+            # Garante que o pedido está fechado e quitado
+            pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
+            if pedido.status != "fechado":
+                # Fecha o pedido primeiro
+                resultado_fechamento = pedidos_repo.fechar_pedido(self._conn, self._pedido_atual_id, pgtos)
+                if not resultado_fechamento.quitado:
+                    self.pagamentoInsuficiente.emit(resultado_fechamento.restante)
+                    self.erro.emit("Pagamento insuficiente")
+                    return
+
+            # Dispara worker de emissão NF-e 55
+            from src import config
+            worker = EmitirNfe55Worker(
+                db_path=str(config.db_path()),
+                pedido_id=self._pedido_atual_id,
+                cliente_id=cliente_id,
+                motor=self._motor_fiscal,
+            )
+            worker.signals.resultado.connect(self._on_nota_emitida)
+            worker.signals.erro.connect(self.erro.emit)
+            self._threadpool.start(worker)
+            self.sucesso.emit("Emissão NF-e 55 iniciada")
+            self._pedido_atual_id = None
+            self._mesa_atual_id = None
+            self.pedidoAlterado.emit()
+            self.mesaAlterada.emit()
+
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    # ---------- Properties ----------
+
+    @Property(int, notify=pedidoAlterado)
+    def pedidoAtualId(self) -> int | None:
+        return self._pedido_atual_id
+
+    @Property(int, notify=mesaAlterada)
+    def mesaAtualId(self) -> int | None:
+        return self._mesa_atual_id
+
+    @Property(str, notify=contextoAlterado)
+    def tipoPedido(self) -> str:
+        if self._pedido_atual_id is None or self._conn is None:
+            return ""
+        pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
+        return pedido.tipo
+
+    @Property(str, notify=contextoAlterado)
+    def mesaIdentificacao(self) -> str:
+        if self._mesa_atual_id is None or self._conn is None:
+            return "Balcão"
+        from src.db.repos import mesas as mesas_repo
+        mesa = mesas_repo.obter_mesa(self._conn, self._mesa_atual_id)
+        return f"Mesa {mesa.numero}"
+
+    @Property(int, notify=contextoAlterado)
+    def pessoasQtd(self) -> int:
+        if self._pedido_atual_id is None or self._conn is None:
+            return 1
+        row = self._conn.execute(
+            "SELECT pessoas_qtd FROM pedidos WHERE id = ?", (self._pedido_atual_id,)
+        ).fetchone()
+        return row["pessoas_qtd"] if row else 1
+
+    @Property(str, notify=contextoAlterado)
+    def cpfCliente(self) -> str:
+        if self._pedido_atual_id is None or self._conn is None:
+            return ""
+        pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
+        return pedido.cliente_cpf_cnpj or ""
+
+    @Property(bool, notify=contextoAlterado)
+    def caixaAberto(self) -> bool:
+        if self._conn is None:
+            return False
+        turno = caixa_repo.turno_aberto(self._conn)
+        return turno is not None
+
+
+
+    @Property(int, notify=contextoAlterado)
+    def impressaoPendentes(self) -> int:
+        """Numero de jobs pendentes na fila de impressao (fase 2, passo 4)."""
+        if self._conn is None:
+            return 0
+        from src.db.repos import fila_impressao as fila_repo
+        return fila_repo.contar_pendentes(self._conn)

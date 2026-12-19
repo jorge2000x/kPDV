@@ -1,0 +1,103 @@
+"""Bootstrap do kPDV: estilo KDE, SQLite, engine QML, autenticação.
+
+Execute na raiz do repositório:  python -m src.main
+
+Fase 2, passo 12: main.py contém apenas bootstrap. A lógica de negócio
+está em app_context.py (conexão, motor, controllers) e timers.py (timers).
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+# Precisa estar definido ANTES de criar a aplicação/engine.
+os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "org.kde.desktop")
+
+from PySide6.QtCore import QUrl
+from PySide6.QtQml import QQmlApplicationEngine
+from PySide6.QtWidgets import QApplication
+
+from src import (  # noqa: F401  (importar registra os @QmlElement)
+    controllers,
+    models,
+)
+
+QML_DIR = Path(__file__).parent / "qml"
+
+QML_SYSTEM_PATHS = [
+    "/usr/lib/qt6/qml",
+    "/usr/lib64/qt6/qml",
+    "/usr/lib/x86_64-linux-gnu/qml",
+]
+
+
+def main() -> int:
+    from src.app_context import criar_contexto
+    from src.timers import ApplicationTimers
+
+    # Cria contexto da aplicação (conexão, motor, controllers, models)
+    ctx = criar_contexto()
+
+    app = QApplication(sys.argv)
+    # i18n (S-1): carrega a tradução compilada se existir; sem ela, os
+    # textos qsTr() usam o português do código-fonte como padrão.
+    from PySide6.QtCore import QTranslator
+    _tradutor = QTranslator(app)
+    _qm = QML_DIR.parent / "translations" / "kpdv_pt_BR.qm"
+    if _qm.exists() and _tradutor.load(str(_qm)):
+        app.installTranslator(_tradutor)
+    app.setApplicationName("kPDV")
+    app.setApplicationDisplayName("kPDV — Ponto de Venda")
+    app.setOrganizationName("kPDV")
+    app.setDesktopFileName("br.com.kpdv")
+
+    from PySide6.QtGui import QIcon
+    if not QIcon.themeName():
+        QIcon.setThemeName("breeze")
+
+    engine = QQmlApplicationEngine()
+    # Bundle PyInstaller: módulos QML copiados para <_MEIPASS>/qml (Kirigami etc.)
+    _bundle_qml = QML_DIR.parent.parent / "qml"
+    if _bundle_qml.exists():
+        engine.addImportPath(str(_bundle_qml))
+    extra_qml = os.environ.get("KPDV_QML_IMPORT_PATH")
+    if extra_qml:
+        engine.addImportPath(extra_qml)
+    else:
+        for path in QML_SYSTEM_PATHS:
+            if Path(path).exists():
+                engine.addImportPath(path)
+                break
+
+    # Inicia timers da aplicação
+    timers = ApplicationTimers(motor=ctx.motor)
+    timers.iniciar_todos()
+
+    # Injeta context properties no QML
+    ctx_qml = engine.rootContext()
+    for nome, obj in ctx.context_properties().items():
+        ctx_qml.setContextProperty(nome, obj)
+
+    # Começa na tela de login
+    engine.load(QUrl.fromLocalFile(str(QML_DIR / "LoginPage.qml")))
+    if not engine.rootObjects():
+        ctx.close()
+        timers.parar_todos()
+        return 1
+
+    # Quando login bem-sucedido, carrega Main.qml
+    def on_login_sucesso():
+        engine.load(QUrl.fromLocalFile(str(QML_DIR / "Main.qml")))
+
+    ctx.auth.sucesso.connect(on_login_sucesso)
+
+    code = app.exec()
+    timers.parar_todos()
+    ctx.close()
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

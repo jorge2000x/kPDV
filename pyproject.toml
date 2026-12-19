@@ -1,0 +1,77 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kpdv"
+version = "0.1.0"
+description = "PDV de restaurante 100% local para Linux, com NFC-e e impressão térmica ESC/POS (PySide6 + Kirigami + SQLite)"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "AGPL-3.0-or-later" }
+# PySide6 NÃO entra aqui de propósito: use o pacote da distro (mesma versão do Qt 6
+# do Kirigami instalado pelo sistema) ou um venv com --system-site-packages.
+dependencies = [
+    "keyring>=24",
+    "pillow>=10",
+    "argon2-cffi>=23",
+]
+
+[project.optional-dependencies]
+escpos = ["python-escpos>=3.1"]
+pynfe = ["PyNFe"]
+dev = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+include = ["src*"]
+
+[tool.setuptools.package-data]
+"src.db" = ["migrations/*.sql"]
+"src" = ["qml/*.qml"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-q"
+markers = [
+    "qt: testes que exigem PySide6/Qt real (pulum quando não disponível)",
+]
+
+[tool.coverage.run]
+source = ["src/domain", "src/db/repos"]
+omit = ["*/migrations/*", "*/__pycache__/*"]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "def __repr__",
+    "raise AssertionError",
+    "raise NotImplementedError",
+    "if __name__ == .__main__.:",
+    "if TYPE_CHECKING:",
+]
+show_missing = true
+fail_under = 80
+
+[tool.mypy]
+python_version = "3.12"
+warn_return_any = false
+warn_unused_configs = true
+disallow_untyped_defs = false
+check_untyped_defs = false
+no_implicit_optional = false
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = [
+    "PySide6.*",
+    "src.models.*",
+    "src.controllers.*",
+    "src.services.fiscal_worker",
+    "src.services.motores.*",
+    "src.db.repos.*",
+    "src.services.importador_nfe_compra",
+]
+disallow_untyped_defs = false
+check_untyped_defs = false
+ignore_errors = true

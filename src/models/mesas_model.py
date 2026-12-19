@@ -1,0 +1,122 @@
+"""MesasModel — grid de mesas/comandas com total e tempo aberto. Plano 04."""
+
+from __future__ import annotations
+
+import sqlite3
+
+from PySide6.QtCore import (
+    Property,
+    QAbstractListModel,
+    QModelIndex,
+    Qt,
+    QTimer,
+    Signal,
+    Slot,
+)
+from PySide6.QtQml import QmlElement
+
+from src.db.repos import mesas_detalhes
+from src.domain.dinheiro import formatar_brl
+
+QML_IMPORT_NAME = "KPdv"
+QML_IMPORT_MAJOR_VERSION = 1
+
+
+class MesasRoles:
+    MesaId = Qt.ItemDataRole.UserRole + 1
+    Numero = Qt.ItemDataRole.UserRole + 2
+    Identificacao = Qt.ItemDataRole.UserRole + 3
+    Status = Qt.ItemDataRole.UserRole + 4
+    TotalCentavos = Qt.ItemDataRole.UserRole + 5
+    TotalTexto = Qt.ItemDataRole.UserRole + 6
+    AbertaDesde = Qt.ItemDataRole.UserRole + 7
+    Itens = Qt.ItemDataRole.UserRole + 8
+
+
+@QmlElement
+class MesasModel(QAbstractListModel):
+    countChanged = Signal()
+
+    def __init__(self, conn: sqlite3.Connection | None = None, parent=None):
+        super().__init__(parent)
+        self._conn = conn
+        self._mesas: list[mesas_detalhes.MesaInfo] = []
+        self._timer = QTimer(self)
+        self._timer.setInterval(30_000)
+        self._timer.timeout.connect(self._atualizar_tempo)
+        self._timer.start()
+
+    @Property(int, notify=countChanged)
+    def count(self) -> int:
+        return len(self._mesas)
+
+    # ---------- Qt model interface ----------
+
+    def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:  # noqa: B008 — padrão Qt
+        if parent.isValid():
+            return 0
+        return len(self._mesas)
+
+    def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole):
+        if not index.isValid() or index.row() >= len(self._mesas):
+            return None
+        m = self._mesas[index.row()]
+        if role == MesasRoles.MesaId:
+            return m.mesa_id
+        if role == MesasRoles.Numero:
+            return m.numero
+        if role == MesasRoles.Identificacao:
+            return m.identificacao
+        if role == MesasRoles.Status:
+            return m.status
+        if role == MesasRoles.TotalCentavos:
+            return m.total_centavos
+        if role == MesasRoles.TotalTexto:
+            return formatar_brl(m.total_centavos) if m.total_centavos else ""
+        if role == MesasRoles.AbertaDesde:
+            return m.aberta_desde or ""
+        if role == MesasRoles.Itens:
+            return m.itens_count
+        if role == Qt.ItemDataRole.DisplayRole:
+            return f"Mesa {m.numero}"
+        return None
+
+    def roleNames(self) -> dict:
+        return {
+            MesasRoles.MesaId: b"mesaId",
+            MesasRoles.Numero: b"numero",
+            MesasRoles.Identificacao: b"identificacao",
+            MesasRoles.Status: b"status",
+            MesasRoles.TotalCentavos: b"totalCentavos",
+            MesasRoles.TotalTexto: b"totalTexto",
+            MesasRoles.AbertaDesde: b"abertaDesde",
+            MesasRoles.Itens: b"itens",
+        }
+
+    # ---------- Slots QML ----------
+
+    @Slot()
+    def refresh(self):
+        self._recarregar()
+
+    # ---------- Interno ----------
+
+    def set_connection(self, conn: sqlite3.Connection):
+        self._conn = conn
+        self._recarregar()
+
+    def _recarregar(self):
+        if self._conn is None:
+            return
+        self.beginResetModel()
+        self._mesas = mesas_detalhes.listar_com_pedidos(self._conn)
+        self.endResetModel()
+        self.countChanged.emit()
+
+    def _atualizar_tempo(self):
+        if not self._mesas:
+            return
+        for i, m in enumerate(self._mesas):
+            if m.aberta_desde:
+                idx = self.index(i, 0)
+                self.dataChanged.emit(idx, idx, [MesasRoles.AbertaDesde])

@@ -1,0 +1,39 @@
+name: build
+
+# Artefato instalável em cada tag (S-0/S-3): bundle PyInstaller Linux + Windows.
+# Windows roda com continue-on-error até o Kirigami empacotado ser validado
+# em máquina limpa — decisão e plano B no ADR 0002 (docs/decisoes/).
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            nome: linux
+            continue-on-error: false
+          - os: windows-latest
+            nome: windows
+            continue-on-error: true
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.continue-on-error }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar dependências do bundle
+        run: pip install pyinstaller PySide6-Essentials keyring pillow argon2-cffi
+      - name: Gerar bundle (PyInstaller)
+        run: python packaging/build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kpdv-${{ matrix.nome }}
+          path: dist/kpdv/
+          if-no-files-found: error

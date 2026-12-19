@@ -1,0 +1,16 @@
+# Hooks locais espelhando o CI (ruff + mypy). Instalar: pre-commit install
+# (requer ruff e mypy no PATH; nenhum download de hook é feito).
+repos:
+  - repo: local
+    hooks:
+      - id: ruff
+        name: ruff check
+        entry: ruff check src/ tests/
+        language: system
+        pass_filenames: false
+      - id: mypy
+        name: mypy (domain/db/services)
+        entry: mypy src/domain/ src/db/ src/services/
+        language: system
+        pass_filenames: false
+        always_run: true

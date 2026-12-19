@@ -1,0 +1,505 @@
+import QtQuick
+import QtQuick.Controls as QQC2
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import org.kde.kirigamiaddons.formcard as FormCard
+import KPdv
+import "components"
+
+Kirigami.ScrollablePage {
+    id: page
+    title: "Fechamento"
+
+    property var pagamentos: []
+    property bool processando: false
+    property string modeloFiscal: "65"
+
+    function parseCentavos(texto) {
+        var limpo = (texto || "").replace(/\./g, "").replace(",", ".").trim()
+        var num = parseFloat(limpo)
+        return isNaN(num) ? 0 : Math.round(num * 100)
+    }
+
+    function formatarBRL(centavos) {
+        var v = (Number(centavos || 0) / 100).toFixed(2).replace(".", ",")
+        return "R$ " + v.replace(/\B(?=(\d{3})+(?!\d))/g, ".")
+    }
+
+    function notificarSucesso(msg) {
+        applicationWindow().showPassiveNotification(msg, "short")
+    }
+
+    function totalPago() {
+        var somado = 0
+        for (var i = 0; i < pagamentos.length; i++) {
+            somado += pagamentos[i].valor
+        }
+        return somado
+    }
+
+    function restante() {
+        return Math.max(0, carrinhoModel.totalCentavos - totalPago())
+    }
+
+    function troco() {
+        var dinheiro = 0
+        var outros = 0
+        for (var i = 0; i < pagamentos.length; i++) {
+            if (pagamentos[i].forma === "dinheiro") dinheiro += pagamentos[i].valor
+            else outros += pagamentos[i].valor
+        }
+        var total = carrinhoModel.totalCentavos
+        if (outros > total) return 0
+        return Math.max(0, dinheiro - (total - outros))
+    }
+
+    function fecharEEmitir() {
+        if (processando) return
+        var total = carrinhoModel.totalCentavos
+        var somado = totalPago()
+        if (somado < total) {
+            erroMsg.text = "Pagamento insuficiente. Restante: " + formatarBRL(total - somado)
+            erroMsg.visible = true
+            return
+        }
+        var outros = 0
+        for (var i = 0; i < pagamentos.length; i++) {
+            if (pagamentos[i].forma !== "dinheiro") outros += pagamentos[i].valor
+        }
+        if (outros > total) {
+            erroMsg.text = "Cartão/Pix não podem ultrapassar o total da conta."
+            erroMsg.visible = true
+            return
+        }
+        erroMsg.visible = false
+        processando = true
+        pdvController.fecharEEmitir(pagamentos)
+    }
+
+    Component.onCompleted: {
+        pagamentos = []
+        erroMsg.visible = false
+        processando = false
+    }
+
+    // ─── Header: erros persistentes ───
+    header: Kirigami.InlineMessage {
+        id: erroMsg
+        visible: false
+        type: Kirigami.MessageType.Error
+        showCloseButton: true
+        Layout.fillWidth: true
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.margins: Kirigami.Units.largeSpacing
+        spacing: Kirigami.Units.largeSpacing
+
+        // ─── Resumo do total ───
+        Kirigami.Card {
+            Layout.fillWidth: true
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 40
+            Layout.alignment: Qt.AlignHCenter
+            contentItem: ColumnLayout {
+                Kirigami.Heading {
+                    level: 3
+                    text: "Total a pagar"
+                    Layout.alignment: Qt.AlignHCenter
+                }
+                Kirigami.Heading {
+                    level: 1
+                    type: Kirigami.Heading.Primary
+                    text: carrinhoModel.totalTexto
+                    color: Kirigami.Theme.highlightColor
+                    Layout.alignment: Qt.AlignHCenter
+                }
+
+                // KPIs: Pago / Restante / Troco
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.topMargin: Kirigami.Units.largeSpacing
+
+                    ColumnLayout {
+                        QQC2.Label { text: "Pago"; font: Kirigami.Theme.smallFont; Layout.alignment: Qt.AlignHCenter }
+                        QQC2.Label {
+                            text: formatarBRL(totalPago())
+                            font.bold: true
+                            Layout.alignment: Qt.AlignHCenter
+                            color: Kirigami.Theme.positiveTextColor
+                        }
+                    }
+                    Kirigami.Separator { Layout.fillHeight: true; Layout.preferredWidth: 1 }
+                    ColumnLayout {
+                        QQC2.Label { text: "Restante"; font: Kirigami.Theme.smallFont; Layout.alignment: Qt.AlignHCenter }
+                        QQC2.Label {
+                            text: formatarBRL(restante())
+                            font.bold: true
+                            Layout.alignment: Qt.AlignHCenter
+                            color: restante() > 0 ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.positiveTextColor
+                        }
+                    }
+                    Kirigami.Separator { Layout.fillHeight: true; Layout.preferredWidth: 1 }
+                    ColumnLayout {
+                        QQC2.Label { text: "Troco"; font: Kirigami.Theme.smallFont; Layout.alignment: Qt.AlignHCenter }
+                        QQC2.Label {
+                            text: formatarBRL(troco())
+                            font.bold: true
+                            Layout.alignment: Qt.AlignHCenter
+                            color: Kirigami.Theme.positiveTextColor
+                            visible: troco() > 0
+                        }
+                    }
+                }
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Kirigami.Units.largeSpacing
+
+            // ─── Coluna esquerda: Ajustes e Fiscal ───
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: Kirigami.Units.largeSpacing
+
+                FormCard.FormCard {
+                    Layout.fillWidth: true
+                    title: "Ajustes"
+
+                    FormCard.FormSwitchDelegate {
+                        text: "Taxa de serviço (10%)"
+                        checked: carrinhoModel.taxaServicoCentavos > 0
+                        onToggled: pdvController.alternarTaxaServico(checked)
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        QQC2.Label { text: "Desconto:"; Layout.fillWidth: true }
+                        QQC2.Label { text: carrinhoModel.descontoTexto }
+                        QQC2.Button {
+                            text: "Alterar (F8)"
+                            icon.name: "edit"
+                            onClicked: descontoDialog.open()
+                        }
+                    }
+                }
+
+                FormCard.FormCard {
+                    Layout.fillWidth: true
+                    title: "Consumidor"
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        QQC2.Label {
+                            text: pdvController.cpfCliente.length > 0 ? pdvController.cpfCliente : "Não informado"
+                            Layout.fillWidth: true
+                            color: pdvController.cpfCliente.length > 0 ? Kirigami.Theme.textColor : Kirigami.Theme.disabledTextColor
+                        }
+                        QQC2.Button {
+                            text: "CPF/CNPJ (F7)"
+                            icon.name: "user-info"
+                            onClicked: cpfDialog.open()
+                        }
+                    }
+                }
+
+                FormCard.FormCard {
+                    Layout.fillWidth: true
+                    title: "Modelo Fiscal"
+
+                    QQC2.ComboBox {
+                        id: modeloCombo
+                        model: ["NFC-e (65)", "NF-e (55 — CNPJ)"]
+                        Layout.fillWidth: true
+                        onCurrentIndexChanged: page.modeloFiscal = currentIndex === 0 ? "65" : "55"
+                    }
+                }
+            }
+
+            // ─── Coluna direita: Pagamentos ───
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: Kirigami.Units.largeSpacing
+
+                FormCard.FormCard {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    title: "Pagamentos"
+
+                    ListView {
+                        id: pagList
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: Kirigami.Units.gridUnit * 8
+                        model: page.pagamentos
+                        clip: true
+                        ScrollBar.vertical: QQC2.ScrollBar {}
+
+                        delegate: Kirigami.Card {
+                            width: pagList.width
+                            contentItem: RowLayout {
+                                QQC2.ComboBox {
+                                    model: ["Dinheiro", "Pix", "Crédito", "Débito", "VR"]
+                                    currentIndex: ["dinheiro", "pix", "credito", "debito", "vr"].indexOf(modelData.forma)
+                                    Layout.preferredWidth: Kirigami.Units.gridUnit * 8
+                                    onCurrentIndexChanged: {
+                                        var formas = ["dinheiro", "pix", "credito", "debito", "vr"]
+                                        var copia = page.pagamentos.slice()
+                                        copia[index].forma = formas[currentIndex]
+                                        page.pagamentos = copia
+                                    }
+                                }
+                                QQC2.Label {
+                                    text: formatarBRL(modelData.valor)
+                                    Layout.fillWidth: true
+                                    font.bold: true
+                                }
+                                QQC2.ToolButton {
+                                    icon.name: "edit-delete"
+                                    onClicked: {
+                                        var copia = page.pagamentos.slice()
+                                        copia.splice(index, 1)
+                                        page.pagamentos = copia
+                                    }
+                                    ToolTip.text: "Remover pagamento"
+                                    Accessible.name: "Remover pagamento"
+                                }
+                            }
+                        }
+                    }
+
+                    // Placeholder quando sem pagamentos
+                    Kirigami.PlaceholderMessage {
+                        visible: page.pagamentos.length === 0
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: Kirigami.Units.gridUnit * 6
+                        icon.name: "money"
+                        text: "Nenhum pagamento adicionado"
+                        explanation: "Use os botões abaixo para adicionar"
+                    }
+
+                    // Divisão de conta
+                    RowLayout {
+                        Layout.fillWidth: true
+                        QQC2.Label { text: "Dividir:" }
+                        QQC2.SpinBox {
+                            id: pessoasSpin
+                            from: 1; to: 20; value: 1
+                            editable: true
+                        }
+                        QQC2.Button {
+                            text: "Igualitária"
+                            onClicked: {
+                                pdvController.definirPessoas(pessoasSpin.value)
+                                var valores = pdvController.calcularDivisaoIgual(pessoasSpin.value)
+                                var copia = []
+                                for (var i = 0; i < valores.length; i++) {
+                                    copia.push({ forma: "dinheiro", valor: valores[i], bandeira: "", autorizacao: "" })
+                                }
+                                page.pagamentos = copia
+                            }
+                        }
+                        QQC2.Button {
+                            text: "Por item"
+                            onClicked: {
+                                var itens = pdvController.gerarPagamentosPorItem()
+                                page.pagamentos = itens
+                            }
+                        }
+                    }
+
+                    // Adicionar pagamento rápido
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Kirigami.Units.smallSpacing
+
+                        QQC2.Button {
+                            text: "Dinheiro"
+                            onClicked: {
+                                var copia = page.pagamentos.slice()
+                                copia.push({ forma: "dinheiro", valor: restante(), bandeira: "", autorizacao: "" })
+                                page.pagamentos = copia
+                            }
+                            enabled: restante() > 0
+                        }
+                        QQC2.Button {
+                            text: "Pix"
+                            onClicked: {
+                                var copia = page.pagamentos.slice()
+                                copia.push({ forma: "pix", valor: restante(), bandeira: "", autorizacao: "" })
+                                page.pagamentos = copia
+                            }
+                            enabled: restante() > 0
+                        }
+                        QQC2.Button {
+                            text: "Crédito"
+                            onClicked: {
+                                var copia = page.pagamentos.slice()
+                                copia.push({ forma: "credito", valor: restante(), bandeira: "", autorizacao: "" })
+                                page.pagamentos = copia
+                            }
+                            enabled: restante() > 0
+                        }
+                        QQC2.Button {
+                            text: "Débito"
+                            onClicked: {
+                                var copia = page.pagamentos.slice()
+                                copia.push({ forma: "debito", valor: restante(), bandeira: "", autorizacao: "" })
+                                page.pagamentos = copia
+                            }
+                            enabled: restante() > 0
+                        }
+                    }
+
+                    // Atalhos de cédula (dinheiro)
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: restante() > 0
+                        QQC2.Label { text: "Cédulas:"; font: Kirigami.Theme.smallFont }
+                        Repeater {
+                            model: [10, 20, 50, 100, 200]
+                            delegate: QQC2.Button {
+                                text: "R$ " + modelData
+                                font: Kirigami.Theme.smallFont
+                                onClicked: {
+                                    var copia = page.pagamentos.slice()
+                                    copia.push({ forma: "dinheiro", valor: modelData * 100, bandeira: "", autorizacao: "" })
+                                    page.pagamentos = copia
+                                }
+                            }
+                        }
+                        QQC2.Button {
+                            text: "Exato"
+                            font: Kirigami.Theme.smallFont
+                            onClicked: {
+                                var copia = page.pagamentos.slice()
+                                copia.push({ forma: "dinheiro", valor: restante(), bandeira: "", autorizacao: "" })
+                                page.pagamentos = copia
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ─── Botão principal ───
+        QQC2.Button {
+            Layout.fillWidth: true
+            Layout.preferredHeight: Kirigami.Units.gridUnit * 3
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 40
+            Layout.alignment: Qt.AlignHCenter
+            text: page.modeloFiscal === "55" ? "Fechar e Emitir NF-e (F9)" : "Fechar e Emitir NFC-e (F9)"
+            icon.name: "document-send"
+            highlighted: true
+            enabled: !processando && restante() === 0
+            onClicked: {
+                if (page.modeloFiscal === "55") {
+                    clienteNfeDialog.open()
+                } else {
+                    page.fecharEEmitir()
+                }
+            }
+        }
+    }
+
+    // ─── Diálogo de seleção de cliente para NF-e 55 ───
+    Kirigami.Dialog {
+        id: clienteNfeDialog
+        title: "Selecionar cliente para NF-e 55"
+        standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+        preferredWidth: Kirigami.Units.gridUnit * 20
+
+        property var clientes: []
+        property int clienteSelecionadoId: -1
+
+        onOpened: {
+            clientes = clientController.listarClientes()
+        }
+
+        onAccepted: {
+            if (clienteSelecionadoId < 0) {
+                erroMsg.text = "Selecione um cliente PJ"
+                erroMsg.visible = true
+                return
+            }
+            var cliente = clientes[clienteSelecionadoId]
+            pdvController.definirCpf(cliente.cpf_cnpj)
+            processando = true
+            pdvController.emitirNfe55(cliente.id, page.pagamentos)
+            clienteNfeDialog.close()
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            Kirigami.Heading { level: 4; text: "Selecione o cliente PJ:" }
+
+            ListView {
+                Layout.fillWidth: true
+                Layout.preferredHeight: Kirigami.Units.gridUnit * 10
+                model: clienteNfeDialog.clientes
+                clip: true
+                ScrollBar.vertical: QQC2.ScrollBar {}
+                delegate: QQC2.RadioButton {
+                    text: modelData.nome + " (" + modelData.tipo + ")"
+                    checked: index === clienteNfeDialog.clienteSelecionadoId
+                    onClicked: clienteNfeDialog.clienteSelecionadoId = index
+                    Layout.fillWidth: true
+                }
+            }
+
+            Kirigami.PlaceholderMessage {
+                visible: clienteNfeDialog.clientes.length === 0
+                Layout.fillWidth: true
+                icon.name: "user-info"
+                text: "Nenhum cliente cadastrado"
+                explanation: "Cadastre um cliente PJ em Cadastros"
+            }
+        }
+    }
+
+    // ─── Diálogos reaproveitados da v6 ───
+    CpfDialog {
+        id: cpfDialog
+        totalCentavos: carrinhoModel.totalCentavos
+        onCpfConfirmado: function(cpf) {
+            pdvController.definirCpf(cpf)
+        }
+    }
+
+    DescontoDialog {
+        id: descontoDialog
+        subtotalCentavos: carrinhoModel.subtotalCentavos
+        onDescontoConfirmado: function(centavos, percentual) {
+            if (percentual > 0) {
+                pdvController.definirDescontoPercentual(percentual)
+            } else {
+                pdvController.definirDesconto(centavos)
+            }
+        }
+    }
+
+    // ─── Atalhos ───
+    Shortcut { sequence: "F7"; onActivated: cpfDialog.open() }
+    Shortcut { sequence: "F8"; onActivated: descontoDialog.open() }
+    Shortcut { sequence: "F9"; onActivated: if (!processando && restante() === 0) page.fecharEEmitir() }
+    Shortcut { sequence: "Esc"; onActivated: applicationWindow().irPara("VendaPage.qml") }
+
+    // ─── Connections ───
+    Connections {
+        target: pdvController
+        function onErroOcorrido(msg) { erroMsg.text = msg; erroMsg.visible = true; processando = false }
+        function onErro(msg) { erroMsg.text = msg; erroMsg.visible = true; processando = false }
+        function onAvisoSucesso(msg) { page.notificarSucesso(msg) }
+        function onSucesso(msg) { page.notificarSucesso(msg) }
+        function onPagamentoInsuficiente(restante) {
+            erroMsg.text = "Pagamento insuficiente. Restante: " + formatarBRL(restante)
+            erroMsg.visible = true
+            processando = false
+        }
+        function onNotaEmitida(pedidoId) {
+            processando = false
+            page.notificarSucesso("Nota emitida com sucesso!")
+        }
+    }
+}
