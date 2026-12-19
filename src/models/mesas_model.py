@@ -4,7 +4,15 @@ from __future__ import annotations
 
 import sqlite3
 
-from PySide6.QtCore import QAbstractListModel, QModelIndex, Qt, QTimer, Slot
+from PySide6.QtCore import (
+    Property,
+    QAbstractListModel,
+    QModelIndex,
+    Qt,
+    QTimer,
+    Signal,
+    Slot,
+)
 from PySide6.QtQml import QmlElement
 
 from src.db.repos import mesas_detalhes
@@ -27,6 +35,8 @@ class MesasRoles:
 
 @QmlElement
 class MesasModel(QAbstractListModel):
+    countChanged = Signal()
+
     def __init__(self, conn: sqlite3.Connection | None = None, parent=None):
         super().__init__(parent)
         self._conn = conn
@@ -35,6 +45,10 @@ class MesasModel(QAbstractListModel):
         self._timer.setInterval(30_000)
         self._timer.timeout.connect(self._atualizar_tempo)
         self._timer.start()
+
+    @Property(int, notify=countChanged)
+    def count(self) -> int:
+        return len(self._mesas)
 
     # ---------- Qt model interface ----------
 
@@ -97,6 +111,7 @@ class MesasModel(QAbstractListModel):
         self.beginResetModel()
         self._mesas = mesas_detalhes.listar_com_pedidos(self._conn)
         self.endResetModel()
+        self.countChanged.emit()
 
     def _atualizar_tempo(self):
         if not self._mesas:

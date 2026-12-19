@@ -28,6 +28,7 @@ class NotasRoles:
 @QmlElement
 class NotasModel(QAbstractListModel):
     numerosContingenciaChanged = Signal()
+    countChanged = Signal()
 
     def __init__(self, conn: sqlite3.Connection | None = None, parent=None):
         super().__init__(parent)
@@ -36,6 +37,10 @@ class NotasModel(QAbstractListModel):
         self._status_filtro: str | None = None
         self._busca: str = ""
         self._numeros_contingencia: int = 0
+
+    @Property(int, notify=countChanged)
+    def count(self) -> int:
+        return len(self._notas)
 
     # ---------- Propriedades QML ----------
 
@@ -140,3 +145,4 @@ class NotasModel(QAbstractListModel):
             self._numeros_contingencia = novo_numero
             self.numerosContingenciaChanged.emit()
         self.endResetModel()
+        self.countChanged.emit()

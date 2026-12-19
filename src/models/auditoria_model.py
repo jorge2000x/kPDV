@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from PySide6.QtCore import QAbstractListModel, QModelIndex, Qt, Slot
+from PySide6.QtCore import Property, QAbstractListModel, QModelIndex, Qt, Signal, Slot
 from PySide6.QtQml import QmlElement
 
 QML_IMPORT_NAME = "KPdv"
@@ -22,11 +22,17 @@ class AuditoriaRoles:
 
 @QmlElement
 class AuditoriaModel(QAbstractListModel):
+    countChanged = Signal()
+
     def __init__(self, conn: sqlite3.Connection | None = None, parent=None):
         super().__init__(parent)
         self._conn = conn
         self._registros: list[dict] = []
         self._busca: str = ""
+
+    @Property(int, notify=countChanged)
+    def count(self) -> int:
+        return len(self._registros)
 
     def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:  # noqa: B008
         if parent.isValid():
@@ -98,3 +104,4 @@ class AuditoriaModel(QAbstractListModel):
                 or termo in (r.get("usuario_nome") or "").lower()
             ]
         self.endResetModel()
+        self.countChanged.emit()

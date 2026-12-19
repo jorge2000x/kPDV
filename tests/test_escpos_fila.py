@@ -153,11 +153,25 @@ class TestTransportes:
         with pytest.raises(ErroImpressao):
             t.enviar(b"teste")
 
-    def test_usb_device_inexistente(self):
-        t = UsbTransporte("/dev/nao-existe-xyz")
+    def test_usb_device_inexistente(self, tmp_path):
+        # Usa caminho em tmp_path para não tocar em /dev
+        caminho = str(tmp_path / "nao-existe-xyz")
+        t = UsbTransporte(caminho)
         with pytest.raises(ErroImpressao) as exc_info:
             t.enviar(b"teste")
-        assert "udev" in str(exc_info.value).lower() or "lp" in str(exc_info.value).lower()
+        assert "não encontrado" in str(exc_info.value).lower()
+        # Garante que nenhum arquivo foi criado
+        assert not (tmp_path / "nao-existe-xyz").exists()
+
+    def test_usb_nao_cria_arquivo_comum(self, tmp_path):
+        """UsbTransporte não deve criar arquivo comum — só device character."""
+        caminho = str(tmp_path / "fake_usb")
+        # Cria um arquivo comum (não device)
+        with open(caminho, "w") as f:
+            f.write("fake")
+        t = UsbTransporte(caminho)
+        with pytest.raises(ErroImpressao, match="device character"):
+            t.enviar(b"teste")
 
     def test_transporte_por_config_tcp(self):
         from src.services.printer_service import transporte_por_config

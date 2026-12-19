@@ -7,7 +7,9 @@ Cada transporte implementa ``enviar(conteudo: bytes) -> None`` e levanta
 
 from __future__ import annotations
 
+import os
 import socket
+import stat
 from typing import Protocol
 
 
@@ -48,8 +50,18 @@ class UsbTransporte:
 
     def enviar(self, conteudo: bytes) -> None:
         try:
-            with open(self.caminho, "wb") as f:
-                f.write(conteudo)
+            # Abre sem O_CREAT para não criar arquivo comum em /dev
+            fd = os.open(self.caminho, os.O_WRONLY)
+            try:
+                # Confirma que é um device character, não arquivo comum
+                if not stat.S_ISCHR(os.fstat(fd).st_mode):
+                    raise ErroImpressao(
+                        f"{self.caminho} não é um device character. "
+                        "Verifique a regra udev (grupo lp)."
+                    )
+                os.write(fd, conteudo)
+            finally:
+                os.close(fd)
         except FileNotFoundError as e:
             raise ErroImpressao(
                 f"device {self.caminho} não encontrado. "

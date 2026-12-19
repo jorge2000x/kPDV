@@ -31,3 +31,6 @@ include = ["src*"]
 pythonpath = ["."]
 testpaths = ["tests"]
 addopts = "-q"
+markers = [
+    "qt: testes que exigem PySide6/Qt real (pulum quando não disponível)",
+]
