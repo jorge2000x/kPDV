@@ -20,27 +20,22 @@ Kirigami.ScrollablePage {
         infoSistema = configController.obterInfoSistema()
     }
 
+    function notificarSucesso(msg) {
+        applicationWindow().showPassiveNotification(msg, "short")
+    }
+
     Component.onCompleted: {
         carregarLog()
         carregarInfo()
     }
 
-    Kirigami.InlineMessage {
-        id: sucessoMsg
-        visible: false
-        type: Kirigami.MessageType.Positive
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.margins: Kirigami.Units.largeSpacing
-    }
-
-    Kirigami.InlineMessage {
+    // ─── Header: erros ───
+    header: Kirigami.InlineMessage {
         id: erroMsg
         visible: false
         type: Kirigami.MessageType.Error
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.margins: Kirigami.Units.largeSpacing
+        Layout.fillWidth: true
+        showCloseButton: true
     }
 
     ColumnLayout {
@@ -112,8 +107,7 @@ Kirigami.ScrollablePage {
                 onClicked: {
                     var path = configController.gerarPacoteSuporte()
                     if (path) {
-                        sucessoMsg.text = "Pacote gerado: " + path
-                        sucessoMsg.visible = true
+                        page.notificarSucesso("Pacote gerado: " + path)
                     }
                 }
             }
@@ -122,7 +116,7 @@ Kirigami.ScrollablePage {
 
     Connections {
         target: configController
-        function onSucesso(msg) { sucessoMsg.text = msg; sucessoMsg.visible = true }
+        function onSucesso(msg) { page.notificarSucesso(msg) }
         function onErro(msg) { erroMsg.text = msg; erroMsg.visible = true }
     }
 }
