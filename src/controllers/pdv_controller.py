@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import datetime
 from decimal import Decimal
 
 from PySide6.QtCore import Property, QObject, QThreadPool, Signal, Slot
@@ -147,29 +148,52 @@ class PdvController(QObject):
             return
         try:
             self._verificar("enviar_cozinha")
+            from src import config
+            from src.db.repos import fila_impressao as fila_repo
+            from src.services import escpos_layout as lay
+            from src.services.fiscal_worker import ImpressaoWorker
+            from src.services import printer_service
+
             grupos = pedidos_repo.listar_itens_nao_impressos(self._conn, self._pedido_atual_id)
             item_ids = []
             for g in grupos:
                 for it in g["itens"]:
                     item_ids.append(it["item_id"])
+
+            # Enfileira ANTES de marcar como impresso (mesma transação)
             if item_ids:
-                pedidos_repo.marcar_itens_impressos(self._conn, item_ids)
-                # Enfileira impressão por setor
-                from src.db.repos import fila_impressao as fila_repo
-                from src.services import escpos_layout as lay
-                for g in grupos:
-                    bytes_comanda = lay.comanda_cabecalho(
-                        f"Pedido #{self._pedido_atual_id}",
-                        datetime.now().strftime("%H:%M"),
-                    )
-                    for it in g["itens"]:
-                        bytes_comanda += lay.comanda_item(
-                            str(it["quantidade"]), it["produto"],
-                            observacao=it["observacao"] or "",
-                            adicionais=[(a["nome"], a["preco_centavos"]) for a in it["adicionais"]],
+                with self._conn:
+                    for g in grupos:
+                        bytes_comanda = lay.comanda_cabecalho(
+                            f"Pedido #{self._pedido_atual_id}",
+                            datetime.now().strftime("%H:%M"),
                         )
-                    bytes_comanda += lay.comanda_rodape()
-                    fila_repo.enfileirar(self._conn, g["setor"], bytes_comanda)
+                        for it in g["itens"]:
+                            bytes_comanda += lay.comanda_item(
+                                str(it["quantidade"]), it["produto"],
+                                observacao=it["observacao"] or "",
+                                adicionais=[(a["nome"], a["preco_centavos"]) for a in it["adicionais"]],
+                            )
+                        bytes_comanda += lay.comanda_rodape()
+                        fila_repo.enfileirar(self._conn, g["setor"], bytes_comanda)
+                    pedidos_repo.marcar_itens_impressos(self._conn, item_ids)
+
+                # Dispara ImpressaoWorker para cada setor
+                cfg = config_repo.obter(self._conn) if False else None
+                from src.db.repos import config_emitente as config_repo
+                cfg = config_repo.obter(self._conn)
+                for g in grupos:
+                    setor = g["setor"]
+                    if setor == "nenhum":
+                        continue
+                    tipo = cfg.impressora_cozinha_tipo
+                    destino = cfg.impressora_cozinha_destino
+                    try:
+                        transporte = printer_service.transporte_por_config(tipo, destino)
+                        worker = ImpressaoWorker(str(config.db_path()), setor, transporte)
+                        self._threadpool.start(worker)
+                    except Exception:
+                        pass  # Transporte pode falhar — job fica na fila
             self.pedidoAlterado.emit()
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))

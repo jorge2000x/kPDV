@@ -119,7 +119,8 @@ def cancelar_item(conn: sqlite3.Connection, item_id: int, motivo: str) -> None:
 
 
 def definir_cliente_doc(conn: sqlite3.Connection, pedido_id: int, cpf_cnpj: str | None) -> None:
-    conn.execute("UPDATE pedidos SET cliente_cpf_cnpj = ? WHERE id = ?", (cpf_cnpj, pedido_id))
+    with transaction(conn):
+        conn.execute("UPDATE pedidos SET cliente_cpf_cnpj = ? WHERE id = ?", (cpf_cnpj, pedido_id))
 
 
 def _coletar_itens_calc(conn: sqlite3.Connection, pedido_id: int) -> list[ItemCalc]:
@@ -141,16 +142,31 @@ def _coletar_itens_calc(conn: sqlite3.Connection, pedido_id: int) -> list[ItemCa
     return itens
 
 
-def recalcular(conn: sqlite3.Connection, pedido_id: int, desconto_total: int = 0,
+def recalcular(conn: sqlite3.Connection, pedido_id: int, desconto_total: int | None = None,
                 taxa_servico_pct: Decimal | float | str | None = None) -> Totais:
-    """Recalcula e grava subtotal/desconto/acrescimo/total do pedido."""
+    """Recalcula e grava totais. Se desconto_total/taxa_servico_pct forem None,
+    preserva os valores já salvos no pedido."""
+    atual = conn.execute(
+        "SELECT desconto_total_centavos, taxa_servico_pct FROM pedidos WHERE id = ?",
+        (pedido_id,),
+    ).fetchone()
+    if desconto_total is None:
+        desconto_total = int(atual["desconto_total_centavos"] or 0) if atual else 0
+    if taxa_servico_pct is None:
+        taxa_servico_pct = float(atual["taxa_servico_pct"] or 0) if atual else None
+        if taxa_servico_pct == 0:
+            taxa_servico_pct = None
+
     itens = _coletar_itens_calc(conn, pedido_id)
     t = totais_mod.calcular(itens, desconto_total=desconto_total, taxa_servico_pct=taxa_servico_pct)
     with transaction(conn):
         conn.execute(
-            "UPDATE pedidos SET subtotal_centavos = ?, desconto_centavos = ?, "
-            "acrescimo_centavos = ?, total_centavos = ? WHERE id = ?",
-            (t.subtotal, t.desconto, t.taxa_servico, t.total, pedido_id),
+            """UPDATE pedidos SET subtotal_centavos = ?, desconto_centavos = ?,
+               desconto_total_centavos = ?, taxa_servico_pct = ?,
+               acrescimo_centavos = ?, total_centavos = ? WHERE id = ?""",
+            (t.subtotal, t.desconto, desconto_total,
+             float(taxa_servico_pct) if taxa_servico_pct else 0,
+             t.taxa_servico, t.total, pedido_id),
         )
     return t
 
@@ -192,30 +208,40 @@ def marcar_itens_impressos(conn: sqlite3.Connection, item_ids: list[int]) -> Non
 
 def fechar_pedido(conn: sqlite3.Connection, pedido_id: int,
                    pagamentos: list[pgto.Pagamento]) -> pgto.ResultadoPagamento:
-    """Fecha o pedido em UMA transação: valida, grava pagamentos, status=fechado, mesa=livre."""
-    pedido = conn.execute("SELECT * FROM pedidos WHERE id = ?", (pedido_id,)).fetchone()
-    if pedido is None:
-        raise ResourceNotFoundError(f"pedido id={pedido_id} não encontrado")
-    if pedido["status"] != "aberto":
-        raise StateError(f"pedido id={pedido_id} já está {pedido['status']}")
-    total = pedido["total_centavos"]
-    if total <= 0:
-        t = recalcular(conn, pedido_id)
-        total = t.total
-    resultado = pgto.validar(pagamentos, total)
-    if resultado.erros:
-        raise RegraDeNegocioError("; ".join(resultado.erros))
-    if resultado.restante > 0:
-        raise RegraDeNegocioError(f"pagamento insuficiente: restante {resultado.restante} centavos")
+    """Fecha o pedido em UMA transação atômica: valida, grava pagamentos (troco único),
+    status=fechado, mesa=livre."""
     with transaction(conn):
+        pedido = conn.execute("SELECT * FROM pedidos WHERE id = ?", (pedido_id,)).fetchone()
+        if pedido is None:
+            raise ResourceNotFoundError(f"pedido id={pedido_id} não encontrado")
+        if pedido["status"] != "aberto":
+            raise StateError(f"pedido id={pedido_id} já está {pedido['status']}")
+
+        total = pedido["total_centavos"]
+        if total <= 0:
+            raise RegraDeNegocioError("Pedido sem itens ou total zerado")
+
+        resultado = pgto.validar(pagamentos, total)
+        if resultado.erros:
+            raise RegraDeNegocioError("; ".join(resultado.erros))
+        if resultado.restante > 0:
+            raise RegraDeNegocioError(f"pagamento insuficiente: restante {resultado.restante} centavos")
+
+        # Grava troco apenas uma vez — na última parcela em dinheiro
+        troco_pendente = resultado.troco
         for p in pagamentos:
+            troco_deste = 0
+            if p.forma == "dinheiro" and troco_pendente > 0:
+                troco_deste = min(p.valor, troco_pendente)
+                troco_pendente -= troco_deste
             conn.execute(
-                """INSERT INTO pagamentos (pedido_id, forma, codigo_tpag, valor_centavos, troco_centavos, bandeira, codigo_autorizacao)
+                """INSERT INTO pagamentos
+                   (pedido_id, forma, codigo_tpag, valor_centavos, troco_centavos, bandeira, codigo_autorizacao)
                    VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                (pedido_id, p.forma, pgto.TPAG[p.forma], p.valor,
-                 resultado.troco if p.forma == "dinheiro" else 0,
+                (pedido_id, p.forma, pgto.TPAG[p.forma], p.valor, troco_deste,
                  p.bandeira, p.autorizacao),
             )
+
         conn.execute(
             "UPDATE pedidos SET status = 'fechado', fechado_em = datetime('now','localtime') WHERE id = ?",
             (pedido_id,),

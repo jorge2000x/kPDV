@@ -112,11 +112,12 @@ def atualizar_contingencia(conn: sqlite3.Connection, nota_id: int, chave_acesso:
 
 
 def incrementar_tentativa(conn: sqlite3.Connection, nota_id: int) -> None:
-    conn.execute(
-        "UPDATE notas_fiscais SET tentativas_envio = tentativas_envio + 1, "
-        "ultima_tentativa_em = datetime('now','localtime') WHERE id = ?",
-        (nota_id,),
-    )
+    with transaction(conn):
+        conn.execute(
+            "UPDATE notas_fiscais SET tentativas_envio = tentativas_envio + 1, "
+            "ultima_tentativa_em = datetime('now','localtime') WHERE id = ?",
+            (nota_id,),
+        )
 
 
 def notas_pendentes_reconciliar(conn: sqlite3.Connection) -> list[NotaFiscal]:

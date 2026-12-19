@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from src.db.database import transaction
 from src.domain.erros import DuplicateError, RegraDeNegocioError, ResourceNotFoundError
 
+
 # ---------- Categorias ----------
 
 @dataclass
@@ -70,6 +71,15 @@ class Produto:
     ncm: str
     cfop: str
     csosn_ou_cst: str
+    cest: str | None = None
+    origem: int = 0
+    aliquota_icms: float = 0.0
+    aliquota_pis: float = 0.0
+    aliquota_cofins: float = 0.0
+    cst_ibs_cbs: str | None = None
+    c_class_trib: str | None = None
+    aliquota_ibs: float = 0.0
+    aliquota_cbs: float = 0.0
 
 
 def criar_produto(conn: sqlite3.Connection, categoria_id: int, nome: str,
@@ -77,17 +87,21 @@ def criar_produto(conn: sqlite3.Connection, categoria_id: int, nome: str,
                    codigo_interno: str | None = None, codigo_barras: str | None = None,
                    unidade: str = "UN", cfop: str = "5102", origem: int = 0,
                    aliquota_icms: float = 0.0, aliquota_pis: float = 0.0,
-                   aliquota_cofins: float = 0.0, cest: str | None = None) -> int:
+                   aliquota_cofins: float = 0.0, cest: str | None = None,
+                   cst_ibs_cbs: str | None = None, c_class_trib: str | None = None,
+                   aliquota_ibs: float = 0.0, aliquota_cbs: float = 0.0) -> int:
     if preco_centavos <= 0:
         raise RegraDeNegocioError("preço deve ser maior que zero")
     try:
         cur = conn.execute(
             """INSERT INTO produtos
                (categoria_id, codigo_interno, codigo_barras, nome, unidade, preco_centavos,
-                ncm, cest, cfop, origem, csosn_ou_cst, aliquota_icms, aliquota_pis, aliquota_cofins)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                ncm, cest, cfop, origem, csosn_ou_cst, aliquota_icms, aliquota_pis, aliquota_cofins,
+                cst_ibs_cbs, c_class_trib, aliquota_ibs, aliquota_cbs)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (categoria_id, codigo_interno, codigo_barras, nome, unidade, preco_centavos,
-             ncm, cest, cfop, origem, csosn_ou_cst, aliquota_icms, aliquota_pis, aliquota_cofins),
+             ncm, cest, cfop, origem, csosn_ou_cst, aliquota_icms, aliquota_pis, aliquota_cofins,
+             cst_ibs_cbs, c_class_trib, aliquota_ibs, aliquota_cbs),
         )
     except sqlite3.IntegrityError as e:
         if "UNIQUE" in str(e):
@@ -153,6 +167,15 @@ def _row_para_produto(row: sqlite3.Row) -> Produto:
         codigo_interno=row["codigo_interno"], codigo_barras=row["codigo_barras"],
         unidade=row["unidade"], ncm=row["ncm"], cfop=row["cfop"],
         csosn_ou_cst=row["csosn_ou_cst"],
+        cest=row["cest"] if "cest" in row.keys() else None,
+        origem=row["origem"] if "origem" in row.keys() else 0,
+        aliquota_icms=row["aliquota_icms"] if "aliquota_icms" in row.keys() else 0.0,
+        aliquota_pis=row["aliquota_pis"] if "aliquota_pis" in row.keys() else 0.0,
+        aliquota_cofins=row["aliquota_cofins"] if "aliquota_cofins" in row.keys() else 0.0,
+        cst_ibs_cbs=row["cst_ibs_cbs"] if "cst_ibs_cbs" in row.keys() else None,
+        c_class_trib=row["c_class_trib"] if "c_class_trib" in row.keys() else None,
+        aliquota_ibs=row["aliquota_ibs"] if "aliquota_ibs" in row.keys() else 0.0,
+        aliquota_cbs=row["aliquota_cbs"] if "aliquota_cbs" in row.keys() else 0.0,
     )
 
 

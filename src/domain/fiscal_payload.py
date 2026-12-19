@@ -13,6 +13,7 @@ from decimal import Decimal
 
 from src.domain import pagamento as pgto
 from src.domain import totais as totais_mod
+from src.domain.dinheiro import multiplicar_centavos
 from src.domain.erros import ValidationError
 from src.domain.totais import ItemCalc, Totais, ratear_desconto
 
@@ -20,6 +21,33 @@ from src.domain.totais import ItemCalc, Totais, ratear_desconto
 def _reais(centavos: int) -> Decimal:
     """Converte centavos para Decimal em reais com 2 casas (sem float)."""
     return Decimal(centavos) / Decimal(100)
+
+
+def _validar_cpf(cpf: str) -> bool:
+    if len(cpf) != 11 or cpf == cpf[0] * 11:
+        return False
+    for peso in (9, 10):
+        soma = sum(int(cpf[i]) * (peso + 1 - i) for i in range(peso))
+        digito = (soma * 10) % 11
+        if digito == 10:
+            digito = 0
+        if digito != int(cpf[peso]):
+            return False
+    return True
+
+
+def _validar_cnpj(cnpj: str) -> bool:
+    if len(cnpj) != 14 or cnpj == cnpj[0] * 14:
+        return False
+    pesos1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]
+    pesos2 = [6] + pesos1
+    for pesos, idx in ((pesos1, 12), (pesos2, 13)):
+        soma = sum(int(cnpj[i]) * pesos[i] for i in range(len(pesos)))
+        resto = soma % 11
+        digito = 0 if resto < 2 else 11 - resto
+        if digito != int(cnpj[idx]):
+            return False
+    return True
 
 
 @dataclass
@@ -33,9 +61,9 @@ class ItemFiscal:
     cfop: str
     unidade: str
     quantidade: Decimal
-    valor_unitario: Decimal  # em reais (preço + adicionais)
-    valor_total: Decimal     # em reais (líquido, após descontos)
-    valor_desconto: Decimal  # em reais
+    valor_unitario: Decimal
+    valor_total: Decimal
+    valor_desconto: Decimal
     csosn_ou_cst: str
     aliquota_icms: float
     aliquota_pis: float
@@ -53,7 +81,7 @@ class PagamentoFiscal:
     troco: Decimal = Decimal(0)
     bandeira: str | None = None
     autorizacao: str | None = None
-    tp_integra: int = 2  # 2 = não integrado (padrão)
+    tp_integra: int = 2
 
 
 @dataclass
@@ -64,13 +92,11 @@ class PayloadNfce:
     emitente: dict
     itens: list[ItemFiscal]
     pagamentos: list[PagamentoFiscal]
-    totais: dict  # vProd, vDesc, vOutro, vNF em Decimal
-    consumidor: dict | None  # None = CONSUMIDOR NÃO IDENTIFICADO
+    totais: dict
+    consumidor: dict | None
     contingencia: bool = False
 
     def to_dict(self) -> dict:
-        """Serializa para dict neutro (motores traduzem para INI/XML).
-        Valores monetários formatados com 2 casas decimais (como no XML)."""
         def fmt(d: Decimal) -> str:
             return f"{d:.2f}"
         return {
@@ -133,15 +159,7 @@ def montar_payload(
     limite_cpf_obrigatorio_centavos: int = 50000,
     contingencia: bool = False,
 ) -> PayloadNfce:
-    """Monta o payload fiscal neutro.
-
-    `produtos`: lista de dicts com dados fiscais de cada item, na mesma ordem de `itens_calc`.
-    Cada dict deve ter: nome, codigo, ean, ncm, cfop, csosn_ou_cst, unidade,
-    aliquota_icms, aliquota_pis, aliquota_cofins, e opcionalmente cest, cst_ibs_cbs, etc.
-
-    Todos os valores monetários de entrada são em centavos (int).
-    A saída usa Decimal em reais (2 casas), como exige o XML.
-    """
+    """Monta o payload fiscal neutro com validações completas."""
     if not itens_calc:
         raise ValidationError("pedido sem itens")
     if len(produtos) != len(itens_calc):
@@ -156,7 +174,8 @@ def montar_payload(
     for idx, (item, prod) in enumerate(zip(itens_calc, produtos)):
         adicional_unit = sum(item.adicionais)
         preco_com_adicionais = item.preco_unit + adicional_unit
-        valor_bruto = int(preco_com_adicionais * item.qtd)
+        # USA multiplicar_centavos para arredondamento comercial correto
+        valor_bruto = multiplicar_centavos(preco_com_adicionais, item.qtd)
         desc_total_item = rateios[idx] + item.desconto
         valor_liquido = max(0, valor_bruto - desc_total_item)
         itens_fiscais.append(ItemFiscal(
@@ -182,14 +201,19 @@ def montar_payload(
             aliquota_cbs=prod.get("aliquota_cbs"),
         ))
 
-    # Pagamentos
+    # Pagamentos com troco único (na última parcela em dinheiro)
     pagamentos_fiscais: list[PagamentoFiscal] = []
     resultado_pgto = pgto.validar(pagamentos or [], totales.total)
+    troco_pendente = resultado_pgto.troco
     for p in pagamentos or []:
+        troco_deste = Decimal(0)
+        if p.forma == "dinheiro" and troco_pendente > 0:
+            troco_deste = _reais(min(p.valor, troco_pendente))
+            troco_pendente -= min(p.valor, troco_pendente)
         pagamentos_fiscais.append(PagamentoFiscal(
             t_pag=pgto.TPAG[p.forma],
             valor=_reais(p.valor),
-            troco=_reais(resultado_pgto.troco) if p.forma == "dinheiro" else Decimal(0),
+            troco=troco_deste,
             bandeira=p.bandeira,
             autorizacao=p.autorizacao,
         ))
@@ -201,16 +225,22 @@ def montar_payload(
         "vNF": _reais(totales.total),
     }
 
-    # Consumidor
+    # Consumidor com validação completa de CPF/CNPJ
+    digitos = "".join(c for c in (cpf_cnpj or "") if c.isdigit())
+    # CPF obrigatório acima do limite MESMO SE NÃO INFORMADO
+    if totales.total > limite_cpf_obrigatorio_centavos and len(digitos) != 11:
+        raise ValidationError(
+            f"CPF obrigatório na NFC-e acima de R$ {limite_cpf_obrigatorio_centavos / 100:.2f}"
+        )
+
     consumidor = None
-    if cpf_cnpj:
-        digitos = "".join(c for c in cpf_cnpj if c.isdigit())
+    if digitos:
+        if len(digitos) == 11 and not _validar_cpf(digitos):
+            raise ValidationError("CPF inválido (dígito verificador incorreto)")
+        if len(digitos) == 14 and not _validar_cnpj(digitos):
+            raise ValidationError("CNPJ inválido (dígito verificador incorreto)")
         if len(digitos) not in (11, 14):
             raise ValidationError(f"CPF/CNPJ inválido: {cpf_cnpj!r}")
-        if totales.total > limite_cpf_obrigatorio_centavos and len(digitos) != 11:
-            raise ValidationError(
-                f"CPF obrigatório acima de R$ {limite_cpf_obrigatorio_centavos/100:.2f}"
-            )
         consumidor = {"cpfCnpj": digitos, "indIEDest": 9}
 
     return PayloadNfce(

@@ -18,6 +18,7 @@ class ConfigEmitente:
     crt: int = 1
     uf: str = "PB"
     codigo_municipio_ibge: str = ""
+    municipio: str = ""
     logradouro: str = ""
     numero: str = ""
     bairro: str = ""
@@ -45,6 +46,7 @@ _DADOS_MINIMOS = {
     "inscricao_estadual": "ISENTO",
     "crt": 1,
     "codigo_municipio_ibge": "0000000",
+    "municipio": "",
     "logradouro": "A DEFINIR",
     "numero": "0",
     "bairro": "A DEFINIR",
