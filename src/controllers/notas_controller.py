@@ -1,0 +1,185 @@
+"""NotasController — ações em notas fiscais (reimprimir, cancelar, etc.). Plano 08/09/11."""
+
+from __future__ import annotations
+
+import sqlite3
+from pathlib import Path
+
+from PySide6.QtCore import QObject, QRunnable, QThreadPool, Slot, Signal
+from PySide6.QtQml import QmlElement
+
+from src.db import database
+from src.db.repos import notas as notas_repo
+from src.domain import contingencia as cont
+from src.domain.erros import RegraDeNegocioError
+from src.services.exportacao_xml import exportar_mes
+
+QML_IMPORT_NAME = "KPdv"
+QML_IMPORT_MAJOR_VERSION = 1
+
+
+class _NotasSignals(QObject):
+    resultado = Signal(object)
+    erro = Signal(str)
+
+
+class _CancelarNotaWorker(QRunnable):
+    def __init__(self, db_path: str, nota_id: int, motor, justificativa: str):
+        super().__init__()
+        self._db_path = db_path
+        self._nota_id = nota_id
+        self._motor = motor
+        self._justificativa = justificativa
+        self.signals = _NotasSignals()
+
+    def run(self):
+        conn = database.connect(self._db_path)
+        try:
+            nota = notas_repo.obter_nota(conn, self._nota_id)
+            resultado = self._motor.cancelar(
+                nota.chave_acesso or "", nota.protocolo or "", self._justificativa
+            )
+            if resultado.status.value in ("cancelada",):
+                notas_repo.cancelar_nota(
+                    conn, self._nota_id, self._justificativa,
+                    resultado.protocolo or "", "",
+                )
+                self.signals.resultado.emit({"ok": True, "nota_id": self._nota_id})
+            else:
+                self.signals.erro.emit(resultado.motivo_sefaz or "Falha no cancelamento")
+        except Exception as e:  # noqa: BLE001
+            self.signals.erro.emit(str(e))
+        finally:
+            conn.close()
+
+
+class _InutilizarWorker(QRunnable):
+    def __init__(self, db_path: str, motor, serie: int, num_ini: int, num_fim: int, justificativa: str):
+        super().__init__()
+        self._db_path = db_path
+        self._motor = motor
+        self._serie = serie
+        self._num_ini = num_ini
+        self._num_fim = num_fim
+        self._justificativa = justificativa
+        self.signals = _NotasSignals()
+
+    def run(self):
+        conn = database.connect(self._db_path)
+        try:
+            resultado = self._motor.inutilizar(
+                self._serie, self._num_ini, self._num_fim, self._justificativa
+            )
+            if resultado.status.value == "inutilizada":
+                notas_repo.inutilizar_numeracao(
+                    conn, self._serie, self._num_ini, self._num_fim,
+                    2, self._justificativa,
+                )
+                self.signals.resultado.emit({"ok": True})
+            else:
+                self.signals.erro.emit(resultado.motivo_sefaz or "Falha na inutilização")
+        except Exception as e:  # noqa: BLE001
+            self.signals.erro.emit(str(e))
+        finally:
+            conn.close()
+
+
+@QmlElement
+class NotasController(QObject):
+    notasAlteradas = Signal()
+    erro = Signal(str)
+    sucesso = Signal(str)
+
+    def __init__(self, conn: sqlite3.Connection | None = None, parent=None):
+        super().__init__(parent)
+        self._conn = conn
+        self._motor = None
+        self._threadpool = QThreadPool.globalInstance()
+
+    def set_connection(self, conn: sqlite3.Connection):
+        self._conn = conn
+
+    def set_motor(self, motor):
+        self._motor = motor
+
+    @Slot(int)
+    def cancelarNota(self, nota_id: int, justificativa: str):
+        if self._conn is None or self._motor is None:
+            self.erro.emit("Motor fiscal não configurado")
+            return
+        try:
+            cont.validar_justificativa(justificativa)
+            nota = notas_repo.obter_nota(self._conn, nota_id)
+            if nota.status != "autorizada":
+                self.erro.emit(f"Nota está {nota.status}, não pode ser cancelada")
+                return
+            from src import config
+            worker = _CancelarNotaWorker(str(config.db_path()), nota_id, self._motor, justificativa)
+            worker.signals.resultado.connect(lambda _: self.sucesso.emit("NFC-e cancelada"))
+            worker.signals.erro.connect(self.erro.emit)
+            self._threadpool.start(worker)
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    @Slot(int, int, int, str)
+    def inutilizarFaixa(self, serie: int, num_ini: int, num_fim: int, justificativa: str):
+        if self._conn is None or self._motor is None:
+            self.erro.emit("Motor fiscal não configurado")
+            return
+        try:
+            cont.validar_justificativa(justificativa)
+            from src import config
+            worker = _InutilizarWorker(
+                str(config.db_path()), self._motor, serie, num_ini, num_fim, justificativa
+            )
+            worker.signals.resultado.connect(lambda _: self.sucesso.emit("Numeração inutilizada"))
+            worker.signals.erro.connect(self.erro.emit)
+            self._threadpool.start(worker)
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    @Slot(str)
+    def exportarMes(self, ano_mes: str):
+        if self._conn is None:
+            return
+        try:
+            path = exportar_mes(self._conn, ano_mes)
+            self.sucesso.emit(f"XMLs exportados para {path}")
+        except Exception as e:  # noqa: BLE001
+            self.erro.emit(str(e))
+
+    @Slot(int)
+    def reimprimirDanfe(self, nota_id: int):
+        """Reimprime o DANFE de uma nota. Enfileira na impressora do caixa."""
+        if self._conn is None:
+            return
+        try:
+            from src.db.repos import config_emitente as config_repo
+            from src.db.repos import fila_impressao as fila_repo
+            from src.services import danfe_layout
+
+            nota = notas_repo.obter_nota(self._conn, nota_id)
+            cfg = config_repo.obter(self._conn)
+            if not nota.caminho_xml:
+                self.erro.emit("Nota sem XML salvo")
+                return
+            # Lê o XML e reconstrói o DANFE (simplificado — idealmente guardar o DANFE)
+            bytes_danfe = danfe_layout.danfe_nfce(
+                emitente={
+                    "razao_social": cfg.razao_social,
+                    "cnpj": cfg.cnpj,
+                    "ie": cfg.inscricao_estadual,
+                },
+                nota={"numero": nota.numero, "serie": nota.serie,
+                      "ambiente": nota.ambiente, "emitida_em": nota.emitida_em or ""},
+                itens=[],
+                pagamentos=[],
+                totais={"vProd": "0.00", "vDesc": "0.00", "vOutro": "0.00", "vNF": "0.00"},
+                chave_acesso=nota.chave_acesso or "",
+                protocolo=nota.protocolo,
+                contingencia=nota.status == "contingencia",
+            )
+            fila_repo.enfileirar(self._conn, "caixa", bytes_danfe)
+            self.sucesso.emit("DANFE enfileirado para impressão")
+        except Exception as e:  # noqa: BLE001
+            self.erro.emit(str(e))

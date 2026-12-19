@@ -57,10 +57,14 @@ def main() -> int:
 
     # Instanciar controllers e models
     from src.controllers.auth_controller import AuthController
+    from src.controllers.cadastros_controller import CadastrosController
     from src.controllers.caixa_controller import CaixaController
     from src.controllers.config_controller import ConfigController
+    from src.controllers.notas_controller import NotasController
     from src.controllers.pdv_controller import PdvController
     from src.controllers.supervisor_auth import SupervisorAuth
+    from src.controllers.usuarios_controller import UsuariosController
+    from src.models.auditoria_model import AuditoriaModel
     from src.models.carrinho_model import CarrinhoModel
     from src.models.mesas_model import MesasModel
     from src.models.notas_model import NotasModel
@@ -68,6 +72,9 @@ def main() -> int:
 
     auth = AuthController(conn)
     supervisor_auth = SupervisorAuth(conn)
+    cadastros_ctrl = CadastrosController(conn)
+    usuarios_ctrl = UsuariosController(conn)
+    notas_ctrl = NotasController(conn)
     pdv = PdvController(conn)
     caixa = CaixaController(conn)
     config_ctrl = ConfigController(conn)
@@ -75,6 +82,7 @@ def main() -> int:
     mesas_model = MesasModel(conn)
     carrinho_model = CarrinhoModel(conn)
     notas_model = NotasModel(conn)
+    auditoria_model = AuditoriaModel(conn)
 
     # Motor fiscal (ACBrLib se disponível, senão dummy)
     motor = None
@@ -103,6 +111,7 @@ def main() -> int:
         motor = MotorDummy()
     pdv.set_motor(motor)
     config_ctrl.set_motor(motor)
+    notas_ctrl.set_motor(motor)
 
     # Propagação de usuário para controllers
     def on_usuario_alterado():
@@ -174,6 +183,9 @@ def main() -> int:
     ctx = engine.rootContext()
     ctx.setContextProperty("authController", auth)
     ctx.setContextProperty("supervisorAuth", supervisor_auth)
+    ctx.setContextProperty("cadastrosController", cadastros_ctrl)
+    ctx.setContextProperty("usuariosController", usuarios_ctrl)
+    ctx.setContextProperty("notasController", notas_ctrl)
     ctx.setContextProperty("pdvController", pdv)
     ctx.setContextProperty("caixaController", caixa)
     ctx.setContextProperty("configController", config_ctrl)
@@ -181,6 +193,7 @@ def main() -> int:
     ctx.setContextProperty("mesasModel", mesas_model)
     ctx.setContextProperty("carrinhoModel", carrinho_model)
     ctx.setContextProperty("notasModel", notas_model)
+    ctx.setContextProperty("auditoriaModel", auditoria_model)
 
     # Começa na tela de login
     engine.load(QUrl.fromLocalFile(str(QML_DIR / "LoginPage.qml")))

@@ -1,0 +1,107 @@
+"""CadastrosController — gestão de produtos, categorias e adicionais. Plano 03/11."""
+
+from __future__ import annotations
+
+import sqlite3
+
+from PySide6.QtCore import QObject, Slot, Signal
+from PySide6.QtQml import QmlElement
+
+from src.db.repos import produtos as produtos_repo
+from src.domain.erros import RegraDeNegocioError
+
+QML_IMPORT_NAME = "KPdv"
+QML_IMPORT_MAJOR_VERSION = 1
+
+
+@QmlElement
+class CadastrosController(QObject):
+    cadastrosAlterados = Signal()
+    erro = Signal(str)
+    sucesso = Signal(str)
+
+    def __init__(self, conn: sqlite3.Connection | None = None, parent=None):
+        super().__init__(parent)
+        self._conn = conn
+
+    def set_connection(self, conn: sqlite3.Connection):
+        self._conn = conn
+
+    # ---------- Categorias ----------
+
+    @Slot(str, str, int)
+    def criarCategoria(self, nome: str, setor: str, ordem: int = 0):
+        if self._conn is None:
+            return
+        try:
+            produtos_repo.criar_categoria(self._conn, nome, ordem, setor)
+            self.sucesso.emit(f"Categoria '{nome}' criada")
+            self.cadastrosAlterados.emit()
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    @Slot(int)
+    def excluirCategoria(self, categoria_id: int):
+        if self._conn is None:
+            return
+        try:
+            produtos_repo.excluir_categoria(self._conn, categoria_id)
+            self.sucesso.emit("Categoria excluída")
+            self.cadastrosAlterados.emit()
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    # ---------- Produtos ----------
+
+    @Slot(int, str, int, str, str, str, str, str, str, str, float, float, float)
+    def criarProduto(self, categoria_id: int, nome: str, preco_centavos: int,
+                      ncm: str, csosn: str, cfop: str, codigo_interno: str,
+                      codigo_barras: str, unidade: str, cest: str,
+                      aliquota_icms: float, aliquota_pis: float, aliquota_cofins: float):
+        if self._conn is None:
+            return
+        try:
+            produtos_repo.criar_produto(
+                self._conn, categoria_id, nome, preco_centavos, ncm, csosn,
+                codigo_interno=codigo_interno or None,
+                codigo_barras=codigo_barras or None,
+                unidade=unidade, cfop=cfop, cest=cest or None,
+                aliquota_icms=aliquota_icms, aliquota_pis=aliquota_pis,
+                aliquota_cofins=aliquota_cofins,
+            )
+            self.sucesso.emit(f"Produto '{nome}' criado")
+            self.cadastrosAlterados.emit()
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    @Slot(int)
+    def desativarProduto(self, produto_id: int):
+        if self._conn is None:
+            return
+        produtos_repo.desativar_produto(self._conn, produto_id)
+        self.sucesso.emit("Produto desativado")
+        self.cadastrosAlterados.emit()
+
+    # ---------- Adicionais ----------
+
+    @Slot(str, int, int)
+    def criarAdicional(self, nome: str, preco_centavos: int, categoria_id: int = 0):
+        if self._conn is None:
+            return
+        try:
+            produtos_repo.criar_adicional(
+                self._conn, nome, preco_centavos,
+                categoria_id=categoria_id or None,
+            )
+            self.sucesso.emit(f"Adicional '{nome}' criado")
+            self.cadastrosAlterados.emit()
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    @Slot(int)
+    def desativarAdicional(self, adicional_id: int):
+        if self._conn is None:
+            return
+        produtos_repo.desativar_adicional(self._conn, adicional_id)
+        self.sucesso.emit("Adicional desativado")
+        self.cadastrosAlterados.emit()
