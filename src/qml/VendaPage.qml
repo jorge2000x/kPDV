@@ -266,7 +266,7 @@ Kirigami.ScrollablePage {
 
         onOpened: {
             if (itemIndex >= 0) {
-                obsField.text = carrinhoModel.data(carrinhoModel.index(itemIndex, 0), 8) || ""
+                obsField.text = carrinhoModel.obterObservacao(itemIndex)
             }
         }
 
@@ -295,9 +295,13 @@ Kirigami.ScrollablePage {
                 model: page.adicionais
                 delegate: QQC2.CheckBox {
                     text: modelData.nome + " (R$ " + (modelData.preco/100).toFixed(2) + ")"
+                    checked: itemDialog.itemIndex >= 0 && carrinhoModel.temAdicional(itemDialog.itemIndex, modelData.id)
                     onToggled: {
-                        if (checked && itemIndex >= 0) {
-                            carrinhoModel.adicionarAdicional(itemIndex, modelData.id)
+                        if (itemDialog.itemIndex < 0) return
+                        if (checked) {
+                            carrinhoModel.adicionarAdicional(itemDialog.itemIndex, modelData.id)
+                        } else {
+                            carrinhoModel.removerAdicional(itemDialog.itemIndex, modelData.id)
                         }
                     }
                 }

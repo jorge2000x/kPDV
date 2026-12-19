@@ -222,6 +222,28 @@ class CarrinhoModel(QAbstractListModel):
         self.dataChanged.emit(idx, idx)
         self._recalcular_e_persistir()
 
+    @Slot(int, result=str)
+    def obterObservacao(self, row: int) -> str:
+        if row < 0 or row >= len(self._itens):
+            return ""
+        return self._itens[row].observacao
+
+    @Slot(int, int, result=bool)
+    def temAdicional(self, row: int, adicional_id: int) -> bool:
+        if row < 0 or row >= len(self._itens):
+            return False
+        return any(a.get("adicionalId") == adicional_id for a in self._itens[row].adicionais)
+
+    @Slot(int, int)
+    def removerAdicional(self, row: int, adicional_id: int):
+        if row < 0 or row >= len(self._itens):
+            return
+        item = self._itens[row]
+        item.adicionais = [a for a in item.adicionais if a.get("adicionalId") != adicional_id]
+        idx = self.index(row, 0)
+        self.dataChanged.emit(idx, idx)
+        self._recalcular_e_persistir()
+
     @Slot(int, int)
     def adicionarAdicional(self, row: int, adicional_id: int):
         if row < 0 or row >= len(self._itens) or self._conn is None:
