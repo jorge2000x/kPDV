@@ -251,15 +251,11 @@ class ConfigController(QObject):
 
     @Slot(result="QVariant")
     def listarBackups(self):
-        """Lista backups disponíveis no diretório de dados."""
+        """Lista backups disponíveis com info de integridade."""
         if self._conn is None:
             return []
-        from src import config
-        backup_dir = config.data_dir() / "backups"
-        if not backup_dir.exists():
-            return []
-        backups = sorted(backup_dir.glob("*.db"), reverse=True)
-        return [{"caminho": str(b), "nome": b.name} for b in backups]
+        from src.services import backup_service
+        return backup_service.listar_backups()
 
     @Slot(result="QVariant")
     def relatorioFaturamento(self):

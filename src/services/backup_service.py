@@ -32,6 +32,24 @@ def verificar_integridade(caminho: Path) -> bool:
         return False
 
 
+def listar_backups(diretorio: Path | None = None) -> list[dict]:
+    """Lista backups com nome, data, tamanho e status de integridade."""
+    diretorio = diretorio or config.backup_dir()
+    if not diretorio.exists():
+        return []
+    backups = sorted(diretorio.glob("pdv-*.db"), key=lambda p: p.stat().st_mtime, reverse=True)
+    return [
+        {
+            "caminho": str(b),
+            "nome": b.name,
+            "data": datetime.fromtimestamp(b.stat().st_mtime).isoformat(),
+            "tamanho": b.stat().st_size,
+            "integridade": "ok" if verificar_integridade(b) else "corrompido",
+        }
+        for b in backups
+    ]
+
+
 def copiar_xmls_novos(origem: Path, destino: Path) -> int:
     """Copia XMLs de origem para destino que ainda não estão lá (compara nome)."""
     if not origem.exists():
