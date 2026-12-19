@@ -332,6 +332,93 @@ class ConfigController(QObject):
             self.erro.emit(str(e))
             return None
 
+    @Slot(int, result="QVariant")
+    def relatorioVendasPeriodo(self, dias: int = 7):
+        """Retorna vendas agregadas dos últimos N dias."""
+        if self._conn is None:
+            return {}
+        from src.db.repos import relatorios_repo
+        from src.domain.dinheiro import formatar_brl
+        dados = relatorios_repo.vendas_por_periodo(self._conn, dias=dias)
+        return {
+            "periodo": dados.periodo,
+            "data_inicio": dados.data_inicio,
+            "data_fim": dados.data_fim,
+            "total": formatar_brl(dados.total_centavos),
+            "num_pedidos": dados.num_pedidos,
+            "ticket_medio": formatar_brl(dados.ticket_medio_centavos),
+            "descontos": formatar_brl(dados.discounts_centavos),
+        }
+
+    @Slot(int, result="QVariant")
+    def relatorioVendasForma(self, dias: int = 7):
+        """Retorna vendas agrupadas por forma de pagamento dos últimos N dias."""
+        if self._conn is None:
+            return []
+        from datetime import datetime, timedelta
+
+        from src.db.repos import relatorios_repo
+        from src.domain.dinheiro import formatar_brl
+        data_fim = datetime.now().strftime("%Y-%m-%d")
+        data_inicio = (datetime.now() - timedelta(days=dias)).strftime("%Y-%m-%d")
+        dados = relatorios_repo.vendas_por_forma_pagamento(
+            self._conn, data_inicio=data_inicio, data_fim=data_fim
+        )
+        return [
+            {
+                "forma": d.forma,
+                "total": formatar_brl(d.total_centavos),
+                "num_transacoes": d.num_transacoes,
+            }
+            for d in dados
+        ]
+
+    @Slot(int, result="QVariant")
+    def relatorioVendasOperador(self, dias: int = 7):
+        """Retorna vendas agrupadas por operador dos últimos N dias."""
+        if self._conn is None:
+            return []
+        from datetime import datetime, timedelta
+
+        from src.db.repos import relatorios_repo
+        from src.domain.dinheiro import formatar_brl
+        data_fim = datetime.now().strftime("%Y-%m-%d")
+        data_inicio = (datetime.now() - timedelta(days=dias)).strftime("%Y-%m-%d")
+        dados = relatorios_repo.vendas_por_operador(
+            self._conn, data_inicio=data_inicio, data_fim=data_fim
+        )
+        return [
+            {
+                "operador": d.operador_nome,
+                "total": formatar_brl(d.total_centavos),
+                "num_pedidos": d.num_pedidos,
+            }
+            for d in dados
+        ]
+
+    @Slot(int, result="QVariant")
+    def relatorioAuditoria(self, dias: int = 7):
+        """Retorna auditoria de cancelamentos e descontos dos últimos N dias."""
+        if self._conn is None:
+            return []
+        from datetime import datetime, timedelta
+
+        from src.db.repos import relatorios_repo
+        data_fim = datetime.now().strftime("%Y-%m-%d")
+        data_inicio = (datetime.now() - timedelta(days=dias)).strftime("%Y-%m-%d")
+        dados = relatorios_repo.auditoria_cancelamentos_descontos(
+            self._conn, data_inicio=data_inicio, data_fim=data_fim, limite=50
+        )
+        return [
+            {
+                "data": d.data,
+                "acao": d.acao,
+                "usuario": d.usuario_nome,
+                "detalhes": d.detalhes,
+            }
+            for d in dados
+        ]
+
     @Slot(result="QVariant")
     def obterInfoSistema(self):
         """Retorna informações reais do sistema para a tela de diagnóstico."""
