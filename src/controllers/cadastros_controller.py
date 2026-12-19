@@ -309,12 +309,11 @@ class CadastrosController(BaseViewModel):
             return
         try:
             self._verificar("gerenciar_cadastros")
-            gid = produtos_repo.criar_grupo_modificador(
+            produtos_repo.criar_grupo_modificador(
                 self._conn, nome, min_select, max_select, free_qty
             )
             self.sucesso.emit(f"Grupo '{nome}' criado")
             self.cadastrosAlterados.emit()
-            return gid
         except (RegraDeNegocioError, DuplicateError, ValidationError) as e:
             self.erro.emit(str(e))
 
