@@ -3,8 +3,9 @@ import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import KPdv
+import "components"
 
-Kirigami.ScrollablePage {
+Kirigami.Page {
     id: page
     title: "Auditoria"
 
@@ -12,6 +13,11 @@ Kirigami.ScrollablePage {
         anchors.fill: parent
         anchors.margins: Kirigami.Units.largeSpacing
         spacing: Kirigami.Units.largeSpacing
+
+        Kirigami.Heading {
+            level: 2
+            text: "Auditoria do sistema"
+        }
 
         Kirigami.SearchField {
             Layout.fillWidth: true
@@ -25,6 +31,7 @@ Kirigami.ScrollablePage {
             Layout.fillHeight: true
             model: auditoriaModel
             clip: true
+            ScrollBar.vertical: QQC2.ScrollBar {}
             delegate: Kirigami.Card {
                 width: auditList.width
                 contentItem: ColumnLayout {
@@ -43,6 +50,16 @@ Kirigami.ScrollablePage {
                     }
                 }
             }
+        }
+
+        // Placeholder quando sem logs
+        Kirigami.PlaceholderMessage {
+            visible: auditoriaModel.count === 0
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            icon.name: "view-history"
+            text: "Nenhum evento de auditoria registrado"
+            explanation: "Os eventos aparecerão aqui conforme o sistema é usado"
         }
     }
 }
