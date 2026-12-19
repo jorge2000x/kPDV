@@ -335,8 +335,12 @@ def _row_para_pedido(conn: sqlite3.Connection, row: sqlite3.Row) -> Pedido:
     )
 
 
-def transferir_mesa(conn: sqlite3.Connection, pedido_id: int, nova_mesa_id: int) -> None:
-    """Transfere um pedido aberto de uma mesa para outra (mesma transação)."""
+def transferir_mesa(conn: sqlite3.Connection, pedido_id: int, nova_mesa_id: int,
+                    usuario_id: int | None = None, motivo: str | None = None) -> None:
+    """Transfere um pedido aberto de uma mesa para outra (mesma transação).
+
+    Grava histórico em pedidos_transferencias e auditoria.
+    """
     with transaction(conn):
         pedido = conn.execute(
             "SELECT * FROM pedidos WHERE id = ? AND status = 'aberto'", (pedido_id,)
@@ -348,18 +352,32 @@ def transferir_mesa(conn: sqlite3.Connection, pedido_id: int, nova_mesa_id: int)
         nova_mesa = mesas_repo.obter_mesa(conn, nova_mesa_id)
         if nova_mesa.status != "livre":
             raise StateError(f"mesa destino está {nova_mesa.status}, não livre")
+        mesa_origem_id = pedido["mesa_id"]
         # Libera a mesa original
-        mesas_repo.atualizar_status(conn, pedido["mesa_id"], "livre")
+        mesas_repo.atualizar_status(conn, mesa_origem_id, "livre")
         # Ocupa a nova mesa
         mesas_repo.atualizar_status(conn, nova_mesa_id, "ocupada")
         # Move o pedido
         conn.execute("UPDATE pedidos SET mesa_id = ? WHERE id = ?", (nova_mesa_id, pedido_id))
+        # Grava histórico de transferência
+        conn.execute(
+            """INSERT INTO pedidos_transferencias
+               (pedido_origem_id, mesa_origem_id, mesa_destino_id, tipo, usuario_id, motivo)
+               VALUES (?, ?, ?, 'transferir_mesa', ?, ?)""",
+            (pedido_id, mesa_origem_id, nova_mesa_id, usuario_id, motivo),
+        )
+        # Auditoria
+        if usuario_id is not None:
+            from src.db.repos import auditoria as auditoria_repo
+            auditoria_repo.registrar(conn, usuario_id, "transferir_mesa", f"pedido={pedido_id}")
 
 
-def juntar_mesas(conn: sqlite3.Connection, mesa_origem_id: int, mesa_destino_id: int) -> int:
+def juntar_mesas(conn: sqlite3.Connection, mesa_origem_id: int, mesa_destino_id: int,
+                  usuario_id: int | None = None, motivo: str | None = None) -> int:
     """Junta dois pedidos de mesas diferentes no pedido da mesa destino.
 
     Retorna o id do pedido destino. A mesa origem fica livre.
+    Grava histórico em pedidos_transferencias e auditoria.
     """
     with transaction(conn):
         pedido_origem = conn.execute(
@@ -374,7 +392,7 @@ def juntar_mesas(conn: sqlite3.Connection, mesa_origem_id: int, mesa_destino_id:
             raise ResourceNotFoundError("mesa origem sem pedido aberto")
         if pedido_destino is None:
             raise ResourceNotFoundError("mesa destino sem pedido aberto")
-        # Move itens do pedido origem para o destino
+        # Move itens do pedido origem para o destino (preserva impresso_cozinha)
         conn.execute(
             "UPDATE itens_pedido SET pedido_id = ? WHERE pedido_id = ?",
             (pedido_destino["id"], pedido_origem["id"]),
@@ -395,4 +413,20 @@ def juntar_mesas(conn: sqlite3.Connection, mesa_origem_id: int, mesa_destino_id:
         mesas_repo.atualizar_status(conn, mesa_origem_id, "livre")
         # Recalcula o pedido destino
         recalcular(conn, pedido_destino["id"])
+        # Grava histórico de junção
+        conn.execute(
+            """INSERT INTO pedidos_transferencias
+               (pedido_origem_id, pedido_destino_id, mesa_origem_id, mesa_destino_id,
+                tipo, usuario_id, motivo)
+               VALUES (?, ?, ?, ?, 'juntar_mesas', ?, ?)""",
+            (pedido_origem["id"], pedido_destino["id"], mesa_origem_id,
+             mesa_destino_id, usuario_id, motivo),
+        )
+        # Auditoria
+        if usuario_id is not None:
+            from src.db.repos import auditoria as auditoria_repo
+            auditoria_repo.registrar(
+                conn, usuario_id, "juntar_mesas",
+                f"origem={pedido_origem['id']} destino={pedido_destino['id']}",
+            )
         return pedido_destino["id"]

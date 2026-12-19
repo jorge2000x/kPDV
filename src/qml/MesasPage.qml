@@ -121,10 +121,10 @@ Kirigami.ScrollablePage {
                 if (page.mesaSelecionada >= 0 && page.mesaSelecionada !== model.mesaId) {
                     // Está selecionando destino
                     if (model.status === "livre") {
-                        pdvController.transferirMesa(page.mesaSelecionada, model.mesaId)
+                        pdvController.transferirMesa(page.mesaSelecionada, model.mesaId, "")
                         page.mesaSelecionada = -1
                     } else {
-                        pdvController.juntarMesas(page.mesaSelecionada, model.mesaId)
+                        pdvController.juntarMesas(page.mesaSelecionada, model.mesaId, "")
                         page.mesaSelecionada = -1
                     }
                     return

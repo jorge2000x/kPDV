@@ -176,3 +176,71 @@ def relatorio_x(titulo: str, linhas: list[tuple[str, str]],
     parts.append(separador("=", codepage=codepage))
     parts.append(alimentacao(2))
     return b"".join(parts)
+
+
+# ---------- Fase 1: Salão e Cozinha ----------
+
+def ticket_cancelamento_cozinha(mesa: str, pedido_id: int, item_nome: str,
+                                 quantidade: str, motivo: str, usuario: str,
+                                 codepage: str = "cp860") -> bytes:
+    """Ticket de cancelamento de item já enviado à cozinha."""
+    parts = [inicializar(), codigo_pagina(codepage)]
+    parts.append(negrito(True))
+    parts.append(tamanho(2, 2))
+    parts.append(centralizar("*** CANCELADO ***", codepage))
+    parts.append(tamanho(1, 1))
+    parts.append(negrito(False))
+    parts.append(separador("=", codepage=codepage))
+    parts.append(linha_simples(f"Mesa: {mesa}", codepage))
+    parts.append(linha_simples(f"Pedido: #{pedido_id}", codepage))
+    parts.append(separador("-", codepage=codepage))
+    parts.append(linha_simples(f"{quantidade}x {item_nome.upper()}", codepage))
+    parts.append(linha_simples(f"Motivo: {motivo}", codepage))
+    parts.append(linha_simples(f"Operador: {usuario}", codepage))
+    parts.append(separador("=", codepage=codepage))
+    parts.append(alimentacao(2))
+    return b"".join(parts)
+
+
+def ticket_transferencia_cozinha(mesa_origem: str, mesa_destino: str,
+                                  pedido_id: int, codepage: str = "cp860") -> bytes:
+    """Avisa a cozinha que a mesa foi transferida."""
+    parts = [inicializar(), codigo_pagina(codepage)]
+    parts.append(negrito(True))
+    parts.append(centralizar("TRANSFERÊNCIA DE MESA", codepage))
+    parts.append(negrito(False))
+    parts.append(separador("=", codepage=codepage))
+    parts.append(linha_simples(f"De: Mesa {mesa_origem}", codepage))
+    parts.append(linha_simples(f"Para: Mesa {mesa_destino}", codepage))
+    parts.append(linha_simples(f"Pedido: #{pedido_id}", codepage))
+    parts.append(separador("=", codepage=codepage))
+    parts.append(alimentacao(2))
+    return b"".join(parts)
+
+
+def conferencia_mesa(emitente_nome: str, mesa: str, pedido_id: int,
+                     itens: list[tuple[str, str, str]],
+                     total_sem_taxa: str, total_com_taxa: str,
+                     valor_por_pessoa: str, pessoas: int,
+                     codepage: str = "cp860") -> bytes:
+    """Pré-conta da mesa — NÃO É DOCUMENTO FISCAL."""
+    parts = [inicializar(), codigo_pagina(codepage)]
+    parts.append(centralizar(emitente_nome, codepage))
+    parts.append(centralizar("PRÉ-CONTA", codepage))
+    parts.append(negrito(True))
+    parts.append(centralizar("NAO E DOCUMENTO FISCAL", codepage))
+    parts.append(negrito(False))
+    parts.append(separador("=", codepage=codepage))
+    parts.append(linha_simples(f"Mesa: {mesa}  Pedido: #{pedido_id}", codepage))
+    parts.append(separador("-", codepage=codepage))
+    for qtd, nome, valor in itens:
+        parts.append(linha_simples(f"{qtd}x {nome}", codepage))
+        parts.append(linha_simples(f"    {valor}", codepage))
+    parts.append(separador("-", codepage=codepage))
+    parts.append(linha_simples(f"Subtotal: {total_sem_taxa}", codepage))
+    parts.append(linha_simples(f"Total (com 10%): {total_com_taxa}", codepage))
+    if pessoas > 1:
+        parts.append(linha_simples(f"Por pessoa ({pessoas}x): {valor_por_pessoa}", codepage))
+    parts.append(separador("=", codepage=codepage))
+    parts.append(alimentacao(2))
+    return b"".join(parts)

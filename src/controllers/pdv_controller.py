@@ -110,27 +110,33 @@ class PdvController(QObject):
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
 
-    @Slot(int, int)
-    def transferirMesa(self, pedido_id: int, nova_mesa_id: int):
+    @Slot(int, int, str)
+    def transferirMesa(self, pedido_id: int, nova_mesa_id: int, motivo: str = ""):
         """Transfere um pedido aberto de uma mesa para outra."""
         if self._conn is None:
             return
         try:
             self._verificar("transferir_mesa")
-            pedidos_repo.transferir_mesa(self._conn, pedido_id, nova_mesa_id)
+            pedidos_repo.transferir_mesa(
+                self._conn, pedido_id, nova_mesa_id,
+                usuario_id=self._usuario_atual_id, motivo=motivo or None,
+            )
             self.mesaAlterada.emit()
             self.sucesso.emit("Mesa transferida")
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
 
-    @Slot(int, int)
-    def juntarMesas(self, mesa_origem_id: int, mesa_destino_id: int):
+    @Slot(int, int, str)
+    def juntarMesas(self, mesa_origem_id: int, mesa_destino_id: int, motivo: str = ""):
         """Junta dois pedidos de mesas diferentes."""
         if self._conn is None:
             return
         try:
             self._verificar("juntar_mesas")
-            novo_id = pedidos_repo.juntar_mesas(self._conn, mesa_origem_id, mesa_destino_id)
+            novo_id = pedidos_repo.juntar_mesas(
+                self._conn, mesa_origem_id, mesa_destino_id,
+                usuario_id=self._usuario_atual_id, motivo=motivo or None,
+            )
             self._pedido_atual_id = novo_id
             self.mesaAlterada.emit()
             self.pedidoAlterado.emit()
