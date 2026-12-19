@@ -6,24 +6,27 @@ import sqlite3
 from datetime import datetime
 from decimal import Decimal
 
-from PySide6.QtCore import Property, QObject, QThreadPool, Signal, Slot
+from PySide6.QtCore import Property, QThreadPool, Signal, Slot
 from PySide6.QtQml import QmlElement
 
+from src.db.database import transaction
 from src.db.repos import auditoria as auditoria_repo
 from src.db.repos import caixa as caixa_repo
 from src.db.repos import pedidos as pedidos_repo
 from src.db.repos import produtos as produtos_repo
 from src.domain import pagamento as pgto
 from src.domain import seguranca as seg
-from src.domain.erros import RegraDeNegocioError
+from src.domain.dinheiro import aplicar_percentual, multiplicar_centavos
+from src.domain.erros import RegraDeNegocioError, ResourceNotFoundError
 from src.services.fiscal_worker import EmitirNfceWorker, EmitirNfe55Worker
+from src.ui.viewmodels.base import BaseViewModel
 
 QML_IMPORT_NAME = "KPdv"
 QML_IMPORT_MAJOR_VERSION = 1
 
 
 @QmlElement
-class PdvController(QObject):
+class PdvController(BaseViewModel):
     pedidoAlterado = Signal()
     erro = Signal(str)
     sucesso = Signal(str)
@@ -44,6 +47,7 @@ class PdvController(QObject):
         self._papel_atual: str = "garcom"
         self._threadpool = QThreadPool.globalInstance()
         self._motor_fiscal = None  # injetado via set_motor
+        self._supervisor_auth = None  # injetado via set_supervisor_auth
 
     def set_connection(self, conn: sqlite3.Connection):
         self._conn = conn
@@ -59,7 +63,8 @@ class PdvController(QObject):
 
         Fase 2, passo 11: falha fechada — nega se não houver auth configurada.
         """
-        if self._supervisor_auth is None or not self._supervisor_auth.consumir():
+        supervisor = getattr(self, "_supervisor_auth", None)
+        if supervisor is None or not supervisor.consumir():
             raise RegraDeNegocioError(
                 f"{acao} requer authorization de supervisor. "
                 "Peça a um admin para autorizar."
@@ -379,13 +384,19 @@ class PdvController(QObject):
                 "JOIN categorias c ON c.id = p.categoria_id WHERE i.id = ?",
                 (item_id,),
             ).fetchone()
-            pedidos_repo.cancelar_item(self._conn, item_id, "removido pelo operador")
-            pedidos_repo.recalcular(self._conn, self._pedido_atual_id)
-            # Se item foi impresso, dispara worker para imprimir ticket de cancelamento
-            if item_info and item_info["impresso_cozinha"] and item_info["setor_impressao"] != "nenhum":
-                self._disparar_impressao_setor(item_info["setor_impressao"])
+            if item_info and item_info["impresso_cozinha"]:
+                # Mesmo caminho do slot cancelarItem: item já enviado exige
+                # supervisor e gera ticket de cancelamento na cozinha.
+                self._exigir_supervisor("Cancelamento de item já enviado")
+                info = pedidos_repo.cancelar_item_pos_envio(
+                    self._conn, item_id, self._usuario_atual_id or 0, "removido pelo operador"
+                )
+                self._enfileirar_ticket_cancelamento(info)
+            else:
+                pedidos_repo.cancelar_item(self._conn, item_id, "removido pelo operador")
+                pedidos_repo.recalcular(self._conn, self._pedido_atual_id)
             self.pedidoAlterado.emit()
-        except RegraDeNegocioError as e:
+        except (RegraDeNegocioError, ResourceNotFoundError) as e:
             self.erro.emit(str(e))
 
     def _disparar_impressao_setor(self, setor: str):
@@ -447,7 +458,7 @@ class PdvController(QObject):
 
             # Enfileira ANTES de marcar como impresso (mesma transação)
             if item_ids:
-                with self._conn:
+                with transaction(self._conn):
                     for g in grupos:
                         bytes_comanda = lay.comanda_cabecalho(
                             f"Pedido #{self._pedido_atual_id}",
@@ -508,7 +519,7 @@ class PdvController(QObject):
             if percentual < 0 or percentual > 100:
                 self.erroOcorrido.emit("Percentual deve estar entre 0 e 100")
                 return
-            centavos = int(pedido.subtotal_centavos * percentual / 100)
+            centavos = aplicar_percentual(pedido.subtotal_centavos, percentual)
             self.definirDesconto(centavos)
         except RegraDeNegocioError as e:
             self.erroOcorrido.emit(str(e))
@@ -518,7 +529,13 @@ class PdvController(QObject):
         if self._conn is None or self._pedido_atual_id is None:
             return
         try:
-            pct = 10 if ativo else None
+            if ativo:
+                from src.db.repos import parametros as parametros_repo
+                pct = parametros_repo.obter_int(
+                    self._conn, "taxa_servico_percentual", 10
+                )
+            else:
+                pct = None
             pedidos_repo.recalcular(self._conn, self._pedido_atual_id, taxa_servico_pct=pct)
             self.pedidoAlterado.emit()
         except RegraDeNegocioError as e:
@@ -586,7 +603,14 @@ class PdvController(QObject):
             for item in pedido.itens:
                 if item.cancelado_em:
                     continue
-                valor = int(item.preco_unitario_centavos * item.quantidade) - item.desconto_centavos
+                valor = (
+                    multiplicar_centavos(
+                        item.preco_unitario_centavos
+                        + sum(a["preco_centavos"] for a in item.adicionais),
+                        item.quantidade,
+                    )
+                    - item.desconto_centavos
+                )
                 if valor > 0:
                     pagamentos.append({
                         "forma": "dinheiro",
@@ -611,23 +635,23 @@ class PdvController(QObject):
             self.erro.emit(str(e))
             return []
 
-    @Slot(str, str, str)
+    @Slot(str, int, str)
     def configurarDelivery(self, entregador: str, taxa_entrega_centavos: int, endereco: str):
-        """Configura dados de delivery no pedido atual."""
+        """Configura dados de delivery no pedido atual.
+
+        A taxa de entrega passa a compor o total (``recalcular`` soma
+        ``taxa_entrega_centavos`` ao total do pedido).
+        """
         if self._conn is None or self._pedido_atual_id is None:
             return
         try:
             self._conn.execute(
                 """UPDATE pedidos SET entregador = ?, taxa_entrega_centavos = ?,
-                   status_entrega = 'preparo' WHERE id = ?""",
-                (entregador or None, taxa_entrega_centavos, self._pedido_atual_id),
+                   endereco_entrega = ?, status_entrega = 'preparo' WHERE id = ?""",
+                (entregador or None, taxa_entrega_centavos,
+                 endereco or None, self._pedido_atual_id),
             )
-            # Adiciona taxa de entrega como item se > 0
-            if taxa_entrega_centavos > 0:
-                pedidos_repo.recalcular(
-                    self._conn, self._pedido_atual_id,
-                    taxa_servico_pct=None,
-                )
+            pedidos_repo.recalcular(self._conn, self._pedido_atual_id)
             self.pedidoAlterado.emit()
             self.sucesso.emit("Delivery configurado")
         except Exception as e:  # noqa: BLE001
@@ -697,6 +721,10 @@ class PdvController(QObject):
                 worker.signals.erro.connect(self.erro.emit)
                 self._threadpool.start(worker)
 
+            # Venda concluída: não deixar o controller apontando para o
+            # pedido já fechado (uma segunda chamada fecharia de novo).
+            self._pedido_atual_id = None
+            self._mesa_atual_id = None
             self.pedidoAlterado.emit()
             self.mesaAlterada.emit()
 
@@ -752,6 +780,10 @@ class PdvController(QObject):
             worker.signals.erro.connect(self.erro.emit)
             self._threadpool.start(worker)
             self.sucesso.emit("Emissão NF-e 55 iniciada")
+            self._pedido_atual_id = None
+            self._mesa_atual_id = None
+            self.pedidoAlterado.emit()
+            self.mesaAlterada.emit()
 
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))

@@ -13,10 +13,11 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QRunnable, Signal, Slot
 
+from src import config
 from src.db import database
 from src.db.repos import fila_impressao as fila_repo
 from src.db.repos import notas as notas_repo
-from src.services import printer_service
+from src.services import backup_service, printer_service
 from src.services.fiscal_service import MotorFiscal, ResultadoFiscal, StatusNota
 
 logger = logging.getLogger("kpdv.worker")
@@ -25,6 +26,35 @@ logger = logging.getLogger("kpdv.worker")
 class _WorkerSignals(QObject):
     resultado = Signal(object)
     erro = Signal(str)
+
+
+class BackupWorker(QRunnable):
+    """Backup completo (DB + XMLs + rotação) fora da thread da UI.
+
+    Backup é I/O lento: rodar no slot do QTimer travava a interface inteira
+    por segundos. Quem dispara só agenda; o resultado vai para o log.
+    """
+
+    def __init__(self, db_path: str):
+        super().__init__()
+        self._db_path = db_path
+        self.signals = _WorkerSignals()
+
+    @Slot()
+    def run(self):
+        conn = database.connect(self._db_path)
+        try:
+            resultado = backup_service.backup_completo(conn)
+            if resultado["integridade"]:
+                logger.info(f"Backup completo OK: {resultado['backup_db']}")
+            else:
+                logger.warning("Backup com integridade inválida!")
+            self.signals.resultado.emit(resultado)
+        except Exception as e:  # noqa: BLE001 — backup não pode derrubar o worker
+            logger.warning(f"Falha no backup: {e}")
+            self.signals.erro.emit(str(e))
+        finally:
+            conn.close()
 
 
 class ImpressaoWorker(QRunnable):
@@ -54,7 +84,7 @@ class ImpressaoWorker(QRunnable):
                     self._transporte.enviar(job.conteudo_escpos)
                     fila_repo.marcar_impresso(conn, job.id)
                     logger.info(f"Impresso job {job.id} em {self._destino}")
-                except printer_service.ErroImpressao as e:
+                except Exception as e:  # noqa: BLE001 — transporte pode falhar de várias formas
                     fila_repo.registrar_erro(conn, job.id, str(e))
                     logger.warning(f"Falha ao imprimir job {job.id}: {e}")
                     self.signals.erro.emit(str(e))
@@ -161,11 +191,13 @@ class EmitirNfceWorker(QRunnable):
             })
 
         row_pedido = conn.execute(
-            "SELECT taxa_servico_pct FROM pedidos WHERE id = ?", (self._pedido_id,)
+            "SELECT taxa_servico_pct, taxa_entrega_centavos FROM pedidos WHERE id = ?",
+            (self._pedido_id,),
         ).fetchone()
         taxa_pct = float(row_pedido["taxa_servico_pct"] or 0) if row_pedido else None
         if taxa_pct == 0:
             taxa_pct = None
+        taxa_entrega = int(row_pedido["taxa_entrega_centavos"] or 0) if row_pedido else 0
 
         return fp.montar_payload(
             emitente={
@@ -188,6 +220,7 @@ class EmitirNfceWorker(QRunnable):
             taxa_servico_pct=taxa_pct,
             pagamentos=pagamentos,
             cpf_cnpj=pedido.cliente_cpf_cnpj,
+            taxa_entrega_centavos=taxa_entrega,
         )
 
     def _gravar_resultado(self, conn, resultado, payload, pedido, serie, numero):
@@ -251,9 +284,21 @@ class EmitirNfceWorker(QRunnable):
             )
 
     def _marcar_como_rejeitada(self, conn, motivo: str):
-        """Garante que nota pendente nunca fica em limbo."""
+        """Garante que nota pendente nunca fica em limbo.
+
+        Nunca rebaixa nota já autorizada/contingência/cancelada: uma exceção
+        depois da gravação do resultado (ex.: ao emitir o sinal) não pode
+        contradizer a SEFAZ, que já autorizou a nota.
+        """
         if self._nota_id is not None:
             try:
+                atual = notas_repo.obter_nota(conn, self._nota_id)
+                if atual.status in ("autorizada", "contingencia", "cancelada"):
+                    logger.warning(
+                        f"Exceção pós-gravação na nota {self._nota_id} "
+                        f"(status atual={atual.status}); não rebaixando"
+                    )
+                    return
                 notas_repo.atualizar_rejeitada(
                     conn, self._nota_id, cstat="LOCAL", motivo=motivo
                 )
@@ -269,9 +314,11 @@ class EmitirNfceWorker(QRunnable):
         """
         if not xml:
             return None
-        xml_dir = self._xml_dir or Path.home() / ".local" / "share" / "pdv-restaurante" / "xml"
+        # Layout canônico: data_dir/xml/<AAAA-MM>/ (respeita KPDV_DATA_DIR) —
+        # é o mesmo layout que exportacao_xml procura.
+        xml_dir = self._xml_dir or config.xml_dir()
         mes = datetime.now().strftime("%Y-%m")
-        diretorio = xml_dir / str(ambiente) / mes
+        diretorio = xml_dir / mes
         diretorio.mkdir(parents=True, exist_ok=True)
         prefixo = "nfe55" if modelo == 55 else "nfe"
         nome_arquivo = f"{chave_acesso}-{prefixo}.xml" if chave_acesso else f"{prefixo}-{serie}-{numero}.xml"
@@ -342,6 +389,9 @@ class ReenviarContingenciaWorker(QRunnable):
             status = self._motor.status_servico()
             if status.erro_de_rede:
                 logger.info("SEFAZ offline — reenvio adiado")
+                # Emitir resultado mesmo offline: quem chamou usa o sinal para
+                # liberar a trava de "reenvio ativo" (timers.py).
+                self.signals.resultado.emit({"reenvio": False, "offline": True})
                 return
 
             notas = notas_repo.notas_contingencia_para_reenviar(conn)
@@ -385,6 +435,9 @@ class ReenviarContingenciaWorker(QRunnable):
                     notas_repo.incrementar_tentativa(conn, nota.id)
                     logger.warning(f"Reenvio {nota.id} falhou: {resultado.motivo_sefaz}")
             self.signals.resultado.emit({"reenvio": True, "total": len(notas)})
+        except Exception as e:  # noqa: BLE001 — sem sinal de erro o timer trava p/ sempre
+            logger.exception("Erro no reenvio de contingência")
+            self.signals.erro.emit(str(e))
         finally:
             conn.close()
 
@@ -493,11 +546,13 @@ class EmitirNfe55Worker(QRunnable):
             })
 
         row_pedido = conn.execute(
-            "SELECT taxa_servico_pct FROM pedidos WHERE id = ?", (self._pedido_id,)
+            "SELECT taxa_servico_pct, taxa_entrega_centavos FROM pedidos WHERE id = ?",
+            (self._pedido_id,),
         ).fetchone()
         taxa_pct = float(row_pedido["taxa_servico_pct"] or 0) if row_pedido else None
         if taxa_pct == 0:
             taxa_pct = None
+        taxa_entrega = int(row_pedido["taxa_entrega_centavos"] or 0) if row_pedido else 0
 
         destinatario = fp.DestinatarioNfe(
             cpf_cnpj=cliente.cpf_cnpj,
@@ -537,6 +592,7 @@ class EmitirNfe55Worker(QRunnable):
             desconto_total=pedido.desconto_centavos,
             taxa_servico_pct=taxa_pct,
             pagamentos=pagamentos,
+            taxa_entrega_centavos=taxa_entrega,
         )
 
     def _gravar_resultado(self, conn, resultado, payload, pedido, serie, numero):
@@ -590,6 +646,13 @@ class EmitirNfe55Worker(QRunnable):
     def _marcar_como_rejeitada(self, conn, motivo: str):
         if self._nota_id is not None:
             try:
+                atual = notas_repo.obter_nota(conn, self._nota_id)
+                if atual.status in ("autorizada", "contingencia", "cancelada"):
+                    logger.warning(
+                        f"Exceção pós-gravação na NF-e 55 {self._nota_id} "
+                        f"(status atual={atual.status}); não rebaixando"
+                    )
+                    return
                 notas_repo.atualizar_rejeitada(
                     conn, self._nota_id, cstat="LOCAL", motivo=motivo
                 )
@@ -601,9 +664,11 @@ class EmitirNfe55Worker(QRunnable):
         """Salva XML NF-e 55 em xml/<ambiente>/AAAA-MM/<chave>-nfe55.xml (fase 1, passo 9)."""
         if not xml:
             return None
-        xml_dir = self._xml_dir or Path.home() / ".local" / "share" / "pdv-restaurante" / "xml"
+        # Layout canônico: data_dir/xml/<AAAA-MM>/ (respeita KPDV_DATA_DIR) —
+        # é o mesmo layout que exportacao_xml procura.
+        xml_dir = self._xml_dir or config.xml_dir()
         mes = datetime.now().strftime("%Y-%m")
-        diretorio = xml_dir / str(ambiente) / mes
+        diretorio = xml_dir / mes
         diretorio.mkdir(parents=True, exist_ok=True)
         prefixo = "nfe55" if modelo == 55 else "nfe"
         nome_arquivo = f"{chave_acesso}-{prefixo}.xml" if chave_acesso else f"{prefixo}-{serie}-{numero}.xml"
@@ -673,6 +738,9 @@ class ReconciliarPendentesWorker(QRunnable):
                     logger.warning(f"Nota {nota.id} não autorizada: {resultado.motivo_sefaz}")
 
             self.signals.resultado.emit({"reconciliadas": reconciliadas})
+        except Exception as e:  # noqa: BLE001 — worker não pode morrer em silêncio
+            logger.exception("Erro na reconciliação de pendentes")
+            self.signals.erro.emit(str(e))
         finally:
             conn.close()
 
@@ -707,7 +775,7 @@ class ImpressaoWorkerMulti(QRunnable):
                         self._transporte.enviar(job.conteudo_escpos)
                         fila_repo.marcar_impresso(conn, job.id)
                         logger.info(f"Impresso job {job.id} em {destino} (via {self._chave})")
-                    except printer_service.ErroImpressao as e:
+                    except Exception as e:  # noqa: BLE001 — transporte pode falhar de várias formas
                         fila_repo.registrar_erro(conn, job.id, str(e))
                         logger.warning(f"Falha ao imprimir job {job.id}: {e}")
                         self.signals.erro.emit(str(e))

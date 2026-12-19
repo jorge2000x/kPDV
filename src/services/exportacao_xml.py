@@ -15,6 +15,23 @@ from src import config
 from src.domain.erros import ValidationError
 
 
+def _diretorios_xml(ano_mes: str) -> list[Path]:
+    """Diretórios possíveis dos XMLs do mês (layout atual + legado por ambiente)."""
+    base = config.xml_dir()
+    dirs = [base / ano_mes]
+    dirs.extend(sorted(base.glob(f"*/{ano_mes}")))
+    return dirs
+
+
+def _achar_cancelamento(chave_acesso: str, ano_mes: str) -> Path | None:
+    """Localiza o XML de cancelamento nos layouts atual/legado."""
+    for diretorio in _diretorios_xml(ano_mes):
+        candidato = diretorio / f"{chave_acesso}-cancelamento.xml"
+        if candidato.exists():
+            return candidato
+    return None
+
+
 def exportar_mes(conn: sqlite3.Connection, ano_mes: str,
                   diretorio_saida: Path | None = None) -> Path:
     """Exporta XMLs autorizados/cancelados do mês + resumo CSV em um .zip.
@@ -25,7 +42,6 @@ def exportar_mes(conn: sqlite3.Connection, ano_mes: str,
         raise ValidationError(f"Mês inválido (use AAAA-MM): {ano_mes!r}")
     diretorio_saida = diretorio_saida or (config.data_dir() / "exportacoes")
     diretorio_saida.mkdir(parents=True, exist_ok=True)
-    xml_dir = config.data_dir() / "xml" / ano_mes
 
     rows = conn.execute(
         """SELECT n.numero, n.serie, n.chave_acesso, n.status,
@@ -45,9 +61,9 @@ def exportar_mes(conn: sqlite3.Connection, ano_mes: str,
                 xml_path = Path(row["caminho_xml"])
                 if xml_path.exists():
                     zf.write(xml_path, f"xml/{xml_path.name}")
-            if row["status"] == "cancelada" and xml_dir.exists() and row["chave_acesso"]:
-                cancel_xml = xml_dir / f"{row['chave_acesso']}-cancelamento.xml"
-                if cancel_xml.exists():
+            if row["status"] == "cancelada" and row["chave_acesso"]:
+                cancel_xml = _achar_cancelamento(row["chave_acesso"], ano_mes)
+                if cancel_xml is not None:
                     zf.write(cancel_xml, f"xml/{cancel_xml.name}")
 
         csv_buffer = io.StringIO()
@@ -80,7 +96,6 @@ def fechamento_contador(conn: sqlite3.Connection, ano_mes: str,
         raise ValidationError(f"Mês inválido (use AAAA-MM): {ano_mes!r}")
     diretorio_saida = diretorio_saida or (config.data_dir() / "contador")
     diretorio_saida.mkdir(parents=True, exist_ok=True)
-    xml_dir = config.data_dir() / "xml" / ano_mes
 
     # Busca notas do mês (NFC-e modelo 65 e NF-e 55)
     rows = conn.execute(
@@ -117,15 +132,16 @@ def fechamento_contador(conn: sqlite3.Connection, ano_mes: str,
                 xml_path = Path(row["caminho_xml"])
                 if xml_path.exists():
                     zf.write(xml_path, f"xml/{xml_path.name}")
-            if row["status"] == "cancelada" and xml_dir.exists() and row["chave_acesso"]:
-                cancel_xml = xml_dir / f"{row['chave_acesso']}-cancelamento.xml"
-                if cancel_xml.exists():
+            if row["status"] == "cancelada" and row["chave_acesso"]:
+                cancel_xml = _achar_cancelamento(row["chave_acesso"], ano_mes)
+                if cancel_xml is not None:
                     zf.write(cancel_xml, f"xml/{cancel_xml.name}")
 
         # XMLs de inutilização (se houver arquivo)
-        if xml_dir.exists():
-            for inutil_xml in xml_dir.glob("*inutilizacao*.xml"):
-                zf.write(inutil_xml, f"xml/{inutil_xml.name}")
+        for diretorio in _diretorios_xml(ano_mes):
+            if diretorio.exists():
+                for inutil_xml in diretorio.glob("*inutilizacao*.xml"):
+                    zf.write(inutil_xml, f"xml/{inutil_xml.name}")
 
         # CSV resumo com CFOP
         csv_buffer = io.StringIO()
@@ -215,7 +231,7 @@ def gerar_pacote_suporte(conn: sqlite3.Connection,
         log_dir = config.log_dir()
         log_file = log_dir / "kpdv.log"
         if log_file.exists():
-            with open(log_file, "r", encoding="utf-8") as f:
+            with open(log_file, encoding="utf-8") as f:
                 linhas = f.readlines()[-200:]  # últimas 200 linhas
             zf.writestr("kpdv.log", "".join(linhas))
 

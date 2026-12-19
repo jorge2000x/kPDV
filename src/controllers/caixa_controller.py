@@ -4,19 +4,21 @@ from __future__ import annotations
 
 import sqlite3
 
-from PySide6.QtCore import Property, QObject, Signal, Slot
+from PySide6.QtCore import Property, Signal, Slot
 from PySide6.QtQml import QmlElement
 
+from src.db.database import transaction
 from src.db.repos import caixa as caixa_repo
 from src.domain.dinheiro import formatar_brl
 from src.domain.erros import RegraDeNegocioError
+from src.ui.viewmodels.base import BaseViewModel
 
 QML_IMPORT_NAME = "KPdv"
 QML_IMPORT_MAJOR_VERSION = 1
 
 
 @QmlElement
-class CaixaController(QObject):
+class CaixaController(BaseViewModel):
     turnoAlterado = Signal()
     erro = Signal(str)
     sucesso = Signal(str)
@@ -238,7 +240,7 @@ class CaixaController(QObject):
                         )
                         return
 
-            with self._conn:
+            with transaction(self._conn):
                 for f in formas:
                     forma = f["forma"]
                     informado = f["informado"]
@@ -411,24 +413,20 @@ class CaixaController(QObject):
             self.erro.emit(str(e))
 
     def _fazer_backup_automatico(self):
-        """Faz backup completo ao fechar turno (fase 2, passo 9)."""
+        """Agenda backup completo ao fechar turno (fase 2, passo 9).
+
+        Roda em worker (I/O lento fora da UI) com conexão própria via
+        ``database.connect`` — nada de ``sqlite3.connect`` cru sem PRAGMAs.
+        """
         try:
+            from PySide6.QtCore import QThreadPool
+
             from src import config
-            from src.services import backup_service
-            conn_backup = __import__("sqlite3").connect(config.db_path())
-            resultado = backup_service.backup_completo(conn_backup)
-            conn_backup.close()
-            if resultado["integridade"]:
-                import logging
-                logging.getLogger("kpdv").info(
-                    f"Backup completo OK: {resultado['backup_db']}"
-                )
-            else:
-                import logging
-                logging.getLogger("kpdv").warning("Backup com integridade inválida!")
+            from src.services.fiscal_worker import BackupWorker
+            QThreadPool.globalInstance().start(BackupWorker(str(config.db_path())))
         except Exception as e:  # noqa: BLE001
             import logging
-            logging.getLogger("kpdv").warning(f"Falha no backup automático: {e}")
+            logging.getLogger("kpdv").warning(f"Falha ao agendar backup automático: {e}")
 
     def _disparar_impressao(self, destino: str):
         """Dispara ImpressaoWorker para um destino."""

@@ -6,7 +6,7 @@ import sqlite3
 from dataclasses import dataclass
 
 from src.db.database import transaction
-from src.domain.erros import ResourceNotFoundError, StateError
+from src.domain.erros import RegraDeNegocioError, ResourceNotFoundError, StateError
 
 
 @dataclass
@@ -92,12 +92,18 @@ def atualizar_autorizada(conn: sqlite3.Connection, nota_id: int, chave_acesso: s
 
 
 def atualizar_rejeitada(conn: sqlite3.Connection, nota_id: int, cstat: str, motivo: str) -> None:
+    """Marca como rejeitada — nunca rebaixa nota já autorizada/cancelada.
+
+    A SEFAZ é a fonte da verdade: uma falha local posterior à autorização
+    não pode contradizer o estado autorizado no banco.
+    """
     with transaction(conn):
         conn.execute(
             """UPDATE notas_fiscais SET status = 'rejeitada',
                codigo_status_sefaz = ?, motivo_sefaz = ?,
                tentativas_envio = tentativas_envio + 1,
-               ultima_tentativa_em = datetime('now','localtime') WHERE id = ?""",
+               ultima_tentativa_em = datetime('now','localtime')
+               WHERE id = ? AND status NOT IN ('autorizada', 'contingencia', 'cancelada')""",
             (cstat, motivo, nota_id),
         )
 
@@ -156,7 +162,21 @@ def cancelar_nota(conn: sqlite3.Connection, nota_id: int, justificativa: str,
 def inutilizar_numeracao(conn: sqlite3.Connection, serie: int, numero_inicial: int,
                           numero_final: int, ambiente: int, justificativa: str,
                           protocolo: str | None = None, caminho_xml: str | None = None) -> int:
+    if numero_inicial < 1 or numero_final < numero_inicial:
+        raise RegraDeNegocioError(
+            f"faixa de inutilização inválida: {numero_inicial}–{numero_final}"
+        )
     with transaction(conn):
+        sobreposta = conn.execute(
+            """SELECT 1 FROM inutilizacoes
+               WHERE serie = ? AND ambiente = ?
+                 AND numero_inicial <= ? AND numero_final >= ? LIMIT 1""",
+            (serie, ambiente, numero_final, numero_inicial),
+        ).fetchone()
+        if sobreposta is not None:
+            raise RegraDeNegocioError(
+                f"faixa {numero_inicial}–{numero_final} já inutilizada (série {serie})"
+            )
         cur = conn.execute(
             """INSERT INTO inutilizacoes (serie, numero_inicial, numero_final, ambiente,
                justificativa, protocolo, caminho_xml) VALUES (?, ?, ?, ?, ?, ?, ?)""",

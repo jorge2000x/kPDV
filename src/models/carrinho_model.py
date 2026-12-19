@@ -9,6 +9,7 @@ from decimal import Decimal
 from PySide6.QtCore import Property, QAbstractListModel, QModelIndex, Qt, Signal, Slot
 from PySide6.QtQml import QmlElement
 
+from src.db.database import transaction
 from src.db.repos import pedidos as pedidos_repo
 from src.domain import totais as totais_mod
 from src.domain.dinheiro import formatar_brl
@@ -331,6 +332,12 @@ class CarrinhoModel(QAbstractListModel):
             ))
         self.endResetModel()
         self._desconto_total = pedido.desconto_centavos
+        # Restaura a taxa de serviço salva (antes era perdida ao recarregar).
+        row_taxa = self._conn.execute(
+            "SELECT taxa_servico_pct FROM pedidos WHERE id = ?", (pedido_id,)
+        ).fetchone()
+        pct = float(row_taxa["taxa_servico_pct"] or 0) if row_taxa else 0
+        self._taxa_servico_pct = pct if pct else None
         self._recalcular_totais()
 
     @Slot()
@@ -398,7 +405,13 @@ class CarrinhoModel(QAbstractListModel):
         self._recalcular_e_persistir()
 
     def alternarTaxaServico(self, ativo: bool):
-        self._taxa_servico_pct = 10 if ativo else None
+        if ativo and self._conn is not None:
+            from src.db.repos import parametros as parametros_repo
+            self._taxa_servico_pct = parametros_repo.obter_int(
+                self._conn, "taxa_servico_percentual", 10
+            )
+        else:
+            self._taxa_servico_pct = 10 if ativo else None
         self._recalcular_e_persistir()
 
     def _recalcular_totais(self):
@@ -428,10 +441,20 @@ class CarrinhoModel(QAbstractListModel):
             from src.db.repos import caixa as caixa_repo
             turno = caixa_repo.turno_aberto(self._conn)
             if turno is None:
+                # Nada persistido: avisar em vez de deixar carrinho fantasma.
+                self.erroOcorrido.emit(
+                    "Sem turno de caixa aberto: item exibido mas NÃO salvo."
+                )
                 return
             self._pedido_id = pedidos_repo.abrir_pedido(self._conn, "balcao", turno.id)
             self.pedidoCriado.emit(self._pedido_id)
 
+        # DELETE/INSERT/UPDATE de uma vez: ou persiste tudo, ou nada.
+        with transaction(self._conn):
+            self._persistir_itens()
+
+    def _persistir_itens(self):
+        """Corpo de ``_persistir`` — chamar dentro de ``transaction()``."""
         # IDs dos itens que estão no carrinho
         ids_no_carrinho = {item.item_id for item in self._itens if item.item_id is not None}
 

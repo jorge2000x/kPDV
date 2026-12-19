@@ -15,6 +15,8 @@ import threading
 from collections.abc import Callable
 from typing import Any, TypeVar
 
+from src.db.database import transaction
+
 T = TypeVar("T")
 
 
@@ -36,7 +38,7 @@ class WriterWorker(threading.Thread):
             except queue.Empty:
                 continue
             try:
-                with conn:
+                with transaction(conn):
                     result = fn(conn, *args, **kwargs)
                 result_queue.put((True, result))
             except Exception as e:  # noqa: BLE001 — worker captura qualquer erro
@@ -67,19 +69,19 @@ class Repository:
         rows = repo.read("SELECT * FROM tabela")
     """
 
-    _writer: WriterWorker | None = None
-    _writer_lock = threading.Lock()
+    _instancias: set[Repository] = set()
+    _instancias_lock = threading.Lock()
 
     def __init__(self, conn_factory: Callable[[], sqlite3.Connection]):
         self._conn_factory = conn_factory
-        with Repository._writer_lock:
-            if Repository._writer is None:
-                Repository._writer = WriterWorker(conn_factory)
+        # Writer por instância: nada de estado global preso ao primeiro factory.
+        self._writer = WriterWorker(conn_factory)
+        with Repository._instancias_lock:
+            Repository._instancias.add(self)
 
     def write(self, fn: Callable[..., T], *args, **kwargs) -> T:
         """Enfileira uma escrita em transação única, FIFO. Retorna o resultado."""
-        assert Repository._writer is not None
-        return Repository._writer.submit(fn, *args, **kwargs)
+        return self._writer.submit(fn, *args, **kwargs)
 
     def read(self, sql: str, params: tuple | list = ()) -> list[sqlite3.Row]:
         """Executa uma consulta de leitura (conexão livre, WAL permite paralela)."""
@@ -96,8 +98,9 @@ class Repository:
 
     @classmethod
     def shutdown(cls):
-        """Encerra o writer worker (chamado no shutdown do app)."""
-        with cls._writer_lock:
-            if cls._writer is not None:
-                cls._writer.stop()
-                cls._writer = None
+        """Encerra todos os writer workers (chamado no shutdown do app)."""
+        with cls._instancias_lock:
+            instancias = list(cls._instancias)
+            cls._instancias.clear()
+        for repo in instancias:
+            repo._writer.stop()

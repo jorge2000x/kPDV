@@ -53,10 +53,11 @@ class TentativasLogin:
     def registrar_falha(self, agora: datetime) -> None:
         self.contador += 1
         if self.contador >= 5:
-            # Bloqueio crescente: 1min, 2min, 4min...
+            # Bloqueio crescente: 1min, 2min, 4min... O contador NÃO zera ao
+            # bloquear — só no sucesso. Assim, falhar de novo após o prazo
+            # dobra o bloqueio em vez de voltar a 1 minuto.
             minutos = 2 ** (self.contador - 5)
             self.bloqueado_ate = agora + timedelta(minutes=minutos)
-            self.contador = 0
 
     def registrar_sucesso(self) -> None:
         self.contador = 0
@@ -86,10 +87,22 @@ PERMISSOES: dict[str, set[str]] = {
     "cancelar_nfce": {"admin", "caixa"},
     "inutilizar": {"admin", "caixa"},
     "cadastros": {"admin"},
+    "gerenciar_cadastros": {"admin"},
     "gerenciar_usuarios": {"admin"},
+    "gerenciar_clientes": {"admin", "caixa"},
+    "gerenciar_estoque": {"admin", "caixa"},
     "config_fiscal": {"admin"},
+    "config_impressoras": {"admin"},
+    "config_parametros": {"admin"},
+    "restaurar_backup": {"admin"},
     "trocar_ambiente": {"admin"},
+    "exportar_relatorios": {"admin", "caixa"},
     "ver_relatorios": {"admin", "caixa"},
+    # Operações de salão (mesas/itens) — qualquer papel operacional
+    "transferir_item": {"admin", "caixa", "garcom"},
+    "transferir_mesa": {"admin", "caixa", "garcom"},
+    "juntar_mesas": {"admin", "caixa", "garcom"},
+    "imprimir_conferencia": {"admin", "caixa", "garcom"},
 }
 
 
@@ -125,7 +138,7 @@ def validar_certificado(info: InfoCertificado, cnpj_emitente: str,
     alertas: list[str] = []
     if info.cnpj is None:
         alertas.append("Não foi possível extrair o CNPJ do certificado")
-    elif info.cnpj != cnpj_emitente:
+    elif "".join(c for c in info.cnpj if c.isdigit()) != "".join(c for c in cnpj_emitente if c.isdigit()):
         alertas.append(
             f"CNPJ do certificado ({info.cnpj}) difere do emitente ({cnpj_emitente})"
         )
@@ -149,7 +162,7 @@ def validar_cnpj(cnpj: str) -> bool:
     if d == d[0] * 14:
         return False
     def calc(base: str, pesos: list[int]) -> int:
-        soma = sum(int(digit) * peso for digit, peso in zip(base, pesos))
+        soma = sum(int(digit) * peso for digit, peso in zip(base, pesos, strict=True))
         resto = soma % 11
         return 0 if resto < 2 else 11 - resto
     pesos1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]

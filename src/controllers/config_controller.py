@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from PySide6.QtCore import Property, QObject, Signal, Slot
+from PySide6.QtCore import Property, Signal, Slot
 from PySide6.QtQml import QmlElement
 
 from src.db.repos import auditoria as auditoria_repo
@@ -12,13 +12,14 @@ from src.db.repos import config_emitente as config_repo
 from src.db.repos import parametros as parametros_repo
 from src.domain import seguranca as seg
 from src.domain.erros import RegraDeNegocioError
+from src.ui.viewmodels.base import BaseViewModel
 
 QML_IMPORT_NAME = "KPdv"
 QML_IMPORT_MAJOR_VERSION = 1
 
 
 @QmlElement
-class ConfigController(QObject):
+class ConfigController(BaseViewModel):
     configAlterada = Signal()
     erro = Signal(str)
     sucesso = Signal(str)
@@ -484,7 +485,7 @@ class ConfigController(QObject):
         log_file = config.log_dir() / "kpdv.log"
         if not log_file.exists():
             return []
-        with open(log_file, "r", encoding="utf-8") as f:
+        with open(log_file, encoding="utf-8") as f:
             return f.readlines()[-200:]
 
     @Slot(result="QVariant")

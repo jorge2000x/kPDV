@@ -4,7 +4,7 @@ PDV (frente de caixa) para restaurante, **100% local**, feito para **Linux**, co
 
 **Stack:** Python 3.11+ · PySide6 / Qt 6 (QML) · Kirigami + Kirigami Addons · SQLite (WAL) · ACBrLib ou PyNFe · python-escpos / ACBrLibPosPrinter.
 
-> Status: estrutura inicial. O banco, a aritmética monetária e os testes já funcionam; telas, fiscal e impressão seguem os sub-planos em [`docs/plans/`](docs/plans/00-indice.md).
+> Status: M0 (fundações) completo — banco/migrações, domínio, controllers, QML Kirigami, fiscal e impressão implementados; detalhes e pendências nos sub-planos em [`docs/plans/`](docs/plans/00-indice.md) e em [`docs/decisoes/`](docs/decisoes/).
 
 ## Rodando
 
@@ -21,9 +21,19 @@ python scripts/check_env.py
 python -m src.main
 ```
 
-Testes (não precisam de Qt): `pytest`
+Testes (não precisam de Qt):
 
-Os dados ficam em `~/.local/share/pdv-restaurante/` (mude com `KPDV_DATA_DIR`).
+```bash
+pytest                                          # suíte (domínio, db, fiscais)
+ruff check src/ tests/                          # lint (idem CI)
+mypy src/domain/ src/db/ src/services/          # tipos (idem CI)
+pre-commit install                              # opcional: hooks ruff+mypy locais
+python packaging/build.py                       # bundle PyInstaller (ver packaging/README.md)
+git tag v0.1.0 && git push origin v0.1.0        # CI publica o artefato em cada tag
+```
+
+Os dados ficam em `~/.local/share/pdv-restaurante/` (mude com a variável
+`KPDV_DATA_DIR` ou com `[geral] data_dir` no `config.toml` versionado na raiz).
 
 ## Estrutura
 
@@ -32,6 +42,7 @@ kPDV/
 ├── docs/
 │   ├── PLANO_GERAL.md          # plano técnico original
 │   └── plans/                  # sub-planos de implementação (comece pelo 00-indice.md)
+├── packaging/                  # build PyInstaller + receita do spike (ver packaging/README.md)
 ├── libs/                       # binários ACBrLib .so (não versionados)
 ├── scripts/check_env.py        # diagnóstico do ambiente
 ├── src/

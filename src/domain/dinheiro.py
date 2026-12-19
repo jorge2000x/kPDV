@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 _UM = Decimal(1)
@@ -27,11 +28,23 @@ def aplicar_percentual(valor_centavos: int, percentual: Decimal | float | str) -
 
 
 def parse_brl(texto: str) -> int:
-    """Converte entrada do usuário ('19,90', '1.234,56', 'R$ 5') em centavos."""
+    """Converte entrada do usuário ('19,90', '1.234,56', 'R$ 5') em centavos.
+
+    Com vírgula, o ponto é separador de milhar (formato BR). Sem vírgula,
+    grupos de milhar exatos ('1.234') também são milhar; qualquer outro
+    ponto é separador decimal ('19.90' -> R$ 19,90, não R$ 1.990,00).
+    """
     limpo = texto.replace("R$", "").replace(" ", "").strip()
     if not limpo:
         raise ValueError("valor vazio")
-    limpo = limpo.replace(".", "").replace(",", ".")
+    sinal = "-" if limpo.startswith("-") else ""
+    corpo = limpo.lstrip("+-")
+    if "," in corpo:
+        limpo = sinal + corpo.replace(".", "").replace(",", ".")
+    elif re.fullmatch(r"\d{1,3}(\.\d{3})+", corpo):
+        limpo = sinal + corpo.replace(".", "")
+    else:
+        limpo = sinal + corpo
     try:
         return _arredondar(Decimal(limpo) * 100)
     except InvalidOperation as exc:

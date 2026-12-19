@@ -160,10 +160,11 @@ def vendas_por_periodo(
     Senão, usa `data_inicio` e `data_fim` (formato ISO).
     """
     if dias is not None:
-        data_inicio = f"date('now', '-{dias} days')"
-        data_fim = "date('now')"
+        # Parametrizado (nunca interpolar na SQL): mesmo padrão de ticket_medio_por_dia.
+        dias_int = int(dias)
         row = conn.execute(
-            f"""SELECT date('now', '-{dias} days') AS di, date('now') AS df"""
+            "SELECT date('now', '-' || ? || ' days') AS di, date('now') AS df",
+            (dias_int,),
         ).fetchone()
         data_inicio, data_fim = row["di"], row["df"]
     elif data_inicio is None or data_fim is None:

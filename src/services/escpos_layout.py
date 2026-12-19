@@ -159,7 +159,7 @@ def comanda_item(quantidade: str, nome: str, observacao: str = "",
     parts.append(linha_simples(f"{quantidade}x", codepage))
     parts.append(tamanho(1, 1))
     parts.append(linha_simples(nome.upper(), codepage))
-    for adv_nome, adv_preco in adicionais or []:
+    for adv_nome, _adv_preco in adicionais or []:
         parts.append(linha_simples(f"  + {adv_nome}", codepage))
     if observacao:
         parts.append(negrito(True))

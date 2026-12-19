@@ -6,12 +6,13 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import datetime
 
-from PySide6.QtCore import Property, QObject, Signal, Slot
+from PySide6.QtCore import Property, Signal, Slot
 from PySide6.QtQml import QmlElement
 
 from src.db.repos import usuarios as usuarios_repo
 from src.domain import seguranca as seg
 from src.domain.erros import RegraDeNegocioError
+from src.ui.viewmodels.base import BaseViewModel
 
 QML_IMPORT_NAME = "KPdv"
 QML_IMPORT_MAJOR_VERSION = 1
@@ -26,7 +27,7 @@ class UsuarioInfo:
 
 
 @QmlElement
-class AuthController(QObject):
+class AuthController(BaseViewModel):
     usuarioAlterado = Signal()
     erro = Signal(str)
     sucesso = Signal(str)
@@ -79,7 +80,10 @@ class AuthController(QObject):
         if not pin or not pin.isdigit() or not (4 <= len(pin) <= 6):
             self.erro.emit("PIN deve ter 4–6 dígitos")
             return
-        user = usuarios_repo.autenticar(self._conn, "pin", pin)
+        # PIN pessoal por usuário; fallback legado: usuário compartilhado "pin".
+        user = usuarios_repo.autenticar_pin(self._conn, pin) or usuarios_repo.autenticar(
+            self._conn, "pin", pin
+        )
         if user is None:
             tent.registrar_falha(agora)
             self._tentativas[chave] = tent

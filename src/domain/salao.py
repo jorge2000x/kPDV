@@ -5,8 +5,11 @@ Funções puras para divisão de conta, validação de transferência e cálculo
 
 from __future__ import annotations
 
+from decimal import Decimal
+
+from src.domain.dinheiro import aplicar_percentual
 from src.domain.erros import ValidationError
-from src.domain.totais import ItemCalc
+from src.domain.totais import ItemCalc, total_item
 
 
 def calcular_divisao_igual(total_centavos: int, pessoas: int) -> list[int]:
@@ -26,13 +29,14 @@ def calcular_divisao_igual(total_centavos: int, pessoas: int) -> list[int]:
 def calcular_divisao_por_itens(
     itens: list[ItemCalc],
     ids_selecionados: set[int],
-    desconto_pct: float = 0.0,
-    taxa_servico_pct: float = 0.0,
+    desconto_pct: Decimal | float | str = 0,
+    taxa_servico_pct: Decimal | float | str = 0,
 ) -> int:
     """Calcula o total dos itens selecionados com desconto e taxa proporcional.
 
     `ids_selecionados`: índices dos itens a incluir (0-based).
-    Aplica desconto e taxa de serviço de forma proporcional, sem erro de arredondamento.
+    Mesma regra de ``totais.total_item`` (adicionais × quantidade, desconto do
+    item, nunca negativo) e ``ROUND_HALF_UP`` via ``dinheiro`` — nada de float.
     Retorna o total em centavos.
     """
     if not ids_selecionados:
@@ -41,22 +45,13 @@ def calcular_divisao_por_itens(
     for idx, item in enumerate(itens):
         if idx not in ids_selecionados:
             continue
-        # Calcula total do item: qtd * preco - desconto + adicionais
-        item_total = int(item.qtd * item.preco_unit)
-        item_total -= item.desconto
-        item_total += sum(item.adicionais)
-        if item_total > 0:
-            subtotal += item_total
+        subtotal += total_item(item)
     if subtotal <= 0:
         raise ValidationError("Total dos itens selecionados é zero ou negativo")
-    # Aplica desconto proporcional (arredondamento para baixo)
-    if desconto_pct > 0:
-        desconto_valor = int(subtotal * desconto_pct / 100)
-        subtotal -= desconto_valor
-    # Aplica taxa de serviço proporcional (arredondamento para baixo)
-    if taxa_servico_pct > 0:
-        taxa_valor = int(subtotal * taxa_servico_pct / 100)
-        subtotal += taxa_valor
+    if desconto_pct:
+        subtotal -= aplicar_percentual(subtotal, desconto_pct)
+    if taxa_servico_pct:
+        subtotal += aplicar_percentual(subtotal, taxa_servico_pct)
     return subtotal
 
 

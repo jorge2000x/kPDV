@@ -177,15 +177,17 @@ def recalcular(conn: sqlite3.Connection, pedido_id: int, desconto_total: int | N
     """Recalcula e grava totais. Se desconto_total/taxa_servico_pct forem None,
     preserva os valores já salvos no pedido."""
     atual = conn.execute(
-        "SELECT desconto_total_centavos, taxa_servico_pct FROM pedidos WHERE id = ?",
+        """SELECT desconto_total_centavos, taxa_servico_pct, taxa_entrega_centavos
+           FROM pedidos WHERE id = ?""",
         (pedido_id,),
     ).fetchone()
+    if atual is None:
+        raise ResourceNotFoundError(f"pedido id={pedido_id} não encontrado")
     if desconto_total is None:
-        desconto_total = int(atual["desconto_total_centavos"] or 0) if atual else 0
+        desconto_total = int(atual["desconto_total_centavos"] or 0)
     if taxa_servico_pct is None:
-        taxa_servico_pct = float(atual["taxa_servico_pct"] or 0) if atual else None
-        if taxa_servico_pct == 0:
-            taxa_servico_pct = None
+        taxa_servico_pct = float(atual["taxa_servico_pct"] or 0) or None
+    taxa_entrega = int(atual["taxa_entrega_centavos"] or 0)
 
     itens = _coletar_itens_calc(conn, pedido_id)
     t = totais_mod.calcular(itens, desconto_total=desconto_total, taxa_servico_pct=taxa_servico_pct)
@@ -196,7 +198,7 @@ def recalcular(conn: sqlite3.Connection, pedido_id: int, desconto_total: int | N
                acrescimo_centavos = ?, total_centavos = ? WHERE id = ?""",
             (t.subtotal, t.desconto, desconto_total,
              float(taxa_servico_pct) if taxa_servico_pct else 0,
-             t.taxa_servico, t.total, pedido_id),
+             t.taxa_servico, t.total + taxa_entrega, pedido_id),
         )
     return t
 
@@ -306,8 +308,10 @@ def cancelar_pedido(conn: sqlite3.Connection, pedido_id: int, motivo: str,
         raise StateError("pedido tem NFC-e autorizada/contingência; cancele a nota primeiro (plano 09)")
     with transaction(conn):
         conn.execute(
-            "UPDATE pedidos SET status = 'cancelado', fechado_em = datetime('now','localtime') WHERE id = ?",
-            (pedido_id,),
+            """UPDATE pedidos SET status = 'cancelado',
+               fechado_em = datetime('now','localtime'), motivo_cancelamento = ?
+               WHERE id = ?""",
+            (motivo, pedido_id),
         )
         if pedido["mesa_id"] is not None:
             mesas_repo.atualizar_status(conn, pedido["mesa_id"], "livre")
@@ -566,6 +570,14 @@ def dividir_conta_igual(conn: sqlite3.Connection, pedido_id: int, pessoas: int,
         raise StateError(f"pedido está {pedido['status']}, não aberto")
     valores = calcular_divisao_igual(pedido["total_centavos"], pessoas)
     with transaction(conn):
+        # Redividir substitui as divisões não pagas (antes duplicava a cada chamada)
+        ja_pagas = conn.execute(
+            "SELECT COUNT(*) AS n FROM conta_divisoes WHERE pedido_id = ? AND status = 'pago'",
+            (pedido_id,),
+        ).fetchone()["n"]
+        if ja_pagas:
+            raise StateError("já há parcelas pagas; não é possível redividir a conta")
+        conn.execute("DELETE FROM conta_divisoes WHERE pedido_id = ?", (pedido_id,))
         # Atualiza pessoas_qtd no pedido
         conn.execute(
             "UPDATE pedidos SET pessoas_qtd = ? WHERE id = ?",

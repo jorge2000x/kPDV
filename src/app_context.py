@@ -32,6 +32,7 @@ class AppContext:
     config_ctrl: object = None
     client_ctrl: object = None
     estoque_ctrl: object = None
+    erro_global: object = None
     # Models
     produtos_model: object = None
     mesas_model: object = None
@@ -49,6 +50,7 @@ class AppContext:
         from src.controllers.caixa_controller import CaixaController
         from src.controllers.client_controller import ClientController
         from src.controllers.config_controller import ConfigController
+        from src.controllers.erro_global import ErroGlobalController
         from src.controllers.estoque_controller import EstoqueController
         from src.controllers.notas_controller import NotasController
         from src.controllers.pdv_controller import PdvController
@@ -64,6 +66,7 @@ class AppContext:
         self.auth = AuthController(self.conn)
         self.supervisor_auth = SupervisorAuth(self.conn)
         self.screen_lock = ScreenLock()
+        self.erro_global = ErroGlobalController()
         self.cadastros_ctrl = CadastrosController(self.conn)
         self.usuarios_ctrl = UsuariosController(self.conn)
         self.notas_ctrl = NotasController(self.conn)
@@ -96,16 +99,56 @@ class AppContext:
 
     def _criar_motor(self):
         """Cria o motor fiscal disponível ou MotorIndisponivel."""
+        import logging
+
+        logger = logging.getLogger("kpdv")
         try:
             from src.services.motores.acbr import AcbrMotor
             acbr = AcbrMotor()
             if acbr.disponivel:
                 acbr.carregar()
+                self._configurar_motor(acbr)
                 return acbr
-        except (OSError, ImportError):
-            pass
+        except Exception as e:  # noqa: BLE001 — lib corrompida/ausente não derruba o app
+            logger.warning(f"Motor fiscal ACBr indisponível ({e}); usando MotorIndisponivel")
         from src.services.motores import MotorIndisponivel
         return MotorIndisponivel()
+
+    def _configurar_motor(self, motor) -> None:
+        """Passa emitente, CSC (keyring) e certificado A1 ao motor fiscal.
+
+        Sem esta chamada o motor emite com sessão vazia (certificado/CSC
+        nunca chegam à ACBrLib). Segredos são resolvidos dos marcadores do
+        banco via ``segredos`` e nunca logados.
+        """
+        if not hasattr(motor, "configurar"):
+            return
+        from src.db.repos import config_emitente as config_repo
+        from src.services import segredos
+
+        cfg = config_repo.obter(self.conn)
+        motor.configurar(
+            emitente={
+                "razao_social": cfg.razao_social,
+                "nome_fantasia": cfg.nome_fantasia,
+                "cnpj": cfg.cnpj,
+                "ie": cfg.inscricao_estadual,
+                "crt": cfg.crt,
+                "uf": cfg.uf,
+                "municipio": cfg.municipio,
+                "codigo_municipio": cfg.codigo_municipio_ibge,
+                "logradouro": cfg.logradouro,
+                "numero": cfg.numero,
+                "bairro": cfg.bairro,
+                "cep": cfg.cep,
+            },
+            csc_id=cfg.csc_id or "",
+            csc_token=segredos.obter_csc_token(cfg.csc_token) or "",
+            caminho_pfx=cfg.caminho_certificado_a1 or "",
+            senha_pfx=segredos.obter_senha_certificado(cfg.senha_certificado_a1) or "",
+            ambiente=cfg.ambiente,
+            uf=cfg.uf or "PB",
+        )
 
     def _on_usuario_alterado(self):
         user = self.auth.usuarioAtual
@@ -118,6 +161,9 @@ class AppContext:
         self.usuarios_ctrl.set_usuario(uid, papel)
         self.cadastros_ctrl.set_usuario(uid, papel)
         self.config_ctrl.set_usuario(uid, papel)
+        self.notas_ctrl.set_usuario(uid, papel)
+        self.client_ctrl.set_usuario(uid, papel)
+        self.estoque_ctrl.set_usuario(uid, papel)
 
     def reconciliar_pendentes(self):
         """Reconcilia notas pendentes ao iniciar (fase 1, passo 7)."""
@@ -149,16 +195,20 @@ class AppContext:
                 result = subprocess.run(
                     ["openssl", "pkcs12", "-in", str(cert_file), "-nokeys", "-passin", "pass:"],
                     capture_output=True, text=True, timeout=5, check=False,
+                    stdin=subprocess.DEVNULL,
                 )
                 if result.returncode != 0:
+                    # Sem -passin o openssl pediria a senha no terminal e
+                    # travaria a inicialização; DEVNULL faz ele sair na hora.
                     result = subprocess.run(
                         ["openssl", "pkcs12", "-in", str(cert_file), "-nokeys"],
                         capture_output=True, text=True, timeout=5, check=False,
+                        stdin=subprocess.DEVNULL,
                     )
                 if result.returncode == 0:
                     for line in result.stdout.split("\n"):
                         if "notAfter" in line:
-                            date_str = line.split("=", 1)[1].strip()
+                            date_str = " ".join(line.split("=", 1)[1].split())
                             venc = datetime.strptime(date_str, "%b %d %H:%M:%S %Y %Z")
                             dias = (venc - datetime.now()).days
                             if dias <= 7:
@@ -187,6 +237,7 @@ class AppContext:
             "configController": self.config_ctrl,
             "clientController": self.client_ctrl,
             "estoqueController": self.estoque_ctrl,
+            "erroGlobalController": self.erro_global,
             "produtosModel": self.produtos_model,
             "mesasModel": self.mesas_model,
             "carrinhoModel": self.carrinho_model,
@@ -202,6 +253,10 @@ class AppContext:
 def criar_contexto() -> AppContext:
     """Cria e inicializa o contexto da aplicação."""
     config.ensure_dirs()
+    # Logging em arquivo (rotativo, com filtro de segredos) ANTES de qualquer
+    # log de startup/migração — sem isto o logger "kpdv" não tem handler.
+    from src.services.logging_config import configurar as configurar_logs
+    configurar_logs()
     conn = database.connect(config.db_path())
     database.migrate(conn)
     ctx = AppContext(conn=conn)
@@ -220,6 +275,9 @@ def _instalar_handler_erro_global():
     import sys
 
     logger = logging.getLogger("kpdv")
+    if logger.handlers:
+        # logging_config.configurar() já instalou handlers e excepthook.
+        return
 
     def excepthook(type_, value, traceback):
         logger.critical(

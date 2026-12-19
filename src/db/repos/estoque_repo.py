@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass
+from decimal import ROUND_HALF_UP, Decimal
 
 from src.db.database import transaction
 from src.domain.erros import ValidationError
@@ -85,9 +86,17 @@ def obter_insumo(conn: sqlite3.Connection, insumo_id: int) -> Insumo | None:
     return _row_para_insumo(row) if row else None
 
 
+_CAMPOS_ATUALIZAVEIS = {
+    "nome", "unidade", "estoque_atual", "estoque_minimo", "custo_medio_centavos", "ativo",
+}
+
+
 def atualizar_insumo(conn: sqlite3.Connection, insumo_id: int, **campos) -> Insumo:
     if not campos:
         raise ValidationError("nenhum campo para atualizar")
+    invalidos = set(campos) - _CAMPOS_ATUALIZAVEIS
+    if invalidos:
+        raise ValidationError(f"campos inválidos para atualizar: {sorted(invalidos)}")
     sets = ", ".join(f"{k} = ?" for k in campos)
     valores = list(campos.values()) + [insumo_id]
     conn.execute(f"UPDATE insumos SET {sets} WHERE id = ?", valores)
@@ -277,10 +286,14 @@ def atualizar_custo_medio(
     if insumo.estoque_atual <= 0:
         novo_custo = custo_entrada_centavos
     else:
-        valor_total_atual = insumo.estoque_atual * insumo.custo_medio_centavos
-        valor_total_entrada = quantidade_entrada * custo_entrada_centavos
-        novo_saldo = insumo.estoque_atual + quantidade_entrada
-        novo_custo = int((valor_total_atual + valor_total_entrada) / novo_saldo)
+        valor_total_atual = Decimal(str(insumo.estoque_atual)) * insumo.custo_medio_centavos
+        valor_total_entrada = Decimal(str(quantidade_entrada)) * custo_entrada_centavos
+        novo_saldo = Decimal(str(insumo.estoque_atual)) + Decimal(str(quantidade_entrada))
+        novo_custo = int(
+            ((valor_total_atual + valor_total_entrada) / novo_saldo).quantize(
+                Decimal(1), rounding=ROUND_HALF_UP
+            )
+        )
 
     conn.execute(
         "UPDATE insumos SET custo_medio_centavos = ? WHERE id = ?",

@@ -7,15 +7,18 @@ import sqlite3
 from PySide6.QtCore import QObject, Signal, Slot
 from PySide6.QtQml import QmlElement
 
+from src.db.repos import auditoria as auditoria_repo
 from src.db.repos import clientes_repo
+from src.domain import seguranca as seg
 from src.domain.erros import RegraDeNegocioError, ValidationError
+from src.ui.viewmodels.base import BaseViewModel
 
 QML_IMPORT_NAME = "KPdv"
 QML_IMPORT_MAJOR_VERSION = 1
 
 
 @QmlElement
-class ClientController(QObject):
+class ClientController(BaseViewModel):
     erro = Signal(str)
     sucesso = Signal(str)
     clientesAlterados = Signal()
@@ -23,14 +26,23 @@ class ClientController(QObject):
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._conn: sqlite3.Connection | None = None
+        self._usuario_atual_id: int | None = None
+        self._papel_atual: str = "garcom"
 
     def set_conexao(self, conn: sqlite3.Connection | None) -> None:
         self._conn = conn
 
+    def set_usuario(self, usuario_id: int, papel: str) -> None:
+        self._usuario_atual_id = usuario_id
+        self._papel_atual = papel
+
     def _exigir(self, permissao: str) -> None:
-        # Permissões são gerenciadas pelo AuthController; aqui apenas validamos conn
+        """Exige papel para a ação (antes era no-op: qualquer usuário criava/removia)."""
         if self._conn is None:
             raise RegraDeNegocioError("Conexão não estabelecida")
+        seg.exigir_papel(permissao, self._papel_atual)
+        if self._usuario_atual_id:
+            auditoria_repo.registrar(self._conn, self._usuario_atual_id, permissao)
 
     @Slot(str, str, str, str, int, str, str, str, str, str, str, str, str, str, str, str)
     def criarCliente(
@@ -42,6 +54,7 @@ class ClientController(QObject):
         if self._conn is None:
             return
         try:
+            self._exigir("gerenciar_clientes")
             cliente = clientes_repo.criar(
                 self._conn, tipo=tipo, cpf_cnpj=cpf_cnpj, nome_razao_social=nome,
                 nome_fantasia=nome_fantasia or None, indicador_ie=indicador_ie,
@@ -104,6 +117,7 @@ class ClientController(QObject):
         if self._conn is None:
             return
         try:
+            self._exigir("gerenciar_clientes")
             clientes_repo.remover(self._conn, cliente_id)
             self.clientesAlterados.emit()
             self.sucesso.emit("Cliente removido")

@@ -41,6 +41,13 @@ def main() -> int:
     ctx = criar_contexto()
 
     app = QApplication(sys.argv)
+    # i18n (S-1): carrega a tradução compilada se existir; sem ela, os
+    # textos qsTr() usam o português do código-fonte como padrão.
+    from PySide6.QtCore import QTranslator
+    _tradutor = QTranslator(app)
+    _qm = QML_DIR.parent / "translations" / "kpdv_pt_BR.qm"
+    if _qm.exists() and _tradutor.load(str(_qm)):
+        app.installTranslator(_tradutor)
     app.setApplicationName("kPDV")
     app.setApplicationDisplayName("kPDV — Ponto de Venda")
     app.setOrganizationName("kPDV")
@@ -51,6 +58,10 @@ def main() -> int:
         QIcon.setThemeName("breeze")
 
     engine = QQmlApplicationEngine()
+    # Bundle PyInstaller: módulos QML copiados para <_MEIPASS>/qml (Kirigami etc.)
+    _bundle_qml = QML_DIR.parent.parent / "qml"
+    if _bundle_qml.exists():
+        engine.addImportPath(str(_bundle_qml))
     extra_qml = os.environ.get("KPDV_QML_IMPORT_PATH")
     if extra_qml:
         engine.addImportPath(extra_qml)

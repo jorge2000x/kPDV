@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import sqlite3
 
+from src.db.database import transaction
+
 
 def seed_parametros_padrao(conn: sqlite3.Connection) -> None:
     """Insere parâmetros padrão se ainda não existirem."""
@@ -19,7 +21,8 @@ def seed_parametros_padrao(conn: sqlite3.Connection) -> None:
         ("intervalo_reenvio_contingencia_s", "300"),
         ("emitir_nfce_automatico", "0"),
         ("caixa_cego_ativo", "1"),
-        ("taxa_servico_padrao_pct", "10"),
+        # Chave canônica (migração 002); código lê esta chave — não duplicar.
+        ("taxa_servico_percentual", "10"),
     ]
     for chave, valor in params:
         conn.execute(
@@ -30,5 +33,5 @@ def seed_parametros_padrao(conn: sqlite3.Connection) -> None:
 
 def executar_seed(conn: sqlite3.Connection) -> None:
     """Executa todos os seeds de forma idempotente."""
-    with conn:
+    with transaction(conn):
         seed_parametros_padrao(conn)

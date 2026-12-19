@@ -4,20 +4,22 @@ from __future__ import annotations
 
 import sqlite3
 
-from PySide6.QtCore import QObject, Signal, Slot
+from PySide6.QtCore import Signal, Slot
 from PySide6.QtQml import QmlElement
 
+from src.db.database import transaction
 from src.db.repos import auditoria as auditoria_repo
 from src.db.repos import produtos as produtos_repo
 from src.domain import seguranca as seg
 from src.domain.erros import RegraDeNegocioError
+from src.ui.viewmodels.base import BaseViewModel
 
 QML_IMPORT_NAME = "KPdv"
 QML_IMPORT_MAJOR_VERSION = 1
 
 
 @QmlElement
-class CadastrosController(QObject):
+class CadastrosController(BaseViewModel):
     cadastrosAlterados = Signal()
     erro = Signal(str)
     sucesso = Signal(str)
@@ -126,21 +128,23 @@ class CadastrosController(QObject):
         try:
             self._verificar("gerenciar_cadastros")
             self._validar_fiscal(ncm, cfop, csosn, preco_centavos)
-            produtos_repo.atualizar_produto(
-                self._conn, produto_id, nome, preco_centavos, ncm, csosn, cfop,
-                codigo_interno=codigo_interno or None,
-                codigo_barras=codigo_barras or None,
-                unidade=unidade, cest=cest or None,
-                aliquota_icms=aliquota_icms, aliquota_pis=aliquota_pis,
-                aliquota_cofins=aliquota_cofins,
-            )
-            # Atualiza campos IBS/CBS separadamente (requer UPDATE adicional)
-            self._conn.execute(
-                """UPDATE produtos SET cst_ibs_cbs = ?, c_class_trib = ?,
-                   aliquota_ibs = ?, aliquota_cbs = ? WHERE id = ?""",
-                (cst_ibs_cbs or None, c_class_trib or None,
-                 aliquota_ibs, aliquota_cbs, produto_id),
-            )
+            # Dois UPDATEs na mesma transação: ou atualiza tudo, ou nada.
+            with transaction(self._conn):
+                produtos_repo.atualizar_produto(
+                    self._conn, produto_id, nome, preco_centavos, ncm, csosn, cfop,
+                    codigo_interno=codigo_interno or None,
+                    codigo_barras=codigo_barras or None,
+                    unidade=unidade, cest=cest or None,
+                    aliquota_icms=aliquota_icms, aliquota_pis=aliquota_pis,
+                    aliquota_cofins=aliquota_cofins,
+                )
+                # Campos IBS/CBS (UPDATE adicional, agora na mesma transação)
+                self._conn.execute(
+                    """UPDATE produtos SET cst_ibs_cbs = ?, c_class_trib = ?,
+                       aliquota_ibs = ?, aliquota_cbs = ? WHERE id = ?""",
+                    (cst_ibs_cbs or None, c_class_trib or None,
+                     aliquota_ibs, aliquota_cbs, produto_id),
+                )
             self.sucesso.emit(f"Produto '{nome}' atualizado")
             self.cadastrosAlterados.emit()
         except RegraDeNegocioError as e:

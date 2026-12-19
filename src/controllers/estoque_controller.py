@@ -7,15 +7,18 @@ import sqlite3
 from PySide6.QtCore import QObject, Signal, Slot
 from PySide6.QtQml import QmlElement
 
+from src.db.repos import auditoria as auditoria_repo
 from src.db.repos import estoque_repo
+from src.domain import seguranca as seg
 from src.domain.erros import RegraDeNegocioError, ValidationError
+from src.ui.viewmodels.base import BaseViewModel
 
 QML_IMPORT_NAME = "KPdv"
 QML_IMPORT_MAJOR_VERSION = 1
 
 
 @QmlElement
-class EstoqueController(QObject):
+class EstoqueController(BaseViewModel):
     erro = Signal(str)
     sucesso = Signal(str)
     estoqueAlterado = Signal()
@@ -23,9 +26,21 @@ class EstoqueController(QObject):
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._conn: sqlite3.Connection | None = None
+        self._usuario_atual_id: int | None = None
+        self._papel_atual: str = "garcom"
 
     def set_conexao(self, conn: sqlite3.Connection | None) -> None:
         self._conn = conn
+
+    def set_usuario(self, usuario_id: int, papel: str) -> None:
+        self._usuario_atual_id = usuario_id
+        self._papel_atual = papel
+
+    def _exigir(self) -> None:
+        """Escritas de estoque exigem papel admin/caixa (antes: nenhum check)."""
+        seg.exigir_papel("gerenciar_estoque", self._papel_atual)
+        if self._conn is not None and self._usuario_atual_id:
+            auditoria_repo.registrar(self._conn, self._usuario_atual_id, "gerenciar_estoque")
 
     @Slot(str, str, str, str, int)
     def criarInsumo(self, nome: str, unidade: str, estoque_inicial: str,
@@ -33,6 +48,7 @@ class EstoqueController(QObject):
         if self._conn is None:
             return
         try:
+            self._exigir()
             estoque_repo.criar_insumo(
                 self._conn, nome=nome, unidade=unidade or "UN",
                 estoque_atual=float(estoque_inicial or 0),
@@ -41,7 +57,7 @@ class EstoqueController(QObject):
             )
             self.estoqueAlterado.emit()
             self.sucesso.emit(f"Insumo '{nome}' criado")
-        except (ValidationError, RegraDeNegocioError) as e:
+        except (ValidationError, RegraDeNegocioError, ValueError) as e:
             self.erro.emit(str(e))
 
     @Slot(result="QVariant")
@@ -73,6 +89,7 @@ class EstoqueController(QObject):
         if self._conn is None:
             return
         try:
+            self._exigir()
             itens = [{
                 "insumo_id": int(insumo_id),
                 "quantidade": float(quantidade),
@@ -101,13 +118,14 @@ class EstoqueController(QObject):
         if self._conn is None:
             return
         try:
+            self._exigir()
             estoque_repo.registrar_movimentacao(
                 self._conn, insumo_id, tipo, float(quantidade or 0),
-                usuario_id=None, motivo=motivo or None,
+                usuario_id=self._usuario_atual_id, motivo=motivo or None,
             )
             self.estoqueAlterado.emit()
             self.sucesso.emit("Movimentação registrada")
-        except (ValidationError, RegraDeNegocioError) as e:
+        except (ValidationError, RegraDeNegocioError, ValueError) as e:
             self.erro.emit(str(e))
 
     @Slot(int, result="QVariant")
@@ -127,6 +145,7 @@ class EstoqueController(QObject):
         if self._conn is None:
             return None
         try:
+            self._exigir()
             from pathlib import Path
 
             from src.services import importador_nfe_compra
@@ -161,6 +180,7 @@ class EstoqueController(QObject):
         if self._conn is None:
             return
         try:
+            self._exigir()
             from src.services import importador_nfe_compra
             importador_nfe_compra.salvar_mapeamento(
                 self._conn, fornecedor_cnpj, codigo_fornecedor,

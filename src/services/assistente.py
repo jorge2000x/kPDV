@@ -53,13 +53,14 @@ class AssistentePrimeiroUso:
         return PassoAssistente("Concluído", "Setup inicial completo")
 
     def criar_admin(self, nome: str, login: str, senha: str) -> int:
-        if not seg.validar_cnpj("00.000.000/0001-00") and len(login) < 3:
+        if len(login) < 3:
             raise ValidationError("login deve ter pelo menos 3 caracteres")
         return usuarios_repo.criar(self._conn, nome, login, senha, "admin")
 
     def salvar_emitente(self, dados: dict) -> None:
         if not seg.validar_cnpj(dados.get("cnpj", "")):
             raise ValidationError(f"CNPJ inválido: {dados.get('cnpj')}")
+        atual = config_repo.obter(self._conn)
         cfg = config_repo.ConfigEmitente(
             razao_social=dados["razao_social"],
             nome_fantasia=dados.get("nome_fantasia", dados["razao_social"]),
@@ -74,6 +75,20 @@ class AssistentePrimeiroUso:
             cep=dados.get("cep", ""),
             ambiente=2,  # homologação por padrão
         )
+        # Preserva o que o assistente não edita (certificado, CSC, numeração,
+        # impressoras) — antes os defaults apagavam a configuração existente.
+        cfg.proximo_numero_nfce = atual.proximo_numero_nfce
+        cfg.csc_id = atual.csc_id
+        cfg.csc_token = atual.csc_token
+        cfg.caminho_certificado_a1 = atual.caminho_certificado_a1
+        cfg.senha_certificado_a1 = atual.senha_certificado_a1
+        cfg.impressora_caixa_tipo = atual.impressora_caixa_tipo
+        cfg.impressora_caixa_destino = atual.impressora_caixa_destino
+        cfg.impressora_cozinha_tipo = atual.impressora_cozinha_tipo
+        cfg.impressora_cozinha_destino = atual.impressora_cozinha_destino
+        cfg.serie_nfe = atual.serie_nfe
+        cfg.proximo_numero_nfe = atual.proximo_numero_nfe
+        cfg.nfe_habilitada = atual.nfe_habilitada
         config_repo.salvar(self._conn, cfg)
 
     def salvar_certificado(self, caminho_pfx: Path, senha: str) -> None:
@@ -97,9 +112,12 @@ class AssistentePrimeiroUso:
         config_repo.salvar(self._conn, cfg)
 
     def salvar_csc(self, csc_id: str, csc_token: str) -> None:
+        from src.services import segredos
+
         cfg = config_repo.obter(self._conn)
         cfg.csc_id = csc_id
-        cfg.csc_token = csc_token
+        # Token vai para o keyring (marcador no banco) — nunca em claro.
+        cfg.csc_token = segredos.salvar_csc_token(csc_token)
         config_repo.salvar(self._conn, cfg)
 
     def concluir(self) -> bool:

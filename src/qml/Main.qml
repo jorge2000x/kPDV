@@ -20,20 +20,20 @@ Kirigami.ApplicationWindow {
         title: "kPDV"
         isMenu: false
         actions: [
-            Kirigami.Action { text: "Mesas"; icon.name: "view-list-icons"; onTriggered: root.irPara("MesasPage.qml") },
-            Kirigami.Action { text: "Venda"; icon.name: "shoppingcart"; onTriggered: root.irPara("VendaPage.qml") },
-            Kirigami.Action { text: "Estoque"; icon.name: "view-list-details"; onTriggered: root.irPara("EstoquePage.qml") },
-            Kirigami.Action { text: "Fechamento"; icon.name: "payment-wallet"; onTriggered: root.irPara("FechamentoPage.qml") },
-            Kirigami.Action { text: "Caixa"; icon.name: "office-chart-bar"; onTriggered: root.irPara("CaixaPage.qml") },
-            Kirigami.Action { text: "Notas fiscais"; icon.name: "document-edit-sign"; onTriggered: root.irPara("NotasPage.qml") },
+            Kirigami.Action { text: qsTr("Mesas"); icon.name: "view-list-icons"; onTriggered: root.irPara("MesasPage.qml") },
+            Kirigami.Action { text: qsTr("Venda"); icon.name: "shoppingcart"; onTriggered: root.irPara("VendaPage.qml") },
+            Kirigami.Action { text: qsTr("Estoque"); icon.name: "view-list-details"; onTriggered: root.irPara("EstoquePage.qml") },
+            Kirigami.Action { text: qsTr("Fechamento"); icon.name: "payment-wallet"; onTriggered: root.irPara("FechamentoPage.qml") },
+            Kirigami.Action { text: qsTr("Caixa"); icon.name: "office-chart-bar"; onTriggered: root.irPara("CaixaPage.qml") },
+            Kirigami.Action { text: qsTr("Notas fiscais"); icon.name: "document-edit-sign"; onTriggered: root.irPara("NotasPage.qml") },
             Kirigami.Separator { },
-            Kirigami.Action { text: "Cadastros"; icon.name: "view-list-textfiles"; onTriggered: root.irPara("CadastrosPage.qml") },
-            Kirigami.Action { text: "Usuários"; icon.name: "contact-new"; onTriggered: root.irPara("UsuariosPage.qml") },
-            Kirigami.Action { text: "Auditoria"; icon.name: "document-page-preview"; onTriggered: root.irPara("AuditoriaPage.qml") },
-            Kirigami.Action { text: "Relatórios"; icon.name: "office-chart-bar"; onTriggered: root.irPara("RelatoriosPage.qml") },
-            Kirigami.Action { text: "Diagnóstico"; icon.name: "help-about"; onTriggered: root.irPara("DiagnosticoPage.qml") },
+            Kirigami.Action { text: qsTr("Cadastros"); icon.name: "view-list-textfiles"; onTriggered: root.irPara("CadastrosPage.qml") },
+            Kirigami.Action { text: qsTr("Usuários"); icon.name: "contact-new"; onTriggered: root.irPara("UsuariosPage.qml") },
+            Kirigami.Action { text: qsTr("Auditoria"); icon.name: "document-page-preview"; onTriggered: root.irPara("AuditoriaPage.qml") },
+            Kirigami.Action { text: qsTr("Relatórios"); icon.name: "office-chart-bar"; onTriggered: root.irPara("RelatoriosPage.qml") },
+            Kirigami.Action { text: qsTr("Diagnóstico"); icon.name: "help-about"; onTriggered: root.irPara("DiagnosticoPage.qml") },
             Kirigami.Separator { },
-            Kirigami.Action { text: "Configurações"; icon.name: "configure"; onTriggered: root.irPara("ConfigPage.qml") }
+            Kirigami.Action { text: qsTr("Configurações"); icon.name: "configure"; onTriggered: root.irPara("ConfigPage.qml") }
         ]
     }
 
@@ -121,22 +121,96 @@ Kirigami.ApplicationWindow {
             }
 
             QQC2.Label {
-                text: "Toque para desbloquear"
+                text: "Entre novamente para desbloquear"
                 color: Kirigami.Theme.disabledTextColor
                 Layout.alignment: Qt.AlignHCenter
             }
 
-            QQC2.Button {
-                text: "Desbloquear"
-                icon.name: "system-log-in"
+            QQC2.TextField {
+                id: unlockLogin
+                placeholderText: "Usuário"
                 Layout.fillWidth: true
-                onClicked: screenLock.registrarAtividade()
+            }
+
+            QQC2.TextField {
+                id: unlockSenha
+                placeholderText: "Senha"
+                echoMode: TextInput.Password
+                Layout.fillWidth: true
+                onAccepted: unlockBtn.clicked()
+            }
+
+            QQC2.Label {
+                id: unlockErro
+                visible: text.length > 0
+                color: Kirigami.Theme.negativeTextColor
+                Layout.alignment: Qt.AlignHCenter
+            }
+
+            QQC2.Button {
+                id: unlockBtn
+                text: "Desbloquear"
+                icon.name: "system-lock-screen"
+                Layout.fillWidth: true
+                onClicked: {
+                    unlockErro.text = ""
+                    authController.login(unlockLogin.text, unlockSenha.text)
+                }
+            }
+
+            // Desbloqueia somente após autenticação bem-sucedida.
+            Connections {
+                target: authController
+                function onSucesso(msg) { screenLock.desbloquear() }
+                function onErro(msg) { unlockErro.text = msg }
+            }
+        }
+    }
+
+    // Diálogo de erro global (S-5): diagnóstico copiável para o suporte.
+    Kirigami.Dialog {
+        id: erroDialog
+        title: qsTr("Erro inesperado")
+        modal: true
+        standardButtons: Kirigami.Dialog.Ok
+        preferredWidth: Kirigami.Units.gridUnit * 36
+        preferredHeight: Kirigami.Units.gridUnit * 26
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: Kirigami.Units.smallSpacing
+
+            QQC2.Label {
+                text: qsTr("O aplicativo encontrou um erro. Copie o diagnóstico abaixo e envie ao suporte:")
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+
+            QQC2.ScrollView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                QQC2.TextArea {
+                    id: erroTexto
+                    readOnly: true
+                    font.family: "monospace"
+                    wrapMode: TextEdit.NoWrap
+                }
+            }
+
+            QQC2.Button {
+                text: qsTr("Copiar diagnóstico")
+                icon.name: "edit-copy"
+                Layout.alignment: Qt.AlignRight
+                onClicked: erroGlobalController.copiarDiagnostico(erroTexto.text)
             }
         }
 
-        MouseArea {
-            anchors.fill: parent
-            onClicked: screenLock.registrarAtividade()
+        Connections {
+            target: erroGlobalController
+            function onErroCritico(diagnostico) {
+                erroTexto.text = diagnostico
+                erroDialog.open()
+            }
         }
     }
 }

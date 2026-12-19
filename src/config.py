@@ -1,7 +1,11 @@
-"""Diretórios locais (XDG) do kPDV.
+"""Diretórios locais (XDG) e configuração TOML do kPDV.
 
 Tudo fica em ``$XDG_DATA_HOME/pdv-restaurante`` (padrão ``~/.local/share/pdv-restaurante``).
-Sobrescreva com a variável ``KPDV_DATA_DIR`` (útil em testes e instalações em outro disco).
+
+Precedência do diretório de dados: variável de ambiente ``KPDV_DATA_DIR`` >
+``[geral] data_dir`` do TOML > padrão XDG. O arquivo TOML é localizado por
+``KPDV_CONFIG_TOML`` ou, nesta ordem: ``<data_dir>/config.toml``,
+``./config.local.toml`` (git-ignorado) e ``./config.toml`` (padrão versionado).
 """
 
 from __future__ import annotations
@@ -10,12 +14,46 @@ import os
 from pathlib import Path
 
 APP_DIR_NAME = "pdv-restaurante"
+_RAIZ_REPO = Path(__file__).resolve().parent.parent
+
+
+def _candidatos_toml_raiz() -> list[Path]:
+    """Arquivos TOML independentes de ``data_dir`` (raiz do repo / env)."""
+    candidatos: list[Path] = []
+    env = os.environ.get("KPDV_CONFIG_TOML")
+    if env:
+        candidatos.append(Path(env).expanduser())
+    candidatos.append(_RAIZ_REPO / "config.local.toml")
+    candidatos.append(_RAIZ_REPO / "config.toml")
+    return candidatos
+
+
+def _ler_toml(caminho: Path) -> dict:
+    try:
+        import tomllib
+    except ImportError:  # pragma: no cover — tomllib é stdlib desde 3.11
+        return {}
+    try:
+        with open(caminho, "rb") as f:
+            return tomllib.load(f)
+    except Exception:  # noqa: BLE001 — TOML inválido não pode derrubar o app
+        return {}
+
+
+def _toml_da_raiz() -> dict:
+    for caminho in _candidatos_toml_raiz():
+        if caminho.exists():
+            return _ler_toml(caminho)
+    return {}
 
 
 def data_dir() -> Path:
     override = os.environ.get("KPDV_DATA_DIR")
     if override:
         return Path(override).expanduser()
+    geral = _toml_da_raiz().get("geral")
+    if isinstance(geral, dict) and geral.get("data_dir"):
+        return Path(str(geral["data_dir"])).expanduser()
     base = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
     return Path(base) / APP_DIR_NAME
 
@@ -53,23 +91,24 @@ def config_toml_path() -> Path:
 
 
 def carregar_config_toml() -> dict:
-    """Carrega configuração TOML do diretório de dados.
+    """Carrega a configuração TOML efetiva (primeiro arquivo que existir).
 
-    Fase M0, S-5: lê config.toml do data_dir. Retorna dict vazio se não existir.
-    Sobrescreve com variável KPDV_CONFIG_TOML.
+    Ordem: ``KPDV_CONFIG_TOML`` > ``<data_dir>/config.toml`` >
+    ``./config.local.toml`` > ``./config.toml`` (padrão versionado).
+    Retorna ``{}`` se nenhum existir ou se estiver inválido.
     """
-    try:
-        import tomllib
-    except ImportError:
-        return {}
-    path = Path(os.environ.get("KPDV_CONFIG_TOML", config_toml_path()))
-    if not path.exists():
-        return {}
-    try:
-        with open(path, "rb") as f:
-            return tomllib.load(f)
-    except Exception:  # noqa: BLE001 — config inválida retorna vazio
-        return {}
+    env = os.environ.get("KPDV_CONFIG_TOML")
+    if env:
+        caminho = Path(env).expanduser()
+        return _ler_toml(caminho) if caminho.exists() else {}
+    for caminho in (
+        config_toml_path(),
+        _RAIZ_REPO / "config.local.toml",
+        _RAIZ_REPO / "config.toml",
+    ):
+        if caminho.exists():
+            return _ler_toml(caminho)
+    return {}
 
 
 def obter_config(chave: str, padrao=None):

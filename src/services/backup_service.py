@@ -89,11 +89,11 @@ def backup_completo(conn: sqlite3.Connection, destino_externo: Path | None = Non
     Retorna dict com resultados.
     """
     resultado: dict[str, Any] = {"backup_db": None, "xmls_copiados": 0, "integridade": False, "rotacionados": 0}
-    
+
     # 1. Backup do banco
     path = backup_db(conn)
     resultado["backup_db"] = str(path)
-    
+
     # 2. Copia XMLs para destino externo
     if destino_externo:
         xml_origem = config.data_dir() / "xml"
@@ -101,13 +101,13 @@ def backup_completo(conn: sqlite3.Connection, destino_externo: Path | None = Non
         resultado["xmls_copiados"] = copiar_xmls_novos(xml_origem, xml_destino)
         # Copia também o DB para o destino externo
         shutil.copy2(path, destino_externo / path.name)
-    
+
     # 3. Verificação de integridade
     resultado["integridade"] = verificar_integridade(path)
-    
+
     # 4. Rotação
     resultado["rotacionados"] = rotacionar_backups(config.backup_dir())
-    
+
     return resultado
 
 

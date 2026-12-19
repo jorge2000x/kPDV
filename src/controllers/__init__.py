@@ -5,6 +5,7 @@ from src.controllers import (  # noqa: F401
     cadastros_controller,
     caixa_controller,
     config_controller,
+    erro_global,
     notas_controller,
     pdv_controller,
     screen_lock,

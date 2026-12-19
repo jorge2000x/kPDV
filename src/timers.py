@@ -5,12 +5,10 @@ Fase 2, passo 12: tira a lógica de timers do main.py.
 
 from __future__ import annotations
 
-import sqlite3
-
 from src import config
 from src.db import database
 from src.db.repos import config_emitente as config_repo
-from src.services import backup_service, printer_service
+from src.services import printer_service
 
 
 class ApplicationTimers:
@@ -39,18 +37,11 @@ class ApplicationTimers:
         self._backup_timer.start()
 
     def _fazer_backup_diario(self):
-        try:
-            conn = database.connect(config.db_path())
-            resultado = backup_service.backup_completo(conn)
-            conn.close()
-            import logging
-            if resultado["integridade"]:
-                logging.getLogger("kpdv").info(f"Backup diário OK: {resultado['backup_db']}")
-            else:
-                logging.getLogger("kpdv").warning("Backup diário com integridade inválida!")
-        except (OSError, sqlite3.Error) as e:
-            import logging
-            logging.getLogger("kpdv").error(f"Falha no backup diário: {e}")
+        # Backup completo é I/O lento: roda no pool, nunca na thread da UI.
+        from PySide6.QtCore import QThreadPool
+
+        from src.services.fiscal_worker import BackupWorker
+        QThreadPool.globalInstance().start(BackupWorker(str(config.db_path())))
 
     def _iniciar_contingencia(self):
         """Timer de reenvio de contingência (5 min) — fase 2, passo 5."""

@@ -4,15 +4,16 @@ from __future__ import annotations
 
 import time
 
-from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
+from PySide6.QtCore import Property, QTimer, Signal, Slot
 from PySide6.QtQml import QmlElement
+from src.ui.viewmodels.base import BaseViewModel
 
 QML_IMPORT_NAME = "KPdv"
 QML_IMPORT_MAJOR_VERSION = 1
 
 
 @QmlElement
-class ScreenLock(QObject):
+class ScreenLock(BaseViewModel):
     telaBloqueada = Signal(bool)
 
     def __init__(self, parent=None):
@@ -39,10 +40,22 @@ class ScreenLock(QObject):
 
     @Slot()
     def registrarAtividade(self):
-        """Chame em qualquer interação do usuário."""
+        """Chame em qualquer interação do usuário (só adia o bloqueio).
+
+        NÃO desbloqueia: com a tela bloqueada, qualquer clique/movimento
+        voltaria à aplicação sem autenticação. Desbloquear exige credencial
+        válida — ver ``desbloquear()``, chamado pelo QML após login ok.
+        """
+        if self._bloqueada:
+            return
         self._ultima_atividade = time.time()
+
+    @Slot()
+    def desbloquear(self):
+        """Desbloqueia a tela. Chamar SOMENTE após autenticação bem-sucedida."""
         if self._bloqueada:
             self._bloqueada = False
+            self._ultima_atividade = time.time()
             self.telaBloqueada.emit(False)
 
     @Slot()

@@ -69,7 +69,8 @@ class TestMontarPayload:
             emitente=EMITENTE, numero=1, serie=1, ambiente=2,
             itens_calc=itens, produtos=produtos,
             desconto_total=500, taxa_servico_pct=10,
-            pagamentos=[pgto.Pagamento("pix", 5300)],
+            # Dinheiro com troco (troco em pix/cartão é inválido por regra)
+            pagamentos=[pgto.Pagamento("dinheiro", 5300)],
         )
         # subtotal = 1000 + 4000 = 5000; desconto 500 → base 4500; taxa 10% = 450; total = 4950
         assert payload.totais["vProd"] == Decimal("50.00")

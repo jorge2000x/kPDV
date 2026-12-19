@@ -55,7 +55,7 @@ def pode_cancelar(nota: NotaCancelamentoInfo, agora: datetime,
 
 # ---------- Detecção de buracos de numeração ----------
 
-def detectar_buracos(numeros_usados: list[int], serie: int, ambiente: int) -> list[tuple[int, int]]:
+def detectar_buracos(numeros_usados: list[int], _serie: int, _ambiente: int) -> list[tuple[int, int]]:
     """Detecta faixas de números ausentes entre o menor e o maior usado.
 
     Retorna lista de (inicial, final) de buracos.

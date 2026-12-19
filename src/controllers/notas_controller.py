@@ -10,10 +10,13 @@ from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot
 from PySide6.QtQml import QmlElement
 
 from src.db import database
+from src.db.repos import auditoria as auditoria_repo
 from src.db.repos import notas as notas_repo
 from src.domain import contingencia as cont
+from src.domain import seguranca as seg
 from src.domain.erros import RegraDeNegocioError
 from src.services.exportacao_xml import exportar_mes
+from src.ui.viewmodels.base import BaseViewModel
 
 QML_IMPORT_NAME = "KPdv"
 QML_IMPORT_MAJOR_VERSION = 1
@@ -63,9 +66,16 @@ class _CancelarNotaWorker(QRunnable):
                 # Salva XML de cancelamento se disponível
                 xml_cancel_path = ""
                 if resultado.xml:
-                    xml_dir = config.data_dir() / "xml" / datetime.now().strftime("%Y-%m")
+                    # Mesmo layout/nome que a exportação procura:
+                    # xml/<AAAA-MM>/<chave>-cancelamento.xml
+                    xml_dir = config.xml_dir(datetime.now().strftime("%Y-%m"))
                     xml_dir.mkdir(parents=True, exist_ok=True)
-                    xml_cancel_path = str(xml_dir / f"cancelamento-{nota.serie}-{nota.numero}.xml")
+                    nome_cancel = (
+                        f"{nota.chave_acesso}-cancelamento.xml"
+                        if nota.chave_acesso
+                        else f"cancelamento-{nota.serie}-{nota.numero}.xml"
+                    )
+                    xml_cancel_path = str(xml_dir / nome_cancel)
                     Path(xml_cancel_path).write_text(resultado.xml, encoding="utf-8")
                 notas_repo.cancelar_nota(
                     conn, self._nota_id, self._justificativa,
@@ -180,7 +190,7 @@ class _ReenviarNotaWorker(QRunnable):
 
 
 @QmlElement
-class NotasController(QObject):
+class NotasController(BaseViewModel):
     notasAlteradas = Signal()
     erro = Signal(str)
     sucesso = Signal(str)
@@ -190,9 +200,22 @@ class NotasController(QObject):
         self._conn = conn
         self._motor = None
         self._threadpool = QThreadPool.globalInstance()
+        self._supervisor_auth = None
+        self._usuario_atual_id: int | None = None
+        self._papel_atual: str = "garcom"
 
     def set_connection(self, conn: sqlite3.Connection):
         self._conn = conn
+
+    def set_usuario(self, usuario_id: int, papel: str):
+        self._usuario_atual_id = usuario_id
+        self._papel_atual = papel
+
+    def _verificar(self, acao: str):
+        """Exige papel para a ação fiscal (inutilizar/reenviar/exportar antes não checavam)."""
+        seg.exigir_papel(acao, self._papel_atual)
+        if self._conn is not None and self._usuario_atual_id:
+            auditoria_repo.registrar(self._conn, self._usuario_atual_id, acao)
 
     def set_motor(self, motor):
         self._motor = motor
@@ -219,6 +242,7 @@ class NotasController(QObject):
             return
         try:
             cont.validar_justificativa(justificativa)
+            self._verificar("cancelar_nfce")
             self._exigir_supervisor("Cancelamento de NFC-e")
             nota = notas_repo.obter_nota(self._conn, nota_id)
             if nota.status != "autorizada":
@@ -242,6 +266,7 @@ class NotasController(QObject):
             return
         try:
             cont.validar_justificativa(justificativa)
+            self._verificar("inutilizar")
             from src import config
             worker = _InutilizarWorker(
                 str(config.db_path()), self._motor, serie, num_ini, num_fim, justificativa
@@ -257,6 +282,7 @@ class NotasController(QObject):
         if self._conn is None:
             return
         try:
+            self._verificar("exportar_relatorios")
             path = exportar_mes(self._conn, ano_mes)
             self.sucesso.emit(f"XMLs exportados para {path}")
         except Exception as e:  # noqa: BLE001
@@ -269,6 +295,7 @@ class NotasController(QObject):
             self.erro.emit("Motor fiscal não configurado")
             return
         try:
+            self._verificar("emitir_nfce")
             nota = notas_repo.obter_nota(self._conn, nota_id)
             if nota.status != "contingencia":
                 self.erro.emit(f"Nota está {nota.status}, não está em contingência")
@@ -287,6 +314,7 @@ class NotasController(QObject):
         if self._conn is None:
             return
         try:
+            self._verificar("emitir_nfce")
             from src.db.repos import config_emitente as config_repo
             from src.db.repos import fila_impressao as fila_repo
             from src.db.repos import pedidos as pedidos_repo

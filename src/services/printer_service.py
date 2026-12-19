@@ -149,6 +149,8 @@ def teste_impressao(transporte: Transporte) -> bytes:
     parts.append(lay.separador("-"))
     parts.append(lay.centralizar("QR Code de exemplo:"))
     parts.append(lay.qr_code("https://exemplo.com/teste"))
+    # Página de teste também pulsa a gaveta (S-4: texto + QR + corte + gaveta)
+    parts.append(lay.abrir_gaveta())
     parts.append(lay.alimentacao(1))
     parts.append(lay.corte_parcial())
     conteudo = b"".join(parts)

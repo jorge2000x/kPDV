@@ -8,7 +8,7 @@ Referência: docs/plans/08-motor-fiscal-nfce.md, seção 1.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 
 from src.domain import pagamento as pgto
@@ -148,8 +148,23 @@ class PayloadNfce:
 def _montar_pagamentos_fiscais(
     pagamentos: list[pgto.Pagamento], total: int,
 ) -> list[PagamentoFiscal]:
-    """Monta pagamentos fiscais com troco concentrado na ÚLTIMA parcela em dinheiro."""
+    """Monta pagamentos fiscais com troco concentrado na ÚLTIMA parcela em dinheiro.
+
+    Pagamento informado inválido/insuficiente levanta ValidationError —
+    payload fiscal nunca sai com soma divergente do total (a SEFAZ
+    rejeitaria ou, pior, o motor aceitaria um vPag errado). Sem pagamentos
+    (pré-visualização/cotação), retorna lista vazia — quem emite de verdade
+    sempre informa os pagamentos do fechamento.
+    """
+    if not pagamentos:
+        return []
     resultado_pgto = pgto.validar(pagamentos, total)
+    if resultado_pgto.erros:
+        raise ValidationError("; ".join(resultado_pgto.erros))
+    if resultado_pgto.restante > 0:
+        raise ValidationError(
+            f"pagamento insuficiente: faltam {resultado_pgto.restante} centavos"
+        )
     ultimo_idx_dinheiro = max(
         (i for i, p in enumerate(pagamentos) if p.forma == "dinheiro"),
         default=-1,
@@ -180,6 +195,7 @@ def montar_payload(
     cpf_cnpj: str | None = None,
     limite_cpf_obrigatorio_centavos: int = 50000,
     contingencia: bool = False,
+    taxa_entrega_centavos: int = 0,
 ) -> PayloadNfce:
     """Monta o payload fiscal neutro com validações completas."""
     if not itens_calc:
@@ -193,13 +209,15 @@ def montar_payload(
     rateios = ratear_desconto(itens_calc, desconto_total)
 
     itens_fiscais: list[ItemFiscal] = []
-    for idx, (item, prod) in enumerate(zip(itens_calc, produtos)):
+    for idx, (item, prod) in enumerate(zip(itens_calc, produtos, strict=True)):
         adicional_unit = sum(item.adicionais)
         preco_com_adicionais = item.preco_unit + adicional_unit
         # USA multiplicar_centavos para arredondamento comercial correto
         valor_bruto = multiplicar_centavos(preco_com_adicionais, item.qtd)
         desc_total_item = rateios[idx] + item.desconto
-        valor_liquido = max(0, valor_bruto - desc_total_item)
+        # vDesc nunca maior que o bruto do item (senão vProd < vDesc no XML)
+        desc_efetivo = min(desc_total_item, valor_bruto)
+        valor_liquido = valor_bruto - desc_efetivo
         itens_fiscais.append(ItemFiscal(
             n_item=idx + 1,
             codigo=prod["codigo"],
@@ -212,7 +230,7 @@ def montar_payload(
             quantidade=item.qtd,
             valor_unitario=_reais(preco_com_adicionais),
             valor_total=_reais(valor_liquido),
-            valor_desconto=_reais(desc_total_item),
+            valor_desconto=_reais(desc_efetivo),
             csosn_ou_cst=prod["csosn_ou_cst"],
             aliquota_icms=prod.get("aliquota_icms", 0.0),
             aliquota_pis=prod.get("aliquota_pis", 0.0),
@@ -223,20 +241,21 @@ def montar_payload(
             aliquota_cbs=prod.get("aliquota_cbs"),
         ))
 
+    total_fiscal = totales.total + taxa_entrega_centavos
     # Pagamentos com troco único (na última parcela em dinheiro)
-    pagamentos_fiscais = _montar_pagamentos_fiscais(pagamentos or [], totales.total)
+    pagamentos_fiscais = _montar_pagamentos_fiscais(pagamentos or [], total_fiscal)
 
     totais_dict = {
         "vProd": _reais(totales.subtotal),
         "vDesc": _reais(totales.desconto),
-        "vOutro": _reais(totales.taxa_servico),
-        "vNF": _reais(totales.total),
+        "vOutro": _reais(totales.taxa_servico + taxa_entrega_centavos),
+        "vNF": _reais(total_fiscal),
     }
 
     # Consumidor com validação completa de CPF/CNPJ
     digitos = "".join(c for c in (cpf_cnpj or "") if c.isdigit())
-    # CPF obrigatório acima do limite MESMO SE NÃO INFORMADO
-    if totales.total > limite_cpf_obrigatorio_centavos and len(digitos) != 11:
+    # CPF/CNPJ obrigatório acima do limite MESMO SE NÃO INFORMADO
+    if total_fiscal > limite_cpf_obrigatorio_centavos and len(digitos) not in (11, 14):
         raise ValidationError(
             f"CPF obrigatório na NFC-e acima de R$ {limite_cpf_obrigatorio_centavos / 100:.2f}"
         )
@@ -381,6 +400,7 @@ def montar_payload_nfe55(
     taxa_servico_pct: Decimal | float | str | None = None,
     pagamentos: list[pgto.Pagamento] | None = None,
     contingencia: bool = False,
+    taxa_entrega_centavos: int = 0,
 ) -> PayloadNfe55:
     """Monta o payload para NF-e modelo 55 com destinatário completo.
 
@@ -399,7 +419,8 @@ def montar_payload_nfe55(
         raise ValidationError("CNPJ do destinatário inválido")
     if len(digitos) not in (11, 14):
         raise ValidationError(f"CPF/CNPJ do destinatário inválido: {destinatario.cpf_cnpj!r}")
-    destinatario.cpf_cnpj = digitos
+    # Normaliza numa cópia — não mutar o objeto de quem chamou.
+    destinatario = replace(destinatario, cpf_cnpj=digitos)
 
     # NF-e 55 exige endereço completo
     if destinatario.indicador_ie != 9 and not destinatario.inscricao_estadual:
@@ -418,12 +439,14 @@ def montar_payload_nfe55(
     rateios = ratear_desconto(itens_calc, desconto_total)
 
     itens_fiscais: list[ItemFiscal] = []
-    for idx, (item, prod) in enumerate(zip(itens_calc, produtos)):
+    for idx, (item, prod) in enumerate(zip(itens_calc, produtos, strict=True)):
         adicional_unit = sum(item.adicionais)
         preco_com_adicionais = item.preco_unit + adicional_unit
         valor_bruto = multiplicar_centavos(preco_com_adicionais, item.qtd)
         desc_total_item = rateios[idx] + item.desconto
-        valor_liquido = max(0, valor_bruto - desc_total_item)
+        # vDesc nunca maior que o bruto do item (senão vProd < vDesc no XML)
+        desc_efetivo = min(desc_total_item, valor_bruto)
+        valor_liquido = valor_bruto - desc_efetivo
         itens_fiscais.append(ItemFiscal(
             n_item=idx + 1,
             codigo=prod["codigo"],
@@ -436,7 +459,7 @@ def montar_payload_nfe55(
             quantidade=item.qtd,
             valor_unitario=_reais(preco_com_adicionais),
             valor_total=_reais(valor_liquido),
-            valor_desconto=_reais(desc_total_item),
+            valor_desconto=_reais(desc_efetivo),
             csosn_ou_cst=prod["csosn_ou_cst"],
             aliquota_icms=prod.get("aliquota_icms", 0.0),
             aliquota_pis=prod.get("aliquota_pis", 0.0),
@@ -447,13 +470,14 @@ def montar_payload_nfe55(
             aliquota_cbs=prod.get("aliquota_cbs"),
         ))
 
-    pagamentos_fiscais = _montar_pagamentos_fiscais(pagamentos or [], totales.total)
+    total_fiscal = totales.total + taxa_entrega_centavos
+    pagamentos_fiscais = _montar_pagamentos_fiscais(pagamentos or [], total_fiscal)
 
     totais_dict = {
         "vProd": _reais(totales.subtotal),
         "vDesc": _reais(totales.desconto),
-        "vOutro": _reais(totales.taxa_servico),
-        "vNF": _reais(totales.total),
+        "vOutro": _reais(totales.taxa_servico + taxa_entrega_centavos),
+        "vNF": _reais(total_fiscal),
     }
 
     return PayloadNfe55(

@@ -46,6 +46,29 @@ def autenticar(conn: sqlite3.Connection, login: str, senha: str) -> Usuario | No
     )
 
 
+def definir_pin(conn: sqlite3.Connection, usuario_id: int, pin: str) -> None:
+    """Define o PIN rápido (4–6 dígitos) do usuário, com hash scrypt."""
+    obter_por_id(conn, usuario_id)  # levanta se não existir
+    conn.execute(
+        "UPDATE usuarios SET pin_hash = ? WHERE id = ?",
+        (seg.hash_pin(pin), usuario_id),
+    )
+
+
+def autenticar_pin(conn: sqlite3.Connection, pin: str) -> Usuario | None:
+    """Autentica pelo PIN pessoal do usuário (``pin_hash``), sem login compartilhado."""
+    rows = conn.execute(
+        "SELECT * FROM usuarios WHERE ativo = 1 AND pin_hash IS NOT NULL"
+    ).fetchall()
+    for row in rows:
+        if seg.verificar_senha(pin, row["pin_hash"]):
+            return Usuario(
+                id=row["id"], nome=row["nome"], login=row["login"],
+                papel=row["papel"], ativo=bool(row["ativo"]),
+            )
+    return None
+
+
 def listar(conn: sqlite3.Connection, incluir_inativos: bool = False) -> list[Usuario]:
     sql = "SELECT id, nome, login, papel, ativo FROM usuarios"
     if not incluir_inativos:

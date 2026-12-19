@@ -67,15 +67,25 @@ def salvar_segredo_com_fallback(chave: str, valor: str) -> str:
 
 
 def obter_segredo_com_fallback(marcador: str | None) -> str | None:
-    """Obtém segredo a partir do marcador (keyring: ou file:)."""
+    """Obtém segredo a partir do marcador (keyring: ou file:).
+
+    Marcador sem prefixo é legado plaintext gravado direto no banco por
+    versões antigas — devolvido como está para não perder o segredo; toda
+    escrita nova usa ``salvar_segredo_com_fallback`` (keyring/arquivo 0600).
+    Se o keyring não tiver o valor, tenta o arquivo de fallback de quebra.
+    """
     if not marcador:
         return None
     if marcador.startswith("keyring:"):
-        return obter_segredo(marcador.split(":", 1)[1])
+        valor = obter_segredo(marcador.split(":", 1)[1])
+        if valor is not None:
+            return valor
+        arq = _arquivo_segredo(marcador.split(":", 1)[1])
+        return arq.read_text(encoding="utf-8") if arq.exists() else None
     if marcador.startswith("file:"):
         arq = _arquivo_segredo(marcador.split(":", 1)[1])
         return arq.read_text(encoding="utf-8") if arq.exists() else None
-    return None
+    return marcador
 
 
 def salvar_senha_certificado(senha: str) -> str:

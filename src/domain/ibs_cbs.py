@@ -8,7 +8,7 @@ o sistema só transporta e valida.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 
 @dataclass(frozen=True)
@@ -50,17 +50,18 @@ def montar_grupo(item: dict) -> GrupoIbsCbs | None:
     e valor_base_centavos (base de cálculo em centavos).
     """
     cst = item.get("cst_ibs_cbs")
-    if not cst:
+    c_class_trib = item.get("c_class_trib")
+    if not cst or not c_class_trib:
         return None
     base_centavos = item.get("valor_base_centavos", 0)
     base = Decimal(base_centavos) / Decimal(100)
     ali_ibs = Decimal(str(item.get("aliquota_ibs") or 0))
     ali_cbs = Decimal(str(item.get("aliquota_cbs") or 0))
-    v_ibs = (base * ali_ibs / Decimal(100)).quantize(Decimal("0.01"))
-    v_cbs = (base * ali_cbs / Decimal(100)).quantize(Decimal("0.01"))
+    v_ibs = (base * ali_ibs / Decimal(100)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    v_cbs = (base * ali_cbs / Decimal(100)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     return GrupoIbsCbs(
         cst_ibs_cbs=cst,
-        c_class_trib=item["c_class_trib"],
+        c_class_trib=c_class_trib,
         aliquota_ibs=ali_ibs,
         aliquota_cbs=ali_cbs,
         base_calculo=base,

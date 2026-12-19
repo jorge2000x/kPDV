@@ -120,18 +120,26 @@ class AcbrMotor:
     def carregar(self) -> None:
         """Carrega a ``.so`` (idempotente) e configura a tipagem."""
         with self._lock:
-            if self._lib is not None:
-                return
-            if self._caminho is None:
-                raise AcbrLibError(
-                    "ACBrLibNFe não encontrada. Coloque a .so em libs/ ou defina KPDV_LIBS_DIR "
-                    "(veja libs/LEIA-ME.md)."
-                )
-            try:
-                self._lib = ctypes.CDLL(str(self._caminho))
-                self._configurar_tipagem()
-            except OSError as exc:
-                raise AcbrLibError(f"Falha ao carregar {self._caminho}: {exc}") from exc
+            self._carregar_sem_lock()
+
+    def _carregar_sem_lock(self) -> None:
+        """Como ``carregar``, mas pressupõe ``self._lock`` já adquirido.
+
+        ``self._lock`` é um ``threading.Lock`` comum (não reentrante): chamar
+        ``carregar()`` de dentro de um bloco ``with self._lock`` deadlocka.
+        """
+        if self._lib is not None:
+            return
+        if self._caminho is None:
+            raise AcbrLibError(
+                "ACBrLibNFe não encontrada. Coloque a .so em libs/ ou defina KPDV_LIBS_DIR "
+                "(veja libs/LEIA-ME.md)."
+            )
+        try:
+            self._lib = ctypes.CDLL(str(self._caminho))
+            self._configurar_tipagem()
+        except OSError as exc:
+            raise AcbrLibError(f"Falha ao carregar {self._caminho}: {exc}") from exc
 
     def _inicializar_sessao(self) -> None:
         """Inicializa a sessão ACBrLib UMA vez. Idempotente."""
@@ -139,7 +147,7 @@ class AcbrMotor:
             if self._inicializado:
                 return
             if self._lib is None:
-                self.carregar()
+                self._carregar_sem_lock()
             self._lib.NFE_Inicializar()
             self._inicializado = True
 
@@ -162,7 +170,7 @@ class AcbrMotor:
         """Chama uma função da ACBrLib com lock. Retorna o código de retorno."""
         with self._lock:
             if self._lib is None:
-                self.carregar()
+                self._carregar_sem_lock()
             func = getattr(self._lib, nome_funcao, None)
             if func is None:
                 raise AcbrLibError(f"Função {nome_funcao} não encontrada na ACBrLib")
@@ -186,7 +194,12 @@ class AcbrMotor:
         cfg = self._emitente_config
         if not cfg:
             return
-        diretorio = str(Path(ini_path).parent) if ini_path else ""
+        # A ACBrLib salva os XMLs no PathSalvar: usar o diretório xml/ do app
+        # (respeita KPDV_DATA_DIR), não o /tmp do .ini temporário.
+        from src import config
+        xml_base = config.xml_dir()
+        xml_base.mkdir(parents=True, exist_ok=True)
+        diretorio = str(xml_base)
         config_map = [
             ("DFe", "PathSalvar", diretorio),
             ("DFe", "Salvar", "1"),
@@ -222,6 +235,7 @@ class AcbrMotor:
                 motivo_sefaz="ACBrLib não encontrada — configure KPDV_LIBS_DIR",
                 erro_de_rede=False,
             )
+        ini_path: str | None = None
         try:
             self.carregar()
             self._inicializar_sessao()
@@ -261,7 +275,7 @@ class AcbrMotor:
                     motivo_sefaz=msg,
                     xml=self._ler_xml_gerado(payload),
                 )
-            elif _CSTAT_CONTINGENCIA.search(msg):
+            if _CSTAT_CONTINGENCIA.search(msg):
                 return ResultadoFiscal(
                     status=StatusNota.CONTINGENCIA,
                     motivo_sefaz=msg,
@@ -281,6 +295,9 @@ class AcbrMotor:
                 motivo_sefaz=str(e),
                 erro_de_rede=isinstance(e, (ConnectionError, TimeoutError)),
             )
+        finally:
+            if ini_path:
+                Path(ini_path).unlink(missing_ok=True)
 
     def emitir_nfe55(self, payload: dict, *, contingencia: bool = False) -> ResultadoFiscal:
         """Gera, assina e transmite a NF-e modelo 55 via ACBrLib."""
@@ -290,6 +307,7 @@ class AcbrMotor:
                 motivo_sefaz="ACBrLib não encontrada — configure KPDV_LIBS_DIR",
                 erro_de_rede=False,
             )
+        ini_path: str | None = None
         try:
             self.carregar()
             self._inicializar_sessao()
@@ -329,7 +347,7 @@ class AcbrMotor:
                     motivo_sefaz=msg,
                     xml=self._ler_xml_gerado_nfe55(payload),
                 )
-            elif _CSTAT_CONTINGENCIA.search(msg):
+            if _CSTAT_CONTINGENCIA.search(msg):
                 return ResultadoFiscal(
                     status=StatusNota.CONTINGENCIA,
                     motivo_sefaz=msg,
@@ -349,6 +367,9 @@ class AcbrMotor:
                 motivo_sefaz=str(e),
                 erro_de_rede=isinstance(e, (ConnectionError, TimeoutError)),
             )
+        finally:
+            if ini_path:
+                Path(ini_path).unlink(missing_ok=True)
 
     def transmitir_contingencia(self, xml: str) -> ResultadoFiscal:
         """Reenvia uma NFC-e em contingência."""
@@ -370,11 +391,13 @@ class AcbrMotor:
                 resultado = self._chamar("NFE_Enviar", 1, 0, 1)
                 _, msg = self._ultimo_retorno()
                 if resultado == 0 and _CSTAT_AUTORIZADA.search(msg):
+                    # XML protocolado (com protocolo da SEFAZ) é o que a lib
+                    # salvou no PathSalvar; o XML de entrada não tem protocolo.
                     return ResultadoFiscal(
                         status=StatusNota.AUTORIZADA,
                         codigo_status_sefaz="100",
                         motivo_sefaz=msg,
-                        xml=xml,
+                        xml=self._ultimo_xml_salvo() or xml,
                     )
                 return ResultadoFiscal(status=StatusNota.REJEITADA, motivo_sefaz=msg)
             finally:
@@ -581,30 +604,47 @@ class AcbrMotor:
 
     def _ler_xml_gerado_nfe55(self, payload: dict) -> str | None:
         """Lê o XML NF-e 55 gerado pela ACBrLib do diretório de salvamento."""
-        import logging
-        try:
-            from src import config
-            numero = payload.get("numero", 0)
-            serie = payload.get("serie", 0)
-            xml_dir = config.data_dir() / "xml" / __import__("datetime").datetime.now().strftime("%Y-%m")
-            xml_path = xml_dir / f"nfe55-{serie}-{numero}.xml"
-            if xml_path.exists():
-                return xml_path.read_text(encoding="utf-8")
-        except Exception as e:  # noqa: BLE001
-            logging.getLogger("kpdv").debug(f"Falha ao ler XML NF-e 55 gerado: {e}")
-        return None
+        return self._ler_xml_gerado(payload, prefixo="nfe55")
 
-    def _ler_xml_gerado(self, payload: dict) -> str | None:
-        """Lê o XML gerado pela ACBrLib do diretório de salvamento."""
+    def _ler_xml_gerado(self, payload: dict, prefixo: str = "nfe") -> str | None:
+        """Lê o XML gerado pela ACBrLib do diretório de salvamento.
+
+        O nome exato que a ACBrLib usa no ``PathSalvar`` varia por versão
+        (tipicamente ``<chave>-nfe.xml``). Estratégia: caminho exato legado
+        primeiro; depois o ``*<prefixo>-<serie>-<numero>.xml`` mais recente
+        sob ``xml/``; por último, qualquer ``*.xml`` mais recente (cobre o
+        nome por chave de acesso, gravado neste instante, só por esta chamada
+        sob ``self._lock``).
+        """
         import logging
         try:
             from src import config
             numero = payload.get("numero", 0)
             serie = payload.get("serie", 0)
-            xml_dir = config.data_dir() / "xml" / __import__("datetime").datetime.now().strftime("%Y-%m")
-            xml_path = xml_dir / f"nfe-{serie}-{numero}.xml"
-            if xml_path.exists():
-                return xml_path.read_text(encoding="utf-8")
+            base = config.xml_dir()
+            mes = __import__("datetime").datetime.now().strftime("%Y-%m")
+            exato = base / mes / f"{prefixo}-{serie}-{numero}.xml"
+            if exato.exists():
+                return exato.read_text(encoding="utf-8")
+            padrao = f"*{prefixo}-{serie}-{numero}.xml"
+            candidatos = sorted(base.rglob(padrao), key=lambda p: p.stat().st_mtime, reverse=True)
+            if candidatos:
+                return candidatos[0].read_text(encoding="utf-8")
+            recentes = sorted(base.rglob("*.xml"), key=lambda p: p.stat().st_mtime, reverse=True)
+            if recentes and numero:
+                return recentes[0].read_text(encoding="utf-8")
         except Exception as e:  # noqa: BLE001
             logging.getLogger("kpdv").debug(f"Falha ao ler XML gerado: {e}")
+        return None
+
+    def _ultimo_xml_salvo(self) -> str | None:
+        """XML protocolado mais recente em ``xml/`` (pós-envio de contingência)."""
+        try:
+            from src import config
+            base = config.xml_dir()
+            recentes = sorted(base.rglob("*.xml"), key=lambda p: p.stat().st_mtime, reverse=True)
+            if recentes:
+                return recentes[0].read_text(encoding="utf-8")
+        except Exception:  # noqa: BLE001 — melhor esforço
+            pass
         return None

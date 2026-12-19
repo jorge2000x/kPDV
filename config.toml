@@ -1,0 +1,10 @@
+# kPDV — configuração padrão versionada (Fase M0, S-5).
+# Copie para config.local.toml (git-ignorado) ou para <data_dir>/config.toml
+# para ajustar por instalação. Variáveis de ambiente têm precedência:
+# KPDV_DATA_DIR > geral.data_dir abaixo; KPDV_LOG_LEVEL > log.nivel.
+
+[geral]
+# data_dir = "/var/lib/kpdv"   # descomente para forçar o diretório de dados
+
+[log]
+# nivel = "INFO"               # DEBUG | INFO | WARNING | ERROR

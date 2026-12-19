@@ -4,19 +4,20 @@ from __future__ import annotations
 
 import sqlite3
 
-from PySide6.QtCore import QObject, Signal, Slot
+from PySide6.QtCore import Signal, Slot
 from PySide6.QtQml import QmlElement
 
 from src.db.repos import auditoria as auditoria_repo
 from src.db.repos import usuarios as usuarios_repo
-from src.domain.erros import RegraDeNegocioError
+from src.domain.erros import RegraDeNegocioError, ResourceNotFoundError, ValidationError
+from src.ui.viewmodels.base import BaseViewModel
 
 QML_IMPORT_NAME = "KPdv"
 QML_IMPORT_MAJOR_VERSION = 1
 
 
 @QmlElement
-class UsuariosController(QObject):
+class UsuariosController(BaseViewModel):
     usuariosAlterados = Signal()
     erro = Signal(str)
     sucesso = Signal(str)
@@ -83,7 +84,7 @@ class UsuariosController(QObject):
             usuarios_repo.atualizar(self._conn, usuario_id, nome, papel)
             self.sucesso.emit("Usuário atualizado")
             self.usuariosAlterados.emit()
-        except RegraDeNegocioError as e:
+        except (RegraDeNegocioError, ResourceNotFoundError) as e:
             self.erro.emit(str(e))
 
     @Slot(int)
@@ -101,7 +102,19 @@ class UsuariosController(QObject):
                 usuarios_repo.reativar(self._conn, usuario_id)
             self.sucesso.emit("Status do usuário alterado")
             self.usuariosAlterados.emit()
-        except RegraDeNegocioError as e:
+        except (RegraDeNegocioError, ResourceNotFoundError) as e:
+            self.erro.emit(str(e))
+
+    @Slot(int, str)
+    def definirPin(self, usuario_id: int, pin: str):
+        """Define o PIN rápido pessoal do usuário (login por PIN no AuthController)."""
+        if self._conn is None:
+            return
+        try:
+            self._exigir_admin("definir PIN de usuários")
+            usuarios_repo.definir_pin(self._conn, usuario_id, pin)
+            self.sucesso.emit("PIN definido")
+        except (RegraDeNegocioError, ResourceNotFoundError, ValidationError) as e:
             self.erro.emit(str(e))
 
     @Slot(int, str)
@@ -114,5 +127,5 @@ class UsuariosController(QObject):
                 raise RegraDeNegocioError("senha deve ter pelo menos 8 caracteres")
             usuarios_repo.alterar_senha(self._conn, usuario_id, nova_senha)
             self.sucesso.emit("Senha redefinida")
-        except RegraDeNegocioError as e:
+        except (RegraDeNegocioError, ResourceNotFoundError) as e:
             self.erro.emit(str(e))

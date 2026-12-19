@@ -119,6 +119,13 @@ def buscar_por_nome(conn: sqlite3.Connection, termo: str, limite: int = 20) -> l
     return [_row_para_cliente(r) for r in rows]
 
 
+_CAMPOS_ATUALIZAVEIS = {
+    "tipo", "cpf_cnpj", "nome_razao_social", "nome_fantasia", "indicador_ie",
+    "inscricao_estadual", "telefone", "email", "cep", "logradouro", "numero",
+    "complemento", "bairro", "municipio", "codigo_municipio_ibge", "uf",
+}
+
+
 def atualizar(
     conn: sqlite3.Connection,
     cliente_id: int,
@@ -126,6 +133,9 @@ def atualizar(
 ) -> Cliente:
     if not campos:
         raise ValidationError("nenhum campo para atualizar")
+    invalidos = set(campos) - _CAMPOS_ATUALIZAVEIS
+    if invalidos:
+        raise ValidationError(f"campos inválidos para atualizar: {sorted(invalidos)}")
     sets = ", ".join(f"{k} = ?" for k in campos)
     valores = list(campos.values()) + [cliente_id]
     conn.execute(f"UPDATE clientes SET {sets} WHERE id = ?", valores)
