@@ -81,6 +81,7 @@ _FUNCS_ACBR = [
     ("NFE_Inutilizar", [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p,
                         ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p], ctypes.c_int),
     ("NFE_StatusServico", [], ctypes.c_int),
+    ("NFE_Consultar", [ctypes.c_char_p], ctypes.c_int),
 ]
 
 
@@ -455,6 +456,40 @@ class AcbrMotor:
                 status=StatusNota.REJEITADA,
                 motivo_sefaz=str(e),
                 erro_de_rede=True,
+            )
+
+    def consultar(self, chave_acesso: str) -> ResultadoFiscal:
+        """Consulta o status de uma NFC-e pela chave de acesso."""
+        try:
+            self.carregar()
+            self._inicializar_sessao()
+            resultado = self._chamar("NFE_Consultar", chave_acesso.encode())
+            _, msg = self._ultimo_retorno()
+            if resultado == 0 and _CSTAT_AUTORIZADA.search(msg):
+                # Extrai protocolo da mensagem se possível
+                import re as _re
+                prot_match = _re.search(r"protocolo[=: ]+(\d+)", msg, _re.IGNORECASE)
+                return ResultadoFiscal(
+                    status=StatusNota.AUTORIZADA,
+                    codigo_status_sefaz="100",
+                    motivo_sefaz=msg,
+                    protocolo=prot_match.group(1) if prot_match else None,
+                )
+            if _CSTAT_CONTINGENCIA.search(msg):
+                return ResultadoFiscal(
+                    status=StatusNota.CONTINGENCIA,
+                    motivo_sefaz=msg,
+                    erro_de_rede=True,
+                )
+            return ResultadoFiscal(
+                status=StatusNota.REJEITADA,
+                motivo_sefaz=msg,
+            )
+        except Exception as e:  # noqa: BLE001
+            return ResultadoFiscal(
+                status=StatusNota.REJEITADA,
+                motivo_sefaz=str(e),
+                erro_de_rede=isinstance(e, (ConnectionError, TimeoutError)),
             )
 
     def _payload_para_ini(self, payload: dict, contingencia: bool) -> str:

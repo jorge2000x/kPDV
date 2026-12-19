@@ -99,7 +99,7 @@ def main() -> int:
     notas_model = NotasModel(conn)
     auditoria_model = AuditoriaModel(conn)
 
-    # Motor fiscal (ACBrLib se disponível, senão dummy)
+    # Motor fiscal (ACBrLib se disponível, senão MotorIndisponivel)
     motor = None
     try:
         from src.services.motores.acbr import AcbrMotor
@@ -110,20 +110,8 @@ def main() -> int:
     except (OSError, ImportError):
         pass
     if motor is None:
-        from src.services.fiscal_service import MotorFiscal, ResultadoFiscal, StatusNota
-        class MotorDummy(MotorFiscal):
-            def emitir(self, payload, *, contingencia=False):
-                return ResultadoFiscal(status=StatusNota.CONTINGENCIA, erro_de_rede=True,
-                                       motivo_sefaz="Motor fiscal não configurado — instale ACBrLib")
-            def transmitir_contingencia(self, xml):
-                return ResultadoFiscal(status=StatusNota.REJEITADA, motivo_sefaz="Não configurado")
-            def cancelar(self, chave, protocolo, justificativa):
-                return ResultadoFiscal(status=StatusNota.REJEITADA, motivo_sefaz="Não configurado")
-            def inutilizar(self, serie, ni, nf, justificativa):
-                return ResultadoFiscal(status=StatusNota.REJEITADA, motivo_sefaz="Não configurado")
-            def status_servico(self):
-                return ResultadoFiscal(status=StatusNota.REJEITADA, erro_de_rede=True)
-        motor = MotorDummy()
+        from src.services.motores import MotorIndisponivel
+        motor = MotorIndisponivel()
     pdv.set_motor(motor)
     config_ctrl.set_motor(motor)
 
@@ -179,6 +167,14 @@ def main() -> int:
     pdv.set_supervisor_auth(supervisor_auth)
     caixa.set_supervisor_auth(supervisor_auth)
     notas_ctrl.set_supervisor_auth(supervisor_auth)
+
+    # Reconcilia notas pendentes ao iniciar (fase 1, passo 7)
+    if motor is not None:
+        from PySide6.QtCore import QThreadPool
+
+        from src.services.fiscal_worker import ReconciliarPendentesWorker
+        reconciliacao = ReconciliarPendentesWorker(str(config.db_path()), motor)
+        QThreadPool.globalInstance().start(reconciliacao)
 
     # Propagação de usuário para controllers
     def on_usuario_alterado():

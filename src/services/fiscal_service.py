@@ -54,3 +54,7 @@ class MotorFiscal(Protocol):
     def status_servico(self) -> ResultadoFiscal:
         """Consulta o status do webservice (usado pelo indicador da tela principal)."""
         ...
+
+    def consultar(self, chave_acesso: str) -> ResultadoFiscal:
+        """Consulta o status de uma NFC-e pela chave de acesso (usado na reconciliação)."""
+        ...

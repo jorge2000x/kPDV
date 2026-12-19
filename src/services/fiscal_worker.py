@@ -188,26 +188,58 @@ class EmitirNfceWorker(QRunnable):
         )
 
     def _gravar_resultado(self, conn, resultado, payload, pedido, serie, numero):
-        """Grava o resultado da emissão no banco."""
+        """Grava o resultado da emissão no banco.
+
+        Fase 1, passo 8: grave primeiro chave, protocolo e status em transação
+        curta. Salvar XML e enfileirar DANFE vêm depois — uma falha local
+        nessa etapa vai para o log, sem rebaixar a nota autorizada.
+        """
         if resultado.status == StatusNota.AUTORIZADA:
-            xml_path = self._salvar_xml(resultado.xml, numero, serie)
+            # Grava status autorizado ANTES dos efeitos locais
             notas_repo.atualizar_autorizada(
                 conn, self._nota_id,
                 chave_acesso=resultado.chave_acesso or "",
                 protocolo=resultado.protocolo or "",
                 url_qrcode=resultado.url_qrcode,
-                caminho_xml=str(xml_path) if xml_path else None,
+                caminho_xml=None,
                 autorizada_em=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             )
-            self._enfileirar_danfe(conn, resultado, payload, pedido)
+            # Efeitos locais: falhas são logadas, não rebaixam a nota
+            try:
+                xml_path = self._salvar_xml(
+                    resultado.xml, numero, serie,
+                    ambiente=payload.get("ambiente", 2),
+                    chave_acesso=resultado.chave_acesso,
+                )
+                if xml_path:
+                    notas_repo.atualizar_autorizada(
+                        conn, self._nota_id,
+                        chave_acesso=resultado.chave_acesso or "",
+                        protocolo=resultado.protocolo or "",
+                        url_qrcode=resultado.url_qrcode,
+                        caminho_xml=str(xml_path),
+                        autorizada_em=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                    )
+                self._enfileirar_danfe(conn, resultado, payload, pedido)
+            except Exception as e:  # noqa: BLE001
+                logger.warning(
+                    f"Falha em efeito local da nota {self._nota_id} (autorizada na SEFAZ): {e}"
+                )
         elif resultado.status == StatusNota.CONTINGENCIA or resultado.erro_de_rede:
-            xml_path = self._salvar_xml(resultado.xml, numero, serie)
+            xml_path = self._salvar_xml(
+                resultado.xml, numero, serie,
+                ambiente=payload.get("ambiente", 2),
+                chave_acesso=resultado.chave_acesso,
+            )
             notas_repo.atualizar_contingencia(
                 conn, self._nota_id,
                 chave_acesso=resultado.chave_acesso or f"CONT-{numero}",
                 caminho_xml=str(xml_path) if xml_path else None,
             )
-            self._enfileirar_danfe(conn, resultado, payload, pedido)
+            try:
+                self._enfileirar_danfe(conn, resultado, payload, pedido)
+            except Exception as e:  # noqa: BLE001
+                logger.warning(f"Falha ao enfileirar DANFE de contingência: {e}")
         else:
             notas_repo.atualizar_rejeitada(
                 conn, self._nota_id,
@@ -225,16 +257,30 @@ class EmitirNfceWorker(QRunnable):
             except Exception as e:  # noqa: BLE001 — worker não pode crashar
                 logger.warning(f"Falha ao marcar nota como rejeitada: {e}")
 
-    def _salvar_xml(self, xml: str | None, numero: int, serie: int) -> Path | None:
+    def _salvar_xml(self, xml: str | None, numero: int, serie: int,
+                    ambiente: int = 2, chave_acesso: str | None = None,
+                    modelo: int = 65) -> Path | None:
+        """Salva XML em xml/<ambiente>/AAAA-MM/<chave>-nfe.xml (fase 1, passo 9).
+
+        Escrita atômica (temp + rename), permissão 0600, recusa em sobrescrever.
+        """
         if not xml:
             return None
         xml_dir = self._xml_dir or Path.home() / ".local" / "share" / "pdv-restaurante" / "xml"
         mes = datetime.now().strftime("%Y-%m")
-        diretorio = xml_dir / mes
+        diretorio = xml_dir / str(ambiente) / mes
         diretorio.mkdir(parents=True, exist_ok=True)
-        caminho = diretorio / f"nfe-{serie}-{numero}.xml"
-        caminho.write_text(xml, encoding="utf-8")
-        os.chmod(caminho, 0o600)
+        prefixo = "nfe55" if modelo == 55 else "nfe"
+        nome_arquivo = f"{chave_acesso}-{prefixo}.xml" if chave_acesso else f"{prefixo}-{serie}-{numero}.xml"
+        caminho = diretorio / nome_arquivo
+        if caminho.exists():
+            logger.warning(f"XML já existe, não sobrescrevendo: {caminho}")
+            return caminho
+        # Escrita atômica: temp + rename
+        temp = diretorio / f".{nome_arquivo}.tmp"
+        temp.write_text(xml, encoding="utf-8")
+        os.chmod(temp, 0o600)
+        temp.rename(caminho)
         return caminho
 
     def _enfileirar_danfe(self, conn, resultado: ResultadoFiscal, payload: dict, pedido):
@@ -478,17 +524,40 @@ class EmitirNfe55Worker(QRunnable):
 
     def _gravar_resultado(self, conn, resultado, payload, pedido, serie, numero):
         if resultado.status == StatusNota.AUTORIZADA:
-            xml_path = self._salvar_xml(resultado.xml, numero, serie, modelo=55)
+            # Grava status autorizado ANTES dos efeitos locais (fase 1, passo 8)
             notas_repo.atualizar_autorizada(
                 conn, self._nota_id,
                 chave_acesso=resultado.chave_acesso or "",
                 protocolo=resultado.protocolo or "",
                 url_qrcode=resultado.url_qrcode,
-                caminho_xml=str(xml_path) if xml_path else None,
+                caminho_xml=None,
                 autorizada_em=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             )
+            try:
+                xml_path = self._salvar_xml(
+                    resultado.xml, numero, serie, modelo=55,
+                    ambiente=payload.get("ambiente", 2),
+                    chave_acesso=resultado.chave_acesso,
+                )
+                if xml_path:
+                    notas_repo.atualizar_autorizada(
+                        conn, self._nota_id,
+                        chave_acesso=resultado.chave_acesso or "",
+                        protocolo=resultado.protocolo or "",
+                        url_qrcode=resultado.url_qrcode,
+                        caminho_xml=str(xml_path),
+                        autorizada_em=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                    )
+            except Exception as e:  # noqa: BLE001
+                logger.warning(
+                    f"Falha em efeito local da NF-e 55 {self._nota_id} (autorizada): {e}"
+                )
         elif resultado.status == StatusNota.CONTINGENCIA or resultado.erro_de_rede:
-            xml_path = self._salvar_xml(resultado.xml, numero, serie, modelo=55)
+            xml_path = self._salvar_xml(
+                resultado.xml, numero, serie, modelo=55,
+                ambiente=payload.get("ambiente", 2),
+                chave_acesso=resultado.chave_acesso,
+            )
             notas_repo.atualizar_contingencia(
                 conn, self._nota_id,
                 chave_acesso=resultado.chave_acesso or f"CONT-{numero}",
@@ -510,15 +579,82 @@ class EmitirNfe55Worker(QRunnable):
             except Exception as e:  # noqa: BLE001
                 logger.warning(f"Falha ao marcar NF-e 55 como rejeitada: {e}")
 
-    def _salvar_xml(self, xml: str | None, numero: int, serie: int, modelo: int = 55) -> Path | None:
+    def _salvar_xml(self, xml: str | None, numero: int, serie: int, modelo: int = 55,
+                    ambiente: int = 2, chave_acesso: str | None = None) -> Path | None:
+        """Salva XML NF-e 55 em xml/<ambiente>/AAAA-MM/<chave>-nfe55.xml (fase 1, passo 9)."""
         if not xml:
             return None
         xml_dir = self._xml_dir or Path.home() / ".local" / "share" / "pdv-restaurante" / "xml"
         mes = datetime.now().strftime("%Y-%m")
-        diretorio = xml_dir / mes
+        diretorio = xml_dir / str(ambiente) / mes
         diretorio.mkdir(parents=True, exist_ok=True)
         prefixo = "nfe55" if modelo == 55 else "nfe"
-        caminho = diretorio / f"{prefixo}-{serie}-{numero}.xml"
-        caminho.write_text(xml, encoding="utf-8")
-        os.chmod(caminho, 0o600)
+        nome_arquivo = f"{chave_acesso}-{prefixo}.xml" if chave_acesso else f"{prefixo}-{serie}-{numero}.xml"
+        caminho = diretorio / nome_arquivo
+        if caminho.exists():
+            logger.warning(f"XML já existe, não sobrescrevendo: {caminho}")
+            return caminho
+        temp = diretorio / f".{nome_arquivo}.tmp"
+        temp.write_text(xml, encoding="utf-8")
+        os.chmod(temp, 0o600)
+        temp.rename(caminho)
         return caminho
+
+
+class ReconciliarPendentesWorker(QRunnable):
+    """Reconcilia notas 'pendente' ao iniciar o app (fase 1, passo 7).
+
+    Consulta a SEFAZ pela chave antes de qualquer reenvio: se foi autorizada,
+    completa o registro; se não, marca para reemissão com o mesmo número.
+    """
+
+    def __init__(self, db_path: str, motor: MotorFiscal):
+        super().__init__()
+        self._db_path = db_path
+        self._motor = motor
+        self.signals = _WorkerSignals()
+
+    @Slot()
+    def run(self):
+        conn = database.connect(self._db_path)
+        try:
+            notas = notas_repo.notas_pendentes_reconciliar(conn)
+            if not notas:
+                logger.info("Nenhuma nota pendente para reconciliar")
+                self.signals.resultado.emit({"reconciliadas": 0})
+                return
+
+            reconciliadas = 0
+            for nota in notas:
+                if not nota.chave_acesso:
+                    notas_repo.atualizar_rejeitada(
+                        conn, nota.id, cstat="LOCAL",
+                        motivo="Nota pendente sem chave de acesso — reemitir",
+                    )
+                    continue
+
+                resultado = self._motor.consultar(nota.chave_acesso)
+                if resultado.status == StatusNota.AUTORIZADA:
+                    notas_repo.atualizar_autorizada(
+                        conn, nota.id,
+                        chave_acesso=nota.chave_acesso,
+                        protocolo=resultado.protocolo or "",
+                        url_qrcode=resultado.url_qrcode,
+                        caminho_xml=nota.caminho_xml,
+                        autorizada_em=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                    )
+                    reconciliadas += 1
+                    logger.info(f"Nota {nota.id} reconciliada como autorizada")
+                elif resultado.erro_de_rede:
+                    logger.info(f"SEFAZ offline, nota {nota.id} permanece pendente")
+                else:
+                    notas_repo.atualizar_rejeitada(
+                        conn, nota.id,
+                        cstat=resultado.codigo_status_sefaz or "LOCAL",
+                        motivo=resultado.motivo_sefaz or "Não autorizada na SEFAZ",
+                    )
+                    logger.warning(f"Nota {nota.id} não autorizada: {resultado.motivo_sefaz}")
+
+            self.signals.resultado.emit({"reconciliadas": reconciliadas})
+        finally:
+            conn.close()
