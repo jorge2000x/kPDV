@@ -110,12 +110,42 @@ def adicionar_item(conn: sqlite3.Connection, pedido_id: int, produto_id: int,
 
 
 def cancelar_item(conn: sqlite3.Connection, item_id: int, motivo: str) -> None:
+    """Cancela um item. Se já foi impresso na cozinha, enfileira ticket de cancelamento."""
     with transaction(conn):
+        # Busca info do item antes de cancelar
+        item = conn.execute(
+            """SELECT i.*, p.nome AS produto_nome, c.setor_impressao
+               FROM itens_pedido i
+               JOIN produtos p ON p.id = i.produto_id
+               JOIN categorias c ON c.id = p.categoria_id
+               WHERE i.id = ?""",
+            (item_id,),
+        ).fetchone()
+        if item is None:
+            raise ResourceNotFoundError(f"item id={item_id} não encontrado")
+        ja_impresso = bool(item["impresso_cozinha"])
+        setor = item["setor_impressao"]
+
         conn.execute(
             "UPDATE itens_pedido SET cancelado_em = datetime('now','localtime'), "
             "motivo_cancelamento = ? WHERE id = ? AND cancelado_em IS NULL",
             (motivo, item_id),
         )
+
+        # Se já foi impresso, enfileira ticket de cancelamento na cozinha
+        if ja_impresso and setor != "nenhum":
+            from src.services import escpos_layout as lay
+            bytes_cancel = lay.comanda_cabecalho(
+                f"CANCELAMENTO — Pedido #{item['pedido_id']}",
+                __import__("datetime").datetime.now().strftime("%H:%M"),
+            )
+            bytes_cancel += lay.comanda_item(
+                str(item["quantidade"]), item["produto_nome"],
+                cancelado=True,
+            )
+            bytes_cancel += lay.comanda_rodape()
+            from src.db.repos import fila_impressao as fila_repo
+            fila_repo.enfileirar(conn, setor, bytes_cancel)
 
 
 def definir_cliente_doc(conn: sqlite3.Connection, pedido_id: int, cpf_cnpj: str | None) -> None:
