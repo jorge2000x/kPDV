@@ -60,6 +60,23 @@ def desativar(conn: sqlite3.Connection, usuario_id: int) -> None:
     conn.execute("UPDATE usuarios SET ativo = 0 WHERE id = ?", (usuario_id,))
 
 
+def reativar(conn: sqlite3.Connection, usuario_id: int) -> None:
+    from src.db.database import transaction
+    with transaction(conn):
+        conn.execute("UPDATE usuarios SET ativo = 1 WHERE id = ?", (usuario_id,))
+
+
+def atualizar(conn: sqlite3.Connection, usuario_id: int, nome: str, papel: str) -> None:
+    from src.db.database import transaction
+    if papel not in seg.PAPEIS:
+        raise RegraDeNegocioError(f"papel inválido: {papel!r}")
+    with transaction(conn):
+        conn.execute(
+            "UPDATE usuarios SET nome = ?, papel = ? WHERE id = ?",
+            (nome, papel, usuario_id),
+        )
+
+
 def obter_por_id(conn: sqlite3.Connection, usuario_id: int) -> Usuario:
     row = conn.execute("SELECT * FROM usuarios WHERE id = ?", (usuario_id,)).fetchone()
     if row is None:

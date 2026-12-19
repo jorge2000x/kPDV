@@ -60,6 +60,16 @@ class CadastrosController(QObject):
 
     # ---------- Produtos ----------
 
+    def _validar_fiscal(self, ncm: str, cfop: str, csosn: str, preco_centavos: int):
+        if not ncm or not ncm.isdigit() or len(ncm) != 8:
+            raise RegraDeNegocioError("NCM deve ter exatamente 8 dígitos numéricos")
+        if not cfop or not cfop.isdigit() or len(cfop) != 4:
+            raise RegraDeNegocioError("CFOP deve ter exatamente 4 dígitos numéricos")
+        if not csosn or not csosn.isdigit() or len(csosn) not in (2, 3):
+            raise RegraDeNegocioError("CSOSN/CST deve ter 2 ou 3 dígitos")
+        if preco_centavos <= 0:
+            raise RegraDeNegocioError("Preço deve ser maior que zero")
+
     @Slot(int, str, int, str, str, str, str, str, str, str, float, float, float)
     def criarProduto(self, categoria_id: int, nome: str, preco_centavos: int,
                       ncm: str, csosn: str, cfop: str, codigo_interno: str,
@@ -68,6 +78,7 @@ class CadastrosController(QObject):
         if self._conn is None:
             return
         try:
+            self._validar_fiscal(ncm, cfop, csosn, preco_centavos)
             produtos_repo.criar_produto(
                 self._conn, categoria_id, nome, preco_centavos, ncm, csosn,
                 codigo_interno=codigo_interno or None,
@@ -77,6 +88,28 @@ class CadastrosController(QObject):
                 aliquota_cofins=aliquota_cofins,
             )
             self.sucesso.emit(f"Produto '{nome}' criado")
+            self.cadastrosAlterados.emit()
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    @Slot(int, str, int, str, str, str, str, str, str, str, float, float, float)
+    def atualizarProduto(self, produto_id: int, nome: str, preco_centavos: int,
+                          ncm: str, csosn: str, cfop: str, codigo_interno: str,
+                          codigo_barras: str, unidade: str, cest: str,
+                          aliquota_icms: float, aliquota_pis: float, aliquota_cofins: float):
+        if self._conn is None:
+            return
+        try:
+            self._validar_fiscal(ncm, cfop, csosn, preco_centavos)
+            produtos_repo.atualizar_produto(
+                self._conn, produto_id, nome, preco_centavos, ncm, csosn, cfop,
+                codigo_interno=codigo_interno or None,
+                codigo_barras=codigo_barras or None,
+                unidade=unidade, cest=cest or None,
+                aliquota_icms=aliquota_icms, aliquota_pis=aliquota_pis,
+                aliquota_cofins=aliquota_cofins,
+            )
+            self.sucesso.emit(f"Produto '{nome}' atualizado")
             self.cadastrosAlterados.emit()
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))

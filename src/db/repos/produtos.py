@@ -152,6 +152,26 @@ def desativar_produto(conn: sqlite3.Connection, produto_id: int) -> None:
     conn.execute("UPDATE produtos SET ativo = 0 WHERE id = ?", (produto_id,))
 
 
+def atualizar_produto(conn: sqlite3.Connection, produto_id: int, nome: str,
+                      preco_centavos: int, ncm: str, csosn_ou_cst: str, cfop: str,
+                      codigo_interno: str | None = None, codigo_barras: str | None = None,
+                      unidade: str = "UN", cest: str | None = None,
+                      aliquota_icms: float = 0.0, aliquota_pis: float = 0.0,
+                      aliquota_cofins: float = 0.0) -> None:
+    if preco_centavos <= 0:
+        raise RegraDeNegocioError("preço deve ser maior que zero")
+    with transaction(conn):
+        conn.execute(
+            """UPDATE produtos SET nome = ?, preco_centavos = ?, ncm = ?,
+               csosn_ou_cst = ?, cfop = ?, codigo_interno = ?, codigo_barras = ?,
+               unidade = ?, cest = ?, aliquota_icms = ?, aliquota_pis = ?,
+               aliquota_cofins = ? WHERE id = ?""",
+            (nome, preco_centavos, ncm, csosn_ou_cst, cfop,
+             codigo_interno, codigo_barras, unidade, cest,
+             aliquota_icms, aliquota_pis, aliquota_cofins, produto_id),
+        )
+
+
 def obter_produto(conn: sqlite3.Connection, produto_id: int) -> Produto:
     row = conn.execute("SELECT * FROM produtos WHERE id = ?", (produto_id,)).fetchone()
     if row is None:

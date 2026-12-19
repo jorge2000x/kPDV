@@ -10,12 +10,20 @@ Kirigami.ScrollablePage {
     title: "Diagnóstico"
 
     property var logLinhas: []
+    property var infoSistema: ({})
 
     function carregarLog() {
         logLinhas = configController.lerLog()
     }
 
-    Component.onCompleted: carregarLog()
+    function carregarInfo() {
+        infoSistema = configController.obterInfoSistema()
+    }
+
+    Component.onCompleted: {
+        carregarLog()
+        carregarInfo()
+    }
 
     Kirigami.InlineMessage {
         id: sucessoMsg
@@ -51,10 +59,14 @@ Kirigami.ScrollablePage {
             Layout.fillWidth: true
             title: "Informações"
 
-            FormCard.FormTextDelegate { text: "Versão"; description: "0.1.0" }
-            FormCard.FormTextDelegate { text: "Python"; description: "3.11+" }
-            FormCard.FormTextDelegate { text: "Qt"; description: "6.x" }
-            FormCard.FormTextDelegate { text: "Banco"; description: "SQLite WAL" }
+            FormCard.FormTextDelegate { text: "Versão do app"; description: page.infoSistema.versao_app || "—" }
+            FormCard.FormTextDelegate { text: "Python"; description: page.infoSistema.python || "—" }
+            FormCard.FormTextDelegate { text: "PySide6"; description: page.infoSistema.pyside6 || "—" }
+            FormCard.FormTextDelegate { text: "Qt"; description: page.infoSistema.qt || "—" }
+            FormCard.FormTextDelegate { text: "SQLite"; description: page.infoSistema.sqlite || "—" }
+            FormCard.FormTextDelegate { text: "Banco (MB)"; description: page.infoSistema.db_mb !== undefined ? page.infoSistema.db_mb : "—" }
+            FormCard.FormTextDelegate { text: "Notas em contingência"; description: page.infoSistema.notas_contingencia !== undefined ? page.infoSistema.notas_contingencia : "—" }
+            FormCard.FormTextDelegate { text: "Fila de impressão pendente"; description: page.infoSistema.fila_pendente !== undefined ? page.infoSistema.fila_pendente : "—" }
         }
 
         // Últimas linhas do log
@@ -87,7 +99,10 @@ Kirigami.ScrollablePage {
                 text: "Atualizar log"
                 icon.name: "view-refresh"
                 Layout.fillWidth: true
-                onClicked: page.carregarLog()
+                onClicked: {
+                    page.carregarLog()
+                    page.carregarInfo()
+                }
             }
 
             QQC2.Button {

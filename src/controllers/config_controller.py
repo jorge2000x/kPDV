@@ -159,6 +159,45 @@ class ConfigController(QObject):
             self.erro.emit(f"Falha na impressão: {e}")
 
     @Slot(result="QVariant")
+    def obterInfoSistema(self):
+        """Retorna informações reais do sistema para a tela de diagnóstico."""
+        import platform
+        import sqlite3
+        import sys
+        from pathlib import Path
+        from src import config
+        from PySide6 import __version__ as pyside_version
+        from PySide6.QtCore import qVersion
+
+        info = {
+            "versao_app": "0.1.0",
+            "python": sys.version.split()[0],
+            "pyside6": pyside_version,
+            "qt": qVersion(),
+            "sqlite": sqlite3.sqlite_version,
+            "platform": platform.platform(),
+        }
+        # Tamanho do banco
+        db_path = config.db_path()
+        if db_path.exists():
+            info["db_mb"] = round(db_path.stat().st_size / (1024 * 1024), 2)
+        else:
+            info["db_mb"] = 0
+        # Contadores
+        if self._conn is not None:
+            try:
+                info["notas_contingencia"] = self._conn.execute(
+                    "SELECT COUNT(*) FROM notas_fiscais WHERE status = 'contingencia'"
+                ).fetchone()[0]
+                info["fila_pendente"] = self._conn.execute(
+                    "SELECT COUNT(*) FROM fila_impressao WHERE status = 'pendente'"
+                ).fetchone()[0]
+            except sqlite3.Error:
+                info["notas_contingencia"] = 0
+                info["fila_pendente"] = 0
+        return info
+
+    @Slot(result="QVariant")
     def lerLog(self):
         """Retorna as últimas 200 linhas do log do sistema."""
         from src import config
