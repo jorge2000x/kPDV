@@ -388,11 +388,57 @@ Kirigami.ScrollablePage {
             enabled: !processando && restante() === 0
             onClicked: {
                 if (page.modeloFiscal === "55") {
-                    // NF-e 55 requer cliente PJ — abre diálogo de seleção
-                    erroMsg.text = "NF-e 55 requer seleção de cliente PJ. Use a VendaPage."
-                    erroMsg.visible = true
+                    clienteNfeDialog.open()
                 } else {
                     page.fecharEEmitir()
+                }
+            }
+        }
+    }
+
+    // ─── Diálogo de seleção de cliente para NF-e 55 ───
+    QQC2.Dialog {
+        id: clienteNfeDialog
+        title: "Selecionar cliente para NF-e 55"
+        standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
+        width: Kirigami.Units.gridUnit * 20
+
+        property var clientes: []
+        property int clienteSelecionadoId: -1
+
+        onOpened: {
+            clientes = clientController.listarClientes()
+        }
+
+        onAccepted: {
+            if (clienteSelecionadoId < 0) {
+                erroMsg.text = "Selecione um cliente PJ"
+                erroMsg.visible = true
+                return
+            }
+            // Define o cliente no pedido
+            var cliente = clientes[clienteSelecionadoId]
+            pdvController.definirCpf(cliente.cpf_cnpj)
+            // Dispara emissão NF-e 55
+            processando = true
+            pdvController.emitirNfe55(cliente.id, page.pagamentos)
+            clienteNfeDialog.close()
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            QQC2.Label { text: "Selecione o cliente PJ:"; font.bold: true }
+
+            ListView {
+                Layout.fillWidth: true
+                Layout.preferredHeight: Kirigami.Units.gridUnit * 10
+                model: clienteNfeDialog.clientes
+                clip: true
+                delegate: QQC2.RadioButton {
+                    text: modelData.nome + " (" + modelData.tipo + ")"
+                    checked: index === clienteNfeDialog.clienteSelecionadoId
+                    onClicked: clienteNfeDialog.clienteSelecionadoId = index
+                    Layout.fillWidth: true
                 }
             }
         }
