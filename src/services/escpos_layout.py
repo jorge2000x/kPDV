@@ -244,3 +244,72 @@ def conferencia_mesa(emitente_nome: str, mesa: str, pedido_id: int,
     parts.append(separador("=", codepage=codepage))
     parts.append(alimentacao(2))
     return b"".join(parts)
+
+
+# ---------- Fase 2: Relatório X/Z completo ----------
+
+def relatorio_turno_xz(
+    emitente_nome: str,
+    turno_id: int,
+    aberto_em: str,
+    fechado_em: str | None,
+    operador: str,
+    valor_inicial: str,
+    vendas_por_forma: list[tuple[str, str]],  # [(forma, valor)]
+    suprimentos: str,
+    sangrias: str,
+    dinheiro_esperado: str,
+    dinheiro_contado: str | None = None,
+    diferencas: list[tuple[str, str]] | None = None,  # [(forma, diferenca)]
+    cancelamentos: int = 0,
+    descontos: str = "R$ 0,00",
+    tipo: str = "X",
+    codepage: str = "cp860",
+) -> bytes:
+    """Gera relatório X (leitura parcial) ou Z (fechamento definitivo).
+
+    `vendas_por_forma`: lista de (forma, valor_formatado)
+    `diferencas`: lista de (forma, diferenca_formatada) para relatório Z
+    `tipo`: 'X' (parcial) ou 'Z' (definitivo)
+    """
+    parts = [inicializar(), codigo_pagina(codepage)]
+    titulo = f"RELATÓRIO {tipo} — FECHAMENTO DE CAIXA"
+    if tipo == "Z":
+        titulo += " (DEFINITIVO)"
+    parts.append(centralizar(emitente_nome, codepage))
+    parts.append(negrito(True))
+    parts.append(centralizar(titulo, codepage))
+    parts.append(negrito(False))
+    parts.append(separador("=", codepage=codepage))
+    parts.append(linha_simples(f"Turno: #{turno_id}", codepage))
+    parts.append(linha_simples(f"Aberto em: {aberto_em}", codepage))
+    if fechado_em:
+        parts.append(linha_simples(f"Fechado em: {fechado_em}", codepage))
+    parts.append(linha_simples(f"Operador: {operador}", codepage))
+    parts.append(linha_simples(f"Valor inicial: {valor_inicial}", codepage))
+    parts.append(separador("-", codepage=codepage))
+    parts.append(negrito(True))
+    parts.append(linha_simples("VENDAS POR FORMA:", codepage))
+    parts.append(negrito(False))
+    for forma, valor in vendas_por_forma:
+        parts.append(linha_simples(f"  {forma}: {valor}", codepage))
+    parts.append(linha_simples(f"Suprimentos: {suprimentos}", codepage))
+    parts.append(linha_simples(f"Sangrias: {sangrias}", codepage))
+    parts.append(separador("-", codepage=codepage))
+    parts.append(linha_simples(f"Dinheiro esperado: {dinheiro_esperado}", codepage))
+    if tipo == "Z" and dinheiro_contado is not None:
+        parts.append(linha_simples(f"Dinheiro contado: {dinheiro_contado}", codepage))
+    if cancelamentos > 0:
+        parts.append(linha_simples(f"Cancelamentos: {cancelamentos}", codepage))
+    if descontos != "R$ 0,00":
+        parts.append(linha_simples(f"Descontos: {descontos}", codepage))
+    if tipo == "Z" and diferencas:
+        parts.append(separador("-", codepage=codepage))
+        parts.append(negrito(True))
+        parts.append(linha_simples("CONFERÊNCIA POR FORMA:", codepage))
+        parts.append(negrito(False))
+        for forma, dif in diferencas:
+            parts.append(linha_simples(f"  {forma}: {dif}", codepage))
+    parts.append(separador("=", codepage=codepage))
+    parts.append(alimentacao(2))
+    return b"".join(parts)

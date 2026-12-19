@@ -172,6 +172,7 @@ class CaixaController(QObject):
             self.resumoAlterado.emit()
             # Backup automático ao fechar turno
             self._fazer_backup_automatico()
+            self._emitir_fechamento_automatico(turno_id)
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
 
@@ -207,13 +208,63 @@ class CaixaController(QObject):
             self.turnoAlterado.emit()
             self.resumoAlterado.emit()
             self._fazer_backup_automatico()
+            self._emitir_fechamento_automatico(turno_id)
             self.sucesso.emit("Turno fechado com conferência")
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
 
+    def _emitir_fechamento_automatico(self, turno_id: int):
+        """Enfileira o relatório Z automaticamente após fechar o turno."""
+        try:
+            from src.db.repos import config_emitente as config_repo
+            from src.db.repos import fila_impressao as fila_repo
+            from src.domain.dinheiro import formatar_brl
+            from src.services import escpos_layout as lay
+
+            cfg = config_repo.obter(self._conn)
+            resumo = caixa_repo.resumir_turno(self._conn, turno_id)
+            turno = caixa_repo.obter_turno(self._conn, turno_id)
+            formas_rows = self._conn.execute(
+                "SELECT * FROM caixa_fechamento_formas WHERE turno_id = ? ORDER BY forma",
+                (turno_id,),
+            ).fetchall()
+            vendas_formas = [
+                ("Dinheiro", formatar_brl(resumo.vendas_dinheiro_liquido)),
+                ("Cartão", formatar_brl(resumo.vendas_cartao)),
+                ("Pix", formatar_brl(resumo.vendas_pix)),
+                ("VR", formatar_brl(resumo.vendas_vr)),
+            ]
+            diferencas = [
+                (r["forma"].upper(),
+                 f"{formatar_brl(r['informado_centavos'])} ({'+' if r['diferenca_centavos'] >= 0 else ''}{formatar_brl(r['diferenca_centavos'])})")
+                for r in formas_rows
+            ]
+            bytes_rel = lay.relatorio_turno_xz(
+                emitente_nome=cfg.nome_fantasia or cfg.razao_social,
+                turno_id=turno_id,
+                aberto_em=turno.aberto_em or "",
+                fechado_em=turno.fechado_em or "",
+                operador="Operador",
+                valor_inicial=formatar_brl(resumo.valor_inicial),
+                vendas_por_forma=vendas_formas,
+                suprimentos=formatar_brl(resumo.suprimentos),
+                sangrias=formatar_brl(resumo.sangrias),
+                dinheiro_esperado=formatar_brl(resumo.dinheiro_esperado),
+                dinheiro_contado=formatar_brl(turno.valor_fechamento_informado_centavos or 0),
+                diferencas=diferencas,
+                cancelamentos=resumo.pedidos_cancelados,
+                descontos=formatar_brl(resumo.descontos),
+                tipo="Z",
+            )
+            fila_repo.enfileirar(self._conn, "caixa", bytes_rel)
+            self._disparar_impressao("caixa")
+        except Exception:
+            import logging
+            logging.getLogger("kpdv").warning("Falha ao emitir relatório Z automático", exc_info=True)
+
     @Slot()
     def imprimirRelatorioX(self):
-        """Gera e enfileira relatório X (resumo do turno atual)."""
+        """Gera e enfileira relatório X (leitura parcial do turno atual)."""
         if self._conn is None or self._turno_atual_id is None:
             self.erro.emit("Nenhum turno aberto")
             return
@@ -224,25 +275,30 @@ class CaixaController(QObject):
             from src.domain.dinheiro import formatar_brl
             from src.services import escpos_layout as lay
 
-            config_repo.obter(self._conn)  # valida config
+            cfg = config_repo.obter(self._conn)
             resumo = caixa_repo.resumir_turno(self._conn, self._turno_atual_id)
             turno = caixa_repo.obter_turno(self._conn, self._turno_atual_id)
-            linhas = [
-                ("Turno", f"#{self._turno_atual_id}"),
-                ("Aberto em", turno.aberto_em or ""),
-                ("", ""),
-                ("Vendas em dinheiro", formatar_brl(resumo.vendas_dinheiro_liquido)),
-                ("Vendas em cartão", formatar_brl(resumo.vendas_cartao)),
-                ("Vendas em Pix", formatar_brl(resumo.vendas_pix)),
-                ("Vendas em VR", formatar_brl(resumo.vendas_vr)),
-                ("Suprimentos", formatar_brl(resumo.suprimentos)),
-                ("Sangrias", formatar_brl(resumo.sangrias)),
-                ("", ""),
-                ("Dinheiro esperado", formatar_brl(resumo.dinheiro_esperado)),
-                ("Notas autorizadas", str(resumo.notas_emitidas)),
-                ("Notas em contingência", str(resumo.notas_contingencia)),
+            vendas_formas = [
+                ("Dinheiro", formatar_brl(resumo.vendas_dinheiro_liquido)),
+                ("Cartão", formatar_brl(resumo.vendas_cartao)),
+                ("Pix", formatar_brl(resumo.vendas_pix)),
+                ("VR", formatar_brl(resumo.vendas_vr)),
             ]
-            bytes_rel = lay.relatorio_x("RELATÓRIO X — LEITURA PARCIAL", linhas)
+            bytes_rel = lay.relatorio_turno_xz(
+                emitente_nome=cfg.nome_fantasia or cfg.razao_social,
+                turno_id=self._turno_atual_id,
+                aberto_em=turno.aberto_em or "",
+                fechado_em=None,
+                operador="Operador",
+                valor_inicial=formatar_brl(resumo.valor_inicial),
+                vendas_por_forma=vendas_formas,
+                suprimentos=formatar_brl(resumo.suprimentos),
+                sangrias=formatar_brl(resumo.sangrias),
+                dinheiro_esperado=formatar_brl(resumo.dinheiro_esperado),
+                cancelamentos=resumo.pedidos_cancelados,
+                descontos=formatar_brl(resumo.descontos),
+                tipo="X",
+            )
             fila_repo.enfileirar(self._conn, "caixa", bytes_rel)
             self.sucesso.emit("Relatório X enfileirado para impressão")
             self._disparar_impressao("caixa")
@@ -261,42 +317,41 @@ class CaixaController(QObject):
             from src.domain.dinheiro import formatar_brl
             from src.services import escpos_layout as lay
 
-            config_repo.obter(self._conn)
+            cfg = config_repo.obter(self._conn)
             resumo = caixa_repo.resumir_turno(self._conn, turno_id)
             turno = caixa_repo.obter_turno(self._conn, turno_id)
-            # Busca fechamento por formas
             formas_rows = self._conn.execute(
                 "SELECT * FROM caixa_fechamento_formas WHERE turno_id = ? ORDER BY forma",
                 (turno_id,),
             ).fetchall()
-            linhas = [
-                ("Turno", f"#{turno_id}"),
-                ("Aberto em", turno.aberto_em or ""),
-                ("Fechado em", turno.fechado_em or ""),
-                ("", ""),
-                ("Vendas em dinheiro", formatar_brl(resumo.vendas_dinheiro_liquido)),
-                ("Vendas em cartão", formatar_brl(resumo.vendas_cartao)),
-                ("Vendas em Pix", formatar_brl(resumo.vendas_pix)),
-                ("Vendas em VR", formatar_brl(resumo.vendas_vr)),
-                ("Suprimentos", formatar_brl(resumo.suprimentos)),
-                ("Sangrias", formatar_brl(resumo.sangrias)),
-                ("", ""),
-                ("Dinheiro esperado", formatar_brl(resumo.dinheiro_esperado)),
-                ("Dinheiro contado", formatar_brl(turno.valor_fechamento_informado_centavos or 0)),
-                ("Diferença", formatar_brl(
-                    (turno.valor_fechamento_informado_centavos or 0) - resumo.dinheiro_esperado
-                )),
-                ("", ""),
-                ("--- Conference por forma ---", ""),
+            vendas_formas = [
+                ("Dinheiro", formatar_brl(resumo.vendas_dinheiro_liquido)),
+                ("Cartão", formatar_brl(resumo.vendas_cartao)),
+                ("Pix", formatar_brl(resumo.vendas_pix)),
+                ("VR", formatar_brl(resumo.vendas_vr)),
             ]
-            for r in formas_rows:
-                dif = r["diferenca_centavos"]
-                sinal = "+" if dif > 0 else ""
-                linhas.append((
-                    r["forma"].upper(),
-                    f"{formatar_brl(r['informado_centavos'])} ({sinal}{formatar_brl(dif)})",
-                ))
-            bytes_rel = lay.relatorio_x("RELATÓRIO Z — FECHAMENTO DEFINITIVO", linhas)
+            diferencas = [
+                (r["forma"].upper(),
+                 f"{formatar_brl(r['informado_centavos'])} ({'+' if r['diferenca_centavos'] >= 0 else ''}{formatar_brl(r['diferenca_centavos'])})")
+                for r in formas_rows
+            ]
+            bytes_rel = lay.relatorio_turno_xz(
+                emitente_nome=cfg.nome_fantasia or cfg.razao_social,
+                turno_id=turno_id,
+                aberto_em=turno.aberto_em or "",
+                fechado_em=turno.fechado_em or "",
+                operador="Operador",
+                valor_inicial=formatar_brl(resumo.valor_inicial),
+                vendas_por_forma=vendas_formas,
+                suprimentos=formatar_brl(resumo.suprimentos),
+                sangrias=formatar_brl(resumo.sangrias),
+                dinheiro_esperado=formatar_brl(resumo.dinheiro_esperado),
+                dinheiro_contado=formatar_brl(turno.valor_fechamento_informado_centavos or 0),
+                diferencas=diferencas,
+                cancelamentos=resumo.pedidos_cancelados,
+                descontos=formatar_brl(resumo.descontos),
+                tipo="Z",
+            )
             fila_repo.enfileirar(self._conn, "caixa", bytes_rel)
             self.sucesso.emit("Relatório Z enfileirado para impressão")
             self._disparar_impressao("caixa")
