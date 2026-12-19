@@ -22,6 +22,7 @@ Rectangle {
     signal removerSolicitado(int row)
     signal quantidadeSolicitada(int row, real novaQtd)
     signal editarSolicitado(int row)
+    signal quantidadePersonalizadaSolicitada(int row)
 
     radius: Kirigami.Units.smallRadius
     color: Kirigami.Theme.backgroundColor
@@ -82,6 +83,10 @@ Rectangle {
                 font.bold: true
                 Layout.preferredWidth: Kirigami.Units.gridUnit * 4
                 horizontalAlignment: Text.AlignHCenter
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: root.quantidadePersonalizadaSolicitada(root.row)
+                }
             }
             QQC2.Button {
                 text: "+"

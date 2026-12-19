@@ -80,6 +80,21 @@ Rectangle {
 
     MouseArea {
         anchors.fill: parent
+        onPressed: {
+            root.color = Kirigami.Theme.highlightColor
+            root.opacity = 0.7
+        }
+        onReleased: {
+            root.color = Kirigami.Theme.backgroundColor
+            root.opacity = 1.0
+        }
         onClicked: root.clicado(root.produtoId)
+    }
+
+    Behavior on color {
+        ColorAnimation { duration: 100 }
+    }
+    Behavior on opacity {
+        NumberAnimation { duration: 100 }
     }
 }

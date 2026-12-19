@@ -133,6 +133,19 @@ Kirigami.ScrollablePage {
                 visible: page.multiplicador !== 1.0
                 color: Kirigami.Theme.highlightColor
             }
+            QQC2.TextField {
+                id: multiplicadorField
+                placeholderText: "Qtd (F2)"
+                inputMethodHints: Qt.ImhFormattedNumbersOnly
+                Layout.preferredWidth: Kirigami.Units.gridUnit * 5
+                onAccepted: {
+                    var val = parseFloat(text.replace(",", "."))
+                    if (!isNaN(val) && val > 0) {
+                        page.multiplicador = val
+                        text = ""
+                    }
+                }
+            }
             QQC2.Button {
                 text: "Qtd"
                 icon.name: "input-keyboard"
@@ -284,6 +297,13 @@ Kirigami.ScrollablePage {
                                 carrinhoModel.alterarQuantidade(row, novaQtd)
                             }
                         }
+                        onQuantidadePersonalizadaSolicitada: function(row) {
+                            quantidadeDialog.rowAlvo = row
+                            quantidadeDialog.produtoNome = model.nome
+                            quantidadeDialog.unidade = model.unidade
+                            quantidadeDialog.modoDecimal = model.unidade === "KG"
+                            quantidadeDialog.open()
+                        }
                         onEditarSolicitado: function(row) {
                             itemDetalhesDialog.row = row
                             itemDetalhesDialog.itemNome = model.nome
@@ -401,12 +421,15 @@ Kirigami.ScrollablePage {
         id: quantidadeDialog
         property int produtoIdAlvo: -1
         onQuantidadeConfirmada: function(qtd) {
-            if (produtoIdAlvo > 0) {
+            if (rowAlvo >= 0) {
+                carrinhoModel.alterarQuantidade(rowAlvo, qtd)
+                rowAlvo = -1
+            } else if (produtoIdAlvo > 0) {
                 carrinhoModel.adicionar(produtoIdAlvo, qtd)
+                produtoIdAlvo = -1
             } else {
                 page.multiplicador = qtd
             }
-            produtoIdAlvo = -1
         }
     }
 
@@ -461,20 +484,32 @@ Kirigami.ScrollablePage {
     }
 
     // ─── Atalhos de teclado ───
-    Shortcut { sequence: "F2"; onActivated: quantidadeDialog.open() }
+    // F2: foca o campo de multiplicador (digite número + Enter)
+    Shortcut { sequence: "F2"; onActivated: multiplicadorField.forceActiveFocus() }
     Shortcut { sequence: "F4"; onActivated: page.focarBusca() }
     Shortcut { sequence: "/"; onActivated: page.focarBusca() }
     Shortcut { sequence: "F5"; onActivated: if (carrinhoModel.itensPendentesCozinha > 0) carrinhoModel.enviarParaCozinha() }
     Shortcut { sequence: "F6"; onActivated: if (pdvController.tipoPedido === "salao") pdvController.imprimirConferenciaMesa() }
     Shortcut { sequence: "F7"; onActivated: cpfDialog.open() }
-    Shortcut { sequence: "F8"; onActivated: if (carrinhoModel.totalItens > 0) applicationWindow().irPara("FechamentoPage.qml") }
+    // F8: verifica pendências da cozinha antes de fechar
+    Shortcut { sequence: "F8"; onActivated: {
+        if (carrinhoModel.totalItens > 0) {
+            if (pdvController.tipoPedido === "salao" && carrinhoModel.itensPendentesCozinha > 0) {
+                pendenteDialog.open()
+            } else {
+                applicationWindow().irPara("FechamentoPage.qml")
+            }
+        }
+    } }
     Shortcut { sequence: "F9"; onActivated: descontoDialog.open() }
     Shortcut { sequence: "F10"; onActivated: pdvController.alternarTaxaServico(!carrinhoModel.taxaServicoAtiva) }
+    // Esc: limpa busca; se vazia, reseta multiplicador
     Shortcut { sequence: "Esc"; onActivated: {
         if (searchField.text.length > 0) {
             searchField.text = ""
         } else {
             page.multiplicador = 1.0
+            multiplicadorField.text = ""
         }
     } }
 

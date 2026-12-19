@@ -9,6 +9,7 @@ QQC2.Dialog {
     property string produtoNome: ""
     property string unidade: "UN"
     property bool modoDecimal: false  // true para KG
+    property int rowAlvo: -1  // -1 = multiplicador global, >=0 = linha do carrinho
 
     title: "Quantidade"
     standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
