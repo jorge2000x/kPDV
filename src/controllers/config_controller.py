@@ -211,8 +211,9 @@ class ConfigController(QObject):
         try:
             self._exigir_permissao("restaurar_backup", caminho_arquivo)
             from pathlib import Path
-            from src.services import backup_service
+
             from src import config
+            from src.services import backup_service
 
             arquivo = Path(caminho_arquivo)
             if not arquivo.exists():
@@ -308,8 +309,8 @@ class ConfigController(QObject):
             return None
         try:
             self._exigir_permissao("exportar_relatorios")
-            from src.db.repos import relatorios_repo
             from src import config
+            from src.db.repos import relatorios_repo
             caminho = config.data_dir() / "relatorios" / "faturamento.csv"
             caminho.parent.mkdir(parents=True, exist_ok=True)
             relatorios_repo.exportar_csv_faturamento(self._conn, str(caminho))
