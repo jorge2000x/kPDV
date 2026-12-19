@@ -160,3 +160,62 @@ def _row_para_turno(row: sqlite3.Row) -> Turno:
         status=row["status"],
         observacao_fechamento=row["observacao_fechamento"] if "observacao_fechamento" in row.keys() else None,  # noqa: SIM118 — sqlite3.Row não suporta `in` direto
     )
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Extrato e histórico
+# ─────────────────────────────────────────────────────────────────────────────
+
+def listar_movimentos_turno(conn: sqlite3.Connection, turno_id: int) -> list[dict]:
+    """Lista sangrias e suprimentos do turno em ordem cronológica."""
+    rows = conn.execute(
+        """SELECT tipo, valor_centavos, motivo, criado_em
+           FROM caixa_movimentos WHERE turno_id = ? ORDER BY criado_em""",
+        (turno_id,),
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def listar_despesas_turno(conn: sqlite3.Connection, turno_id: int) -> list[dict]:
+    """Lista despesas do turno em ordem cronológica."""
+    rows = conn.execute(
+        """SELECT categoria, descricao, valor_centavos, pago_em
+           FROM despesas_caixa WHERE turno_id = ? ORDER BY pago_em""",
+        (turno_id,),
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def listar_turnos_fechados(conn: sqlite3.Connection, limite: int = 15) -> list[dict]:
+    """Lista os últimos turnos fechados com diferença."""
+    rows = conn.execute(
+        """SELECT ct.id, ct.aberto_em, ct.fechado_em, ct.valor_inicial_centavos,
+                  ct.valor_fechamento_informado_centavos, u.nome AS operador
+           FROM caixa_turnos ct
+           LEFT JOIN usuarios u ON u.id = ct.usuario_fechamento_id
+           WHERE ct.status = 'fechado'
+           ORDER BY ct.fechado_em DESC LIMIT ?""",
+        (limite,),
+    ).fetchall()
+    resultado = []
+    for r in rows:
+        resumo = resumir_turno(conn, r["id"])
+        informado = r["valor_fechamento_informado_centavos"] or 0
+        diferenca = informado - resumo.dinheiro_esperado
+        resultado.append({
+            "id": r["id"],
+            "aberto_em": r["aberto_em"],
+            "fechado_em": r["fechado_em"],
+            "operador": r["operador"] or "—",
+            "diferenca_centavos": diferenca,
+        })
+    return resultado
+
+
+def pedidos_abertos_contagem(conn: sqlite3.Connection, turno_id: int) -> int:
+    """Retorna quantidade de pedidos ainda abertos no turno."""
+    row = conn.execute(
+        "SELECT COUNT(*) AS n FROM pedidos WHERE turno_id = ? AND status = 'aberto'",
+        (turno_id,),
+    ).fetchone()
+    return row["n"] if row else 0

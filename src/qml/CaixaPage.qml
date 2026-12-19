@@ -10,6 +10,19 @@ Kirigami.ScrollablePage {
     id: page
     title: "Caixa"
 
+    property var extrato: []
+    property var historico: []
+
+    function carregarExtrato() {
+        if (caixaController.turnoAtualId) {
+            extrato = caixaController.listarExtrato(caixaController.turnoAtualId)
+        }
+    }
+
+    function carregarHistorico() {
+        historico = caixaController.listarHistoricoTurnos()
+    }
+
     function parseCentavos(texto) {
         var limpo = (texto || "").replace(/\./g, "").replace(",", ".").trim()
         var num = parseFloat(limpo)
@@ -19,6 +32,10 @@ Kirigami.ScrollablePage {
     function formatarBRL(centavos) {
         var v = (Number(centavos || 0) / 100).toFixed(2).replace(".", ",")
         return "R$ " + v.replace(/\B(?=(\d{3})+(?!\d))/g, ".")
+    }
+
+    Component.onCompleted: {
+        page.carregarHistorico()
     }
 
     Kirigami.InlineMessage {
@@ -280,9 +297,100 @@ Kirigami.ScrollablePage {
                 }
             }
         }
-    }
+        // ─── Extrato do turno ───
+        FormCard.FormCard {
+            Layout.fillWidth: true
+            visible: caixaController.turnoAberto
+            title: "Extrato do turno"
 
-    // ─── Diálogo de contagem de cédulas ───
+            ListView {
+                Layout.fillWidth: true
+                Layout.preferredHeight: Kirigami.Units.gridUnit * 8
+                model: page.extrato
+                clip: true
+                delegate: RowLayout {
+                    QQC2.Label {
+                        text: modelData.data
+                        Layout.preferredWidth: Kirigami.Units.gridUnit * 10
+                        font.pixelSize: Kirigami.Units.gridUnit * 0.8
+                        color: Kirigami.Theme.disabledTextColor
+                    }
+                    QQC2.Label {
+                        text: modelData.sinal + " " + modelData.tipo
+                        Layout.preferredWidth: Kirigami.Units.gridUnit * 6
+                        font.bold: true
+                        color: modelData.sinal === "+" ? Kirigami.Theme.positiveTextColor : Kirigami.Theme.negativeTextColor
+                    }
+                    QQC2.Label {
+                        text: modelData.descricao
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                    }
+                    QQC2.Label {
+                        text: page.formatarBRL(modelData.valor)
+                        Layout.alignment: Qt.AlignRight
+                        font.bold: true
+                    }
+                }
+            }
+
+            QQC2.Button {
+                text: "Atualizar extrato"
+                icon.name: "view-refresh"
+                Layout.fillWidth: true
+                onClicked: page.carregarExtrato()
+            }
+        }
+
+        // ─── Histórico de turnos ───
+        FormCard.FormCard {
+            Layout.fillWidth: true
+            title: "Últimos turnos fechados"
+
+            ListView {
+                Layout.fillWidth: true
+                Layout.preferredHeight: Kirigami.Units.gridUnit * 8
+                model: page.historico
+                clip: true
+                delegate: RowLayout {
+                    QQC2.Label {
+                        text: "#" + modelData.id
+                        Layout.preferredWidth: Kirigami.Units.gridUnit * 4
+                        font.bold: true
+                    }
+                    QQC2.Label {
+                        text: modelData.fechado_em
+                        Layout.preferredWidth: Kirigami.Units.gridUnit * 10
+                        font.pixelSize: Kirigami.Units.gridUnit * 0.8
+                    }
+                    QQC2.Label {
+                        text: modelData.operador
+                        Layout.fillWidth: true
+                    }
+                    QQC2.Label {
+                        text: (modelData.diferenca_centavos >= 0 ? "+" : "") + page.formatarBRL(modelData.diferenca_centavos)
+                        Layout.alignment: Qt.AlignRight
+                        font.bold: true
+                        color: modelData.diferenca_centavos === 0
+                            ? Kirigami.Theme.textColor
+                            : Kirigami.Theme.negativeTextColor
+                    }
+                    QQC2.Button {
+                        text: "Z"
+                        icon.name: "document-print"
+                        onClicked: caixaController.imprimirRelatorioZ(modelData.id)
+                    }
+                }
+            }
+
+            QQC2.Button {
+                text: "Atualizar histórico"
+                icon.name: "view-refresh"
+                Layout.fillWidth: true
+                onClicked: page.carregarHistorico()
+            }
+        }
+    }
     QQC2.Dialog {
         id: contagemDialog
         title: "Contagem de cédulas e moedas"
@@ -420,6 +528,11 @@ Kirigami.ScrollablePage {
         function onSucesso(msg) {
             sucessoMsg.text = msg
             sucessoMsg.visible = true
+            page.carregarExtrato()
+            page.carregarHistorico()
+        }
+        function onTurnoAlterado() {
+            page.carregarExtrato()
         }
     }
 }

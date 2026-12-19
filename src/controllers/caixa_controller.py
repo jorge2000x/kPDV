@@ -419,6 +419,47 @@ class CaixaController(QObject):
     def refreshResumo(self, turno_id: int):
         self._atualizar_resumo(turno_id)
 
+    @Slot(int, result="QVariant")
+    def listarExtrato(self, turno_id: int):
+        """Retorna extrato cronológico do turno (movimentos + despesas)."""
+        if self._conn is None:
+            return []
+        movs = caixa_repo.listar_movimentos_turno(self._conn, turno_id)
+        despesas = caixa_repo.listar_despesas_turno(self._conn, turno_id)
+        items = []
+        for m in movs:
+            items.append({
+                "tipo": m["tipo"],
+                "descricao": m["motivo"],
+                "valor": m["valor_centavos"],
+                "data": m["criado_em"],
+                "sinal": "+" if m["tipo"] == "suprimento" else "-",
+            })
+        for d in despesas:
+            items.append({
+                "tipo": "despesa",
+                "descricao": f"[{d['categoria']}] {d['descricao']}",
+                "valor": d["valor_centavos"],
+                "data": d["pago_em"],
+                "sinal": "-",
+            })
+        # Ordena por data
+        items.sort(key=lambda x: x["data"])
+        return items
+
+    @Slot(result="QVariant")
+    def listarHistoricoTurnos(self):
+        """Retorna os últimos turnos fechados com diferença."""
+        if self._conn is None:
+            return []
+        return caixa_repo.listar_turnos_fechados(self._conn, limite=15)
+
+    @Slot(int, result=int)
+    def pedidosAbertosContagem(self, turno_id: int) -> int:
+        if self._conn is None:
+            return 0
+        return caixa_repo.pedidos_abertos_contagem(self._conn, turno_id)
+
     # ---------- Properties ----------
 
     @Property(bool, notify=turnoAlterado)
