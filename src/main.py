@@ -174,8 +174,9 @@ def main() -> int:
                 worker = ImpressaoWorker(str(config.db_path()), destino, transporte)
                 from PySide6.QtCore import QThreadPool
                 QThreadPool.globalInstance().start(worker)
-        except Exception:
-            pass
+        except Exception as e:  # noqa: BLE001 — timer não pode crashar o app
+            import logging
+            logging.getLogger("kpdv").warning(f"Falha no timer de impresión: {e}")
     impressao_timer.timeout.connect(processar_fila_impressao)
     impressao_timer.start()
 

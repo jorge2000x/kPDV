@@ -214,8 +214,8 @@ class EmitirNfceWorker(QRunnable):
                     notas_repo.atualizar_rejeitada(
                         conn, self._nota_id, cstat="LOCAL", motivo=str(e)
                     )
-                except Exception:
-                    pass
+                except Exception as e:  # noqa: BLE001 — worker não pode crashar
+                    logger.warning(f"Falha ao marcar nota como rejeitada: {e}")
             self.signals.erro.emit(str(e))
         finally:
             conn.close()
@@ -268,7 +268,7 @@ class EmitirNfceWorker(QRunnable):
                 consumer_doc=payload.get("consumidor", {}).get("cpfCnpj") if payload.get("consumidor") else None,
             )
             fila_repo.enfileirar(conn, "caixa", bytes_danfe)
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 — qualquer falha ao enfileirar DANFE é logada
             logger.warning(f"Falha ao enfileirar DANFE: {e}")
 
 

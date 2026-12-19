@@ -160,21 +160,22 @@ def obter_produto(conn: sqlite3.Connection, produto_id: int) -> Produto:
 
 
 def _row_para_produto(row: sqlite3.Row) -> Produto:
+    d = dict(row)
     return Produto(
-        id=row["id"], categoria_id=row["categoria_id"], nome=row["nome"],
-        preco_centavos=row["preco_centavos"], ativo=bool(row["ativo"]),
-        codigo_interno=row["codigo_interno"], codigo_barras=row["codigo_barras"],
-        unidade=row["unidade"], ncm=row["ncm"], cfop=row["cfop"],
-        csosn_ou_cst=row["csosn_ou_cst"],
-        cest=row.get("cest", None),
-        origem=row.get("origem", 0),
-        aliquota_icms=row.get("aliquota_icms", 0.0),
-        aliquota_pis=row.get("aliquota_pis", 0.0),
-        aliquota_cofins=row.get("aliquota_cofins", 0.0),
-        cst_ibs_cbs=row.get("cst_ibs_cbs", None),
-        c_class_trib=row.get("c_class_trib", None),
-        aliquota_ibs=row.get("aliquota_ibs", 0.0),
-        aliquota_cbs=row.get("aliquota_cbs", 0.0),
+        id=d["id"], categoria_id=d["categoria_id"], nome=d["nome"],
+        preco_centavos=d["preco_centavos"], ativo=bool(d["ativo"]),
+        codigo_interno=d["codigo_interno"], codigo_barras=d["codigo_barras"],
+        unidade=d["unidade"], ncm=d["ncm"], cfop=d["cfop"],
+        csosn_ou_cst=d["csosn_ou_cst"],
+        cest=d.get("cest"),
+        origem=d.get("origem", 0),
+        aliquota_icms=d.get("aliquota_icms", 0.0),
+        aliquota_pis=d.get("aliquota_pis", 0.0),
+        aliquota_cofins=d.get("aliquota_cofins", 0.0),
+        cst_ibs_cbs=d.get("cst_ibs_cbs"),
+        c_class_trib=d.get("c_class_trib"),
+        aliquota_ibs=d.get("aliquota_ibs", 0.0),
+        aliquota_cbs=d.get("aliquota_cbs", 0.0),
     )
 
 

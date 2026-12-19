@@ -191,8 +191,9 @@ class PdvController(QObject):
                         transporte = printer_service.transporte_por_config(tipo, destino)
                         worker = ImpressaoWorker(str(config.db_path()), setor, transporte)
                         self._threadpool.start(worker)
-                    except Exception:
-                        pass  # Transporte pode falhar — job fica na fila
+                    except Exception as e:  # noqa: BLE001 — worker deve não crashar a UI
+                        import logging
+                        logging.getLogger("kpdv").warning(f"Falha ao iniciar worker de impresión: {e}")
             self.pedidoAlterado.emit()
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))

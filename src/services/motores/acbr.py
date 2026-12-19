@@ -188,7 +188,7 @@ class AcbrMotor:
                 tamanho = ctypes.c_int(BUFFER_RETORNO)
                 self._lib.NFE_UltimoRetorno(buffer, ctypes.byref(tamanho))
                 return (0, buffer.value.decode("utf-8", errors="replace"))
-            except Exception:
+            except Exception:  # noqa: BLE001 — ctypes pode falhar de várias formas
                 return (0, "Erro ao ler último retorno")
 
     def _configurar_sessao(self, ini_path: str) -> None:
@@ -378,34 +378,33 @@ class AcbrMotor:
     def _payload_para_ini(self, payload: dict, contingencia: bool) -> str:
         """Converte o payload neutro para o formato INI da ACBrLib."""
         import tempfile
-        tmp = tempfile.NamedTemporaryFile(mode="w", suffix=".ini", delete=False)
-        tmp.write("[Geral]\nModelo=65\nVersao=4.00\n")
-        tmp.write("[Identificacao]\n")
-        tmp.write(f"numero={payload['numero']}\nserie={payload['serie']}\n")
-        tmp.write(f"ambiente={payload['ambiente']}\n")
-        if contingencia:
-            tmp.write("tpEmis=9\n")
-        tmp.write("[Emitente]\n")
-        for k, v in payload["emitente"].items():
-            tmp.write(f"{k}={v}\n")
-        tmp.write("[Destinatario]\n")
-        if payload.get("consumidor"):
-            tmp.write(f"CPF_CNPJ={payload['consumidor']['cpfCnpj']}\n")
-        else:
-            tmp.write("xNome=CONSUMIDOR NAO IDENTIFICADO\n")
-        for idx, item in enumerate(payload["itens"], 1):
-            tmp.write(f"[Produto{idx:03d}]\n")
-            tmp.write(f"cProd={item['cProd']}\nxProd={item['xProd']}\n")
-            tmp.write(f"NCM={item['NCM']}\nCFOP={item['CFOP']}\n")
-            tmp.write(f"uCom={item['uCom']}\nqCom={item['qCom']}\n")
-            tmp.write(f"vUnCom={item['vUnCom']}\nvProd={item['vProd']}\n")
-            tmp.write(f"[ICMS{idx:03d}]\nCSOSN={item.get('CSOSN/CST', '102')}\n")
-        tmp.write("[Total]\n")
-        for k, v in payload["totais"].items():
-            tmp.write(f"{k}={v}\n")
-        for idx, pg in enumerate(payload["pagamentos"], 1):
-            tmp.write(f"[pag{idx:03d}]\ntPag={pg['tPag']}\nvPag={pg['vPag']}\n")
-        tmp.close()
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".ini", delete=False) as tmp:
+            tmp.write("[Geral]\nModelo=65\nVersao=4.00\n")
+            tmp.write("[Identificacao]\n")
+            tmp.write(f"numero={payload['numero']}\nserie={payload['serie']}\n")
+            tmp.write(f"ambiente={payload['ambiente']}\n")
+            if contingencia:
+                tmp.write("tpEmis=9\n")
+            tmp.write("[Emitente]\n")
+            for k, v in payload["emitente"].items():
+                tmp.write(f"{k}={v}\n")
+            tmp.write("[Destinatario]\n")
+            if payload.get("consumidor"):
+                tmp.write(f"CPF_CNPJ={payload['consumidor']['cpfCnpj']}\n")
+            else:
+                tmp.write("xNome=CONSUMIDOR NAO IDENTIFICADO\n")
+            for idx, item in enumerate(payload["itens"], 1):
+                tmp.write(f"[Produto{idx:03d}]\n")
+                tmp.write(f"cProd={item['cProd']}\nxProd={item['xProd']}\n")
+                tmp.write(f"NCM={item['NCM']}\nCFOP={item['CFOP']}\n")
+                tmp.write(f"uCom={item['uCom']}\nqCom={item['qCom']}\n")
+                tmp.write(f"vUnCom={item['vUnCom']}\nvProd={item['vProd']}\n")
+                tmp.write(f"[ICMS{idx:03d}]\nCSOSN={item.get('CSOSN/CST', '102')}\n")
+            tmp.write("[Total]\n")
+            for k, v in payload["totais"].items():
+                tmp.write(f"{k}={v}\n")
+            for idx, pg in enumerate(payload["pagamentos"], 1):
+                tmp.write(f"[pag{idx:03d}]\ntPag={pg['tPag']}\nvPag={pg['vPag']}\n")
         return tmp.name
 
     def _ler_xml_gerado(self) -> str | None:
