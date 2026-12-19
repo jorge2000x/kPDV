@@ -5,57 +5,68 @@ import org.kde.kirigami as Kirigami
 import KPdv
 import "components"
 
-Kirigami.ScrollablePage {
+Kirigami.Page {
     id: page
     title: "Notas fiscais"
 
-    property string periodoSelecionado: "todos"  // todos, hoje, 7d, mes_atual, mes_anterior
-    property string modeloSelecionado: "todos"   // todos, 65, 55
+    property string periodoSelecionado: "todos"
+    property string modeloSelecionado: "todos"
 
     function formatarBRL(centavos) {
         var v = (Number(centavos || 0) / 100).toFixed(2).replace(".", ",")
         return "R$ " + v.replace(/\B(?=(\d{3})+(?!\d))/g, ".")
     }
 
-    Kirigami.InlineMessage {
-        id: erroMsg
-        visible: false
-        type: Kirigami.MessageType.Error
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.margins: Kirigami.Units.largeSpacing
+    function notificarSucesso(msg) {
+        applicationWindow().showPassiveNotification(msg, "short")
     }
 
-    Kirigami.InlineMessage {
-        id: sucessoMsg
-        visible: false
-        type: Kirigami.MessageType.Positive
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.margins: Kirigami.Units.largeSpacing
+    // ─── Actions no header ───
+    actions: [
+        Kirigami.Action {
+            text: "Exportar XMLs"
+            icon.name: "document-save-as"
+            onTriggered: exportDialog.open()
+        },
+        Kirigami.Action {
+            text: "Inutilizar"
+            icon.name: "edit-delete"
+            onTriggered: inutilizarDialog.open()
+        },
+        Kirigami.Action {
+            text: "Fechamento contador"
+            icon.name: "document-zip"
+            onTriggered: contadorDialog.open()
+        }
+    ]
+
+    // ─── Header: alertas persistentes ───
+    header: ColumnLayout {
+        Kirigami.InlineMessage {
+            visible: notasModel.numerosContingencia > 0
+            type: Kirigami.MessageType.Warning
+            text: notasModel.numerosContingencia + " nota(s) em contingência — transmissão pendente"
+            Layout.fillWidth: true
+            icon: Kirigami.Icon { source: "data-warning" }
+            actions: QQC2.Button {
+                text: "Transmitir todas"
+                icon.name: "network-transmit-receive"
+                onClicked: notasModel.transmitirContingencia()
+            }
+        }
+        Kirigami.InlineMessage {
+            id: erroMsg
+            visible: false
+            type: Kirigami.MessageType.Error
+            Layout.fillWidth: true
+            showCloseButton: true
+        }
     }
 
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: Kirigami.Units.largeSpacing
         spacing: Kirigami.Units.largeSpacing
-
-        // ─── Banner de contingência ───
-        Kirigami.InlineMessage {
-            id: contingenciaBanner
-            visible: notasModel.numerosContingencia > 0
-            type: Kirigami.MessageType.Warning
-            text: notasModel.numerosContingencia + " nota(s) em contingência — transmissão pendente"
-            Layout.fillWidth: true
-            icon: Kirigami.Icon { source: "data-warning" }
-            actions: RowLayout {
-                QQC2.Button {
-                    text: "Transmitir todas"
-                    icon.name: "network-transmit-receive"
-                    onClicked: notasModel.transmitirContingencia()
-                }
-            }
-        }
 
         // ─── Busca ───
         Kirigami.SearchField {
@@ -112,7 +123,7 @@ Kirigami.ScrollablePage {
         // ─── Filtros: período e modelo ───
         RowLayout {
             Layout.fillWidth: true
-            QQC2.Label { text: "Período:" }
+            QQC2.Label { text: "Período:"; font: Kirigami.Theme.smallFont }
             QQC2.ComboBox {
                 id: periodoCombo
                 model: ["Todos", "Hoje", "7 dias", "Mês atual", "Mês anterior"]
@@ -123,7 +134,7 @@ Kirigami.ScrollablePage {
                 }
             }
             Item { Layout.fillWidth: true }
-            QQC2.Label { text: "Modelo:" }
+            QQC2.Label { text: "Modelo:"; font: Kirigami.Theme.smallFont }
             QQC2.ComboBox {
                 id: modeloCombo
                 model: ["Todos", "NFC-e (65)", "NF-e (55)"]
@@ -150,7 +161,7 @@ Kirigami.ScrollablePage {
                 contentItem: ColumnLayout {
                     Layout.fillWidth: true
 
-                    // Linha 1: título + badge + valor
+                    // Linha 1: título + badge
                     RowLayout {
                         Layout.fillWidth: true
                         QQC2.Label {
@@ -159,26 +170,11 @@ Kirigami.ScrollablePage {
                             Layout.fillWidth: true
                             elide: Text.ElideRight
                         }
-                        // Badge de status com implicitWidth
-                        Rectangle {
-                            implicitWidth: statusLabel.implicitWidth + Kirigami.Units.largeSpacing
-                            implicitHeight: Kirigami.Units.gridUnit * 1.4
-                            radius: Kirigami.Units.smallSpacing
-                            color: {
-                                switch (model.status) {
-                                case "autorizada": return Kirigami.Theme.positiveBackgroundColor
-                                case "contingencia": return Kirigami.Theme.warningBackgroundColor
-                                case "rejeitada": return Kirigami.Theme.negativeBackgroundColor
-                                case "cancelada": return Kirigami.Theme.disabledBackgroundColor
-                                default: return Kirigami.Theme.backgroundColor
-                                }
-                            }
-                            QQC2.Label {
-                                id: statusLabel
-                                anchors.centerIn: parent
-                                text: model.status
-                                font: Kirigami.Theme.smallFont5
-                            }
+                        StatusBadge {
+                            text: model.status
+                            tone: model.status === "autorizada" ? "positive"
+                                : model.status === "contingencia" ? "warning"
+                                : model.status === "rejeitada" ? "negative" : "neutral"
                         }
                     }
 
@@ -190,7 +186,7 @@ Kirigami.ScrollablePage {
                         Layout.fillWidth: true
                     }
 
-                    // Linha 3: motivo SEFAZ (se rejeitada) ou tempo de contingência
+                    // Linha 3: motivo SEFAZ ou contingência
                     RowLayout {
                         visible: model.status === "rejeitada" && model.motivoSefaz.length > 0
                         Kirigami.Icon {
@@ -230,6 +226,7 @@ Kirigami.ScrollablePage {
                         QQC2.ToolButton {
                             icon.name: "view-formatted-text"
                             ToolTip.text: "Detalhes"
+                            Accessible.name: "Ver detalhes da nota"
                             onClicked: {
                                 detalhesDialog.notaId = model.id
                                 detalhesDialog.numero = model.numero
@@ -243,17 +240,20 @@ Kirigami.ScrollablePage {
                         QQC2.ToolButton {
                             icon.name: "document-print"
                             ToolTip.text: "Reimprimir DANFE"
+                            Accessible.name: "Reimprimir DANFE"
                             onClicked: notasController.reimprimirDanfe(model.id)
                         }
                         QQC2.ToolButton {
                             icon.name: "view-refresh"
                             ToolTip.text: "Reenviar"
+                            Accessible.name: "Reenviar nota"
                             visible: model.status === "contingencia" || model.status === "rejeitada"
                             onClicked: notasController.reenviarNota(model.id)
                         }
                         QQC2.ToolButton {
                             icon.name: "edit-delete"
                             ToolTip.text: "Cancelar"
+                            Accessible.name: "Cancelar nota"
                             visible: model.status === "autorizada"
                             onClicked: {
                                 cancelDialog.notaId = model.id
@@ -265,36 +265,19 @@ Kirigami.ScrollablePage {
             }
         }
 
-        // ─── Ações em lote ───
-        RowLayout {
+        // ─── Placeholder quando filtro vazio ───
+        Kirigami.PlaceholderMessage {
+            visible: notasModel.count === 0
             Layout.fillWidth: true
-            spacing: Kirigami.Units.smallSpacing
-
-            QQC2.Button {
-                text: "Exportar XMLs"
-                icon.name: "document-save-as"
-                Layout.fillWidth: true
-                onClicked: exportDialog.open()
-            }
-
-            QQC2.Button {
-                text: "Inutilizar numeração"
-                icon.name: "edit-delete"
-                Layout.fillWidth: true
-                onClicked: inutilizarDialog.open()
-            }
-
-            QQC2.Button {
-                text: "Fechamento contador"
-                icon.name: "document-zip"
-                Layout.fillWidth: true
-                onClicked: contadorDialog.open()
-            }
+            Layout.fillHeight: true
+            icon.name: "document-edit-sign"
+            text: "Nenhuma nota fiscal neste filtro"
+            explanation: "Ajuste os filtros ou realize uma venda"
         }
     }
 
     // ─── Diálogo de detalhes ───
-    QQC2.Dialog {
+    Kirigami.Dialog {
         id: detalhesDialog
         title: "Detalhes da nota"
         property int notaId: 0
@@ -303,14 +286,14 @@ Kirigami.ScrollablePage {
         property string status: ""
         property string chaveAcesso: ""
         property string motivoSefaz: ""
-        standardButtons: QQC2.Dialog.Close
-        width: Kirigami.Units.gridUnit * 20
+        standardButtons: Kirigami.Dialog.Close
+        preferredWidth: Kirigami.Units.gridUnit * 20
 
         ColumnLayout {
             Layout.fillWidth: true
             spacing: Kirigami.Units.largeSpacing
 
-            QQC2.Label { text: "NFC-e nº " + detalhesDialog.numero + " / série " + detalhesDialog.serie; font.bold: true }
+            Kirigami.Heading { level: 4; text: "NFC-e nº " + detalhesDialog.numero + " / série " + detalhesDialog.serie }
             QQC2.Label { text: "Status: " + detalhesDialog.status }
 
             QQC2.Label { text: "Chave de acesso:"; font.bold: true; visible: detalhesDialog.chaveAcesso.length > 0 }
@@ -320,16 +303,12 @@ Kirigami.ScrollablePage {
                     text: detalhesDialog.chaveAcesso
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
-                    font.family: "monospace"
-                    font: Kirigami.Theme.smallFont
+                    font: Kirigami.Theme.fixedWidthFont
                 }
                 QQC2.Button {
                     text: "Copiar"
                     icon.name: "edit-copy"
-                    onClicked: {
-                        // Copy to clipboard
-                        console.log("Chave copiada:", detalhesDialog.chaveAcesso)
-                    }
+                    onClicked: console.log("Chave copiada:", detalhesDialog.chaveAcesso)
                 }
             }
 
@@ -343,16 +322,14 @@ Kirigami.ScrollablePage {
         }
     }
 
-    // ─── Diálogo de cancelamento (corrigido: não fecha com texto inválido) ───
-    QQC2.Dialog {
+    // ─── Diálogo de cancelamento ───
+    Kirigami.Dialog {
         id: cancelDialog
         title: "Cancelar NFC-e"
         property int notaId: 0
-        standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
-        width: Kirigami.Units.gridUnit * 16
+        preferredWidth: Kirigami.Units.gridUnit * 16
 
-        // Desabilita OK enquanto justificativa < 15 chars
-        footer: QQC2.DialogButtonBox {
+        footer: Kirigami.DialogButtonBox {
             QQC2.Button {
                 text: "Cancelar nota"
                 enabled: justificativaField.text.trim().length >= 15
@@ -377,6 +354,7 @@ Kirigami.ScrollablePage {
             QQC2.Label {
                 text: "Justificativa (15–255 caracteres): "
                 + justificativaField.text.trim().length + "/15 — máx. 255"
+                font: Kirigami.Theme.smallFont
             }
             QQC2.TextArea {
                 id: justificativaField
@@ -389,11 +367,11 @@ Kirigami.ScrollablePage {
     }
 
     // ─── Diálogo de exportação ───
-    QQC2.Dialog {
+    Kirigami.Dialog {
         id: exportDialog
         title: "Exportar XMLs"
-        standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
-        width: Kirigami.Units.gridUnit * 16
+        standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+        preferredWidth: Kirigami.Units.gridUnit * 16
 
         onAccepted: {
             var mes = mesField.text.trim()
@@ -416,11 +394,11 @@ Kirigami.ScrollablePage {
     }
 
     // ─── Diálogo de inutilização ───
-    QQC2.Dialog {
+    Kirigami.Dialog {
         id: inutilizarDialog
         title: "Inutilizar numeração"
-        standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
-        width: Kirigami.Units.gridUnit * 16
+        standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+        preferredWidth: Kirigami.Units.gridUnit * 16
 
         onAccepted: {
             var serie = parseInt(serieField.text)
@@ -444,19 +422,18 @@ Kirigami.ScrollablePage {
     }
 
     // ─── Diálogo de fechamento do contador ───
-    QQC2.Dialog {
+    Kirigami.Dialog {
         id: contadorDialog
         title: "Fechamento do contador"
-        standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
-        width: Kirigami.Units.gridUnit * 16
+        standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+        preferredWidth: Kirigami.Units.gridUnit * 16
 
         onAccepted: {
             var mes = mesContadorField.text.trim()
             if (/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) {
                 var path = configController.fechamentoContador(mes)
                 if (path) {
-                    sucessoMsg.text = "ZIP gerado: " + path
-                    sucessoMsg.visible = true
+                    page.notificarSucesso("ZIP gerado: " + path)
                 }
             } else {
                 erroMsg.text = "Mês inválido. Use AAAA-MM"
@@ -465,7 +442,12 @@ Kirigami.ScrollablePage {
         }
 
         ColumnLayout {
-            QQC2.Label { text: "Gera ZIP com XMLs de venda, cancelamento e resumo CSV:"; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+            QQC2.Label {
+                text: "Gera ZIP com XMLs de venda, cancelamento e resumo CSV:"
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+                font: Kirigami.Theme.smallFont
+            }
             QQC2.TextField {
                 id: mesContadorField
                 placeholderText: "Mês (AAAA-MM)"
@@ -479,8 +461,7 @@ Kirigami.ScrollablePage {
         target: notasController
         function onErro(msg) { erroMsg.text = msg; erroMsg.visible = true }
         function onSucesso(msg) {
-            sucessoMsg.text = msg
-            sucessoMsg.visible = true
+            page.notificarSucesso(msg)
             notasModel.refresh()
         }
     }
