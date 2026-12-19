@@ -281,6 +281,74 @@ class AcbrMotor:
                 erro_de_rede=isinstance(e, (ConnectionError, TimeoutError)),
             )
 
+    def emitir_nfe55(self, payload: dict, *, contingencia: bool = False) -> ResultadoFiscal:
+        """Gera, assina e transmite a NF-e modelo 55 via ACBrLib."""
+        if not self.disponivel:
+            return ResultadoFiscal(
+                status=StatusNota.REJEITADA,
+                motivo_sefaz="ACBrLib não encontrada — configure KPDV_LIBS_DIR",
+                erro_de_rede=False,
+            )
+        try:
+            self.carregar()
+            self._inicializar_sessao()
+            ini_path = self._payload_nfe55_para_ini(payload, contingencia)
+            self._configurar_sessao(ini_path)
+
+            for func_name in ("NFE_LimparLista", "NFE_CarregarINI"):
+                args = (ini_path.encode(),) if func_name == "NFE_CarregarINI" else ()
+                ret = self._chamar(func_name, *args)
+                if ret != 0:
+                    _, msg = self._ultimo_retorno()
+                    return ResultadoFiscal(
+                        status=StatusNota.REJEITADA,
+                        motivo_sefaz=f"Falha em {func_name}: {msg}",
+                    )
+
+            if self._chamar("NFE_Assinar") != 0:
+                _, msg = self._ultimo_retorno()
+                return ResultadoFiscal(
+                    status=StatusNota.REJEITADA,
+                    motivo_sefaz=f"Falha na assinatura: {msg}",
+                )
+
+            if contingencia:
+                return ResultadoFiscal(
+                    status=StatusNota.CONTINGENCIA,
+                    xml=self._ler_xml_gerado_nfe55(payload),
+                    erro_de_rede=True,
+                )
+
+            resultado = self._chamar("NFE_Enviar", 1, 0, 1)
+            _, msg = self._ultimo_retorno()
+            if resultado == 0 and _CSTAT_AUTORIZADA.search(msg):
+                return ResultadoFiscal(
+                    status=StatusNota.AUTORIZADA,
+                    codigo_status_sefaz="100",
+                    motivo_sefaz=msg,
+                    xml=self._ler_xml_gerado_nfe55(payload),
+                )
+            elif _CSTAT_CONTINGENCIA.search(msg):
+                return ResultadoFiscal(
+                    status=StatusNota.CONTINGENCIA,
+                    motivo_sefaz=msg,
+                    xml=self._ler_xml_gerado_nfe55(payload),
+                    erro_de_rede=True,
+                )
+            return ResultadoFiscal(
+                status=StatusNota.REJEITADA,
+                codigo_status_sefaz=str(resultado),
+                motivo_sefaz=msg,
+            )
+        except AcbrLibError as e:
+            return ResultadoFiscal(status=StatusNota.REJEITADA, motivo_sefaz=str(e))
+        except Exception as e:  # noqa: BLE001
+            return ResultadoFiscal(
+                status=StatusNota.REJEITADA,
+                motivo_sefaz=str(e),
+                erro_de_rede=isinstance(e, (ConnectionError, TimeoutError)),
+            )
+
     def transmitir_contingencia(self, xml: str) -> ResultadoFiscal:
         """Reenvia uma NFC-e em contingência."""
         import tempfile
@@ -420,6 +488,76 @@ class AcbrMotor:
             for idx, pg in enumerate(payload["pagamentos"], 1):
                 tmp.write(f"[pag{idx:03d}]\ntPag={pg['tPag']}\nvPag={pg['vPag']}\n")
         return tmp.name
+
+    def _payload_nfe55_para_ini(self, payload: dict, contingencia: bool) -> str:
+        """Converte o payload NF-e 55 para o formato INI da ACBrLib."""
+        import tempfile
+        dest = payload["destinatario"]
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".ini", delete=False) as tmp:
+            tmp.write("[Geral]\nModelo=55\nVersao=4.00\n")
+            tmp.write("[Identificacao]\n")
+            tmp.write(f"numero={payload['numero']}\nserie={payload['serie']}\n")
+            tmp.write(f"ambiente={payload['ambiente']}\n")
+            if contingencia:
+                tmp.write("tpEmis=9\n")
+            tmp.write("[Emitente]\n")
+            for k, v in payload["emitente"].items():
+                tmp.write(f"{k}={v}\n")
+            tmp.write("[Destinatario]\n")
+            tmp.write(f"CPF_CNPJ={dest['cpfCnpj']}\n")
+            tmp.write(f"xNome={dest['nome']}\n")
+            tmp.write(f"indIEDest={dest['indIEDest']}\n")
+            if dest.get("inscricaoEstadual"):
+                tmp.write(f"IE={dest['inscricaoEstadual']}\n")
+            if dest.get("email"):
+                tmp.write(f"email={dest['email']}\n")
+            if dest.get("telefone"):
+                tmp.write(f"fone={dest['telefone']}\n")
+            tmp.write("[Endereco]\n")
+            if dest.get("logradouro"):
+                tmp.write(f"xLgr={dest['logradouro']}\n")
+            if dest.get("numero"):
+                tmp.write(f"nro={dest['numero']}\n")
+            if dest.get("complemento"):
+                tmp.write(f"xCpl={dest['complemento']}\n")
+            if dest.get("bairro"):
+                tmp.write(f"xBairro={dest['bairro']}\n")
+            if dest.get("cep"):
+                tmp.write(f"CEP={dest['cep']}\n")
+            if dest.get("municipio"):
+                tmp.write(f"xMun={dest['municipio']}\n")
+            if dest.get("codigoMunicipioIBGE"):
+                tmp.write(f"cMun={dest['codigoMunicipioIBGE']}\n")
+            if dest.get("uf"):
+                tmp.write(f"UF={dest['uf']}\n")
+            for idx, item in enumerate(payload["itens"], 1):
+                tmp.write(f"[Produto{idx:03d}]\n")
+                tmp.write(f"cProd={item['cProd']}\nxProd={item['xProd']}\n")
+                tmp.write(f"NCM={item['NCM']}\nCFOP={item['CFOP']}\n")
+                tmp.write(f"uCom={item['uCom']}\nqCom={item['qCom']}\n")
+                tmp.write(f"vUnCom={item['vUnCom']}\nvProd={item['vProd']}\n")
+                tmp.write(f"[ICMS{idx:03d}]\nCSOSN={item.get('CSOSN/CST', '102')}\n")
+            tmp.write("[Total]\n")
+            for k, v in payload["totais"].items():
+                tmp.write(f"{k}={v}\n")
+            for idx, pg in enumerate(payload["pagamentos"], 1):
+                tmp.write(f"[pag{idx:03d}]\ntPag={pg['tPag']}\nvPag={pg['vPag']}\n")
+        return tmp.name
+
+    def _ler_xml_gerado_nfe55(self, payload: dict) -> str | None:
+        """Lê o XML NF-e 55 gerado pela ACBrLib do diretório de salvamento."""
+        import logging
+        try:
+            from src import config
+            numero = payload.get("numero", 0)
+            serie = payload.get("serie", 0)
+            xml_dir = config.data_dir() / "xml" / __import__("datetime").datetime.now().strftime("%Y-%m")
+            xml_path = xml_dir / f"nfe55-{serie}-{numero}.xml"
+            if xml_path.exists():
+                return xml_path.read_text(encoding="utf-8")
+        except Exception as e:  # noqa: BLE001
+            logging.getLogger("kpdv").debug(f"Falha ao ler XML NF-e 55 gerado: {e}")
+        return None
 
     def _ler_xml_gerado(self, payload: dict) -> str | None:
         """Lê o XML gerado pela ACBrLib do diretório de salvamento."""

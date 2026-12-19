@@ -254,3 +254,223 @@ def montar_payload(
         consumidor=consumidor,
         contingencia=contingencia,
     )
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# NF-e modelo 55 (para empresas/eventos) — Fase 3
+# ─────────────────────────────────────────────────────────────────────────────
+
+@dataclass
+class DestinatarioNfe:
+    """Destinatário completo para NF-e modelo 55."""
+    cpf_cnpj: str
+    nome: str
+    indicador_ie: int  # 1=Contribuinte, 2=Isento, 9=Não contribuinte
+    inscricao_estadual: str | None = None
+    telefone: str | None = None
+    email: str | None = None
+    cep: str | None = None
+    logradouro: str | None = None
+    numero: str | None = None
+    complemento: str | None = None
+    bairro: str | None = None
+    municipio: str | None = None
+    codigo_municipio_ibge: str | None = None
+    uf: str = "PB"
+
+    def to_dict(self) -> dict:
+        return {
+            "cpfCnpj": self.cpf_cnpj,
+            "nome": self.nome,
+            "indIEDest": self.indicador_ie,
+            "inscricaoEstadual": self.inscricao_estadual,
+            "telefone": self.telefone,
+            "email": self.email,
+            "cep": self.cep,
+            "logradouro": self.logradouro,
+            "numero": self.numero,
+            "complemento": self.complemento,
+            "bairro": self.bairro,
+            "municipio": self.municipio,
+            "codigoMunicipioIBGE": self.codigo_municipio_ibge,
+            "uf": self.uf,
+        }
+
+
+@dataclass
+class PayloadNfe55:
+    """Payload para NF-e modelo 55."""
+    numero: int
+    serie: int
+    ambiente: int
+    emitente: dict
+    destinatario: DestinatarioNfe
+    itens: list[ItemFiscal]
+    pagamentos: list[PagamentoFiscal]
+    totais: dict
+    contingencia: bool = False
+    modelo: int = 55
+
+    def to_dict(self) -> dict:
+        def fmt(d: Decimal) -> str:
+            return f"{d:.2f}"
+        return {
+            "modelo": self.modelo,
+            "numero": self.numero,
+            "serie": self.serie,
+            "ambiente": self.ambiente,
+            "emitente": self.emitente,
+            "destinatario": self.destinatario.to_dict(),
+            "itens": [
+                {
+                    "nItem": i.n_item,
+                    "cProd": i.codigo,
+                    "cEAN": i.ean,
+                    "xProd": i.descricao,
+                    "NCM": i.ncm,
+                    "CEST": i.cest,
+                    "CFOP": i.cfop,
+                    "uCom": i.unidade,
+                    "qCom": str(i.quantidade),
+                    "vUnCom": fmt(i.valor_unitario),
+                    "vProd": fmt(i.valor_total + i.valor_desconto),
+                    "vDesc": fmt(i.valor_desconto),
+                    "CSOSN/CST": i.csosn_ou_cst,
+                    "aliquota_icms": i.aliquota_icms,
+                    "aliquota_pis": i.aliquota_pis,
+                    "aliquota_cofins": i.aliquota_cofins,
+                    **({"cst_ibs_cbs": i.cst_ibs_cbs, "c_class_trib": i.c_class_trib,
+                        "aliquota_ibs": i.aliquota_ibs, "aliquota_cbs": i.aliquota_cbs}
+                       if i.cst_ibs_cbs else {}),
+                }
+                for i in self.itens
+            ],
+            "pagamentos": [
+                {
+                    "tPag": p.t_pag,
+                    "vPag": fmt(p.valor),
+                    "vTroco": fmt(p.troco),
+                    "bandeira": p.bandeira,
+                    "autorizacao": p.autorizacao,
+                    "tpIntegra": p.tp_integra,
+                }
+                for p in self.pagamentos
+            ],
+            "totais": {k: fmt(v) for k, v in self.totais.items()},
+            "contingencia": self.contingencia,
+        }
+
+
+def montar_payload_nfe55(
+    emitente: dict,
+    destinatario: DestinatarioNfe,
+    numero: int,
+    serie: int,
+    ambiente: int,
+    itens_calc: list[ItemCalc],
+    produtos: list[dict],
+    desconto_total: int = 0,
+    taxa_servico_pct: Decimal | float | str | None = None,
+    pagamentos: list[pgto.Pagamento] | None = None,
+    contingencia: bool = False,
+) -> PayloadNfe55:
+    """Monta o payload para NF-e modelo 55 com destinatário completo.
+
+    Exige endereço completo do destinatário e IE ou indicador 9.
+    """
+    if not itens_calc:
+        raise ValidationError("pedido sem itens")
+    if len(produtos) != len(itens_calc):
+        raise ValidationError("lista de produtos deve ter o mesmo tamanho dos itens")
+
+    # Validação do destinatário para NF-e 55
+    digitos = "".join(c for c in destinatario.cpf_cnpj if c.isdigit())
+    if len(digitos) == 11 and not _validar_cpf(digitos):
+        raise ValidationError("CPF do destinatário inválido")
+    if len(digitos) == 14 and not _validar_cnpj(digitos):
+        raise ValidationError("CNPJ do destinatário inválido")
+    if len(digitos) not in (11, 14):
+        raise ValidationError(f"CPF/CNPJ do destinatário inválido: {destinatario.cpf_cnpj!r}")
+    destinatario.cpf_cnpj = digitos
+
+    # NF-e 55 exige endereço completo
+    if destinatario.indicador_ie != 9 and not destinatario.inscricao_estadual:
+        raise ValidationError(
+            "NF-e modelo 55 exige Inscrição Estadual ou indicador IE=9 (não contribuinte)"
+        )
+    if not destinatario.logradouro or not destinatario.numero or not destinatario.bairro:
+        raise ValidationError("NF-e modelo 55 exige endereço completo do destinatário")
+    if not destinatario.municipio or not destinatario.uf:
+        raise ValidationError("NF-e modelo 55 exige município e UF do destinatário")
+
+    # Reutiliza a lógica de itens e totais do NFC-e
+    totales: Totais = totais_mod.calcular(
+        itens_calc, desconto_total=desconto_total, taxa_servico_pct=taxa_servico_pct
+    )
+    rateios = ratear_desconto(itens_calc, desconto_total)
+
+    itens_fiscais: list[ItemFiscal] = []
+    for idx, (item, prod) in enumerate(zip(itens_calc, produtos)):
+        adicional_unit = sum(item.adicionais)
+        preco_com_adicionais = item.preco_unit + adicional_unit
+        valor_bruto = multiplicar_centavos(preco_com_adicionais, item.qtd)
+        desc_total_item = rateios[idx] + item.desconto
+        valor_liquido = max(0, valor_bruto - desc_total_item)
+        itens_fiscais.append(ItemFiscal(
+            n_item=idx + 1,
+            codigo=prod["codigo"],
+            ean=prod.get("ean", "SEM GTIN"),
+            descricao=prod["nome"],
+            ncm=prod["ncm"],
+            cest=prod.get("cest"),
+            cfop=prod["cfop"],
+            unidade=prod.get("unidade", "UN"),
+            quantidade=item.qtd,
+            valor_unitario=_reais(preco_com_adicionais),
+            valor_total=_reais(valor_liquido),
+            valor_desconto=_reais(desc_total_item),
+            csosn_ou_cst=prod["csosn_ou_cst"],
+            aliquota_icms=prod.get("aliquota_icms", 0.0),
+            aliquota_pis=prod.get("aliquota_pis", 0.0),
+            aliquota_cofins=prod.get("aliquota_cofins", 0.0),
+            cst_ibs_cbs=prod.get("cst_ibs_cbs"),
+            c_class_trib=prod.get("c_class_trib"),
+            aliquota_ibs=prod.get("aliquota_ibs"),
+            aliquota_cbs=prod.get("aliquota_cbs"),
+        ))
+
+    pagamentos_fiscais: list[PagamentoFiscal] = []
+    resultado_pgto = pgto.validar(pagamentos or [], totales.total)
+    troco_pendente = resultado_pgto.troco
+    for p in pagamentos or []:
+        troco_deste = Decimal(0)
+        if p.forma == "dinheiro" and troco_pendente > 0:
+            troco_deste = _reais(min(p.valor, troco_pendente))
+            troco_pendente -= min(p.valor, troco_pendente)
+        pagamentos_fiscais.append(PagamentoFiscal(
+            t_pag=pgto.TPAG[p.forma],
+            valor=_reais(p.valor),
+            troco=troco_deste,
+            bandeira=p.bandeira,
+            autorizacao=p.autorizacao,
+        ))
+
+    totais_dict = {
+        "vProd": _reais(totales.subtotal),
+        "vDesc": _reais(totales.desconto),
+        "vOutro": _reais(totales.taxa_servico),
+        "vNF": _reais(totales.total),
+    }
+
+    return PayloadNfe55(
+        numero=numero,
+        serie=serie,
+        ambiente=ambiente,
+        emitente=emitente,
+        destinatario=destinatario,
+        itens=itens_fiscais,
+        pagamentos=pagamentos_fiscais,
+        totais=totais_dict,
+        contingencia=contingencia,
+        modelo=55,
+    )

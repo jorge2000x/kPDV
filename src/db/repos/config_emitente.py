@@ -34,6 +34,9 @@ class ConfigEmitente:
     impressora_caixa_destino: str | None = None
     impressora_cozinha_tipo: str = "tcp"
     impressora_cozinha_destino: str | None = None
+    serie_nfe: int = 1
+    proximo_numero_nfe: int = 1
+    nfe_habilitada: int = 0
 
 
 _CAMPOS = [f.name for f in ConfigEmitente.__dataclass_fields__.values() if f.name != "id"]
@@ -102,5 +105,23 @@ def reservar_proximo_numero_nfce(conn: sqlite3.Connection) -> tuple[int, int]:
         serie, numero = row["serie_nfce"], row["proximo_numero_nfce"]
         conn.execute(
             "UPDATE config_emitente SET proximo_numero_nfce = proximo_numero_nfce + 1 WHERE id = 1"
+        )
+    return serie, numero
+
+
+def reservar_proximo_numero_nfe(conn: sqlite3.Connection) -> tuple[int, int]:
+    """Reserva (serie_nfe, proximo_numero_nfe) de forma atômica. Retorna os valores ANTES."""
+    with transaction(conn):
+        row = conn.execute(
+            "SELECT serie_nfe, proximo_numero_nfe FROM config_emitente WHERE id = 1"
+        ).fetchone()
+        if row is None:
+            _inserir_padrao(conn)
+            row = conn.execute(
+                "SELECT serie_nfe, proximo_numero_nfe FROM config_emitente WHERE id = 1"
+            ).fetchone()
+        serie, numero = row["serie_nfe"], row["proximo_numero_nfe"]
+        conn.execute(
+            "UPDATE config_emitente SET proximo_numero_nfe = proximo_numero_nfe + 1 WHERE id = 1"
         )
     return serie, numero
