@@ -1,0 +1,138 @@
+import QtQuick
+import QtQuick.Controls as QQC2
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+
+Rectangle {
+    id: root
+
+    property int itemId: -1
+    property int row: -1
+    property string nome: ""
+    property real qtd: 1.0
+    property string unidade: "UN"
+    property string precoUnitTexto: ""
+    property string subtotalTexto: ""
+    property string observacao: ""
+    property var adicionais: []
+    property bool enviadoCozinha: false
+    property int descontoCentavos: 0
+    property string descontoTexto: ""
+
+    signal removerSolicitado(int row)
+    signal quantidadeSolicitada(int row, real novaQtd)
+    signal editarSolicitado(int row)
+
+    radius: Kirigami.Units.smallRadius
+    color: Kirigami.Theme.backgroundColor
+    border.width: 1
+    border.color: Kirigami.Theme.disabledTextColor
+
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.margins: Kirigami.Units.smallSpacing
+        spacing: Kirigami.Units.smallSpacing
+
+        // Linha principal: nome + preço
+        RowLayout {
+            Layout.fillWidth: true
+            QQC2.Label {
+                text: root.nome
+                font.bold: true
+                Layout.fillWidth: true
+                elide: Text.ElideRight
+            }
+            QQC2.Label {
+                text: root.subtotalTexto
+                font.bold: true
+                color: Kirigami.Theme.highlightColor
+            }
+        }
+
+        // Linha de controles
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Kirigami.Units.smallSpacing
+
+            // Badge de status cozinha
+            Kirigami.InlineMessage {
+                visible: root.enviadoCozinha
+                type: Kirigami.MessageType.Positive
+                text: "Cozinha ✓"
+                Layout.preferredWidth: Kirigami.Units.gridUnit * 6
+            }
+            Kirigami.InlineMessage {
+                visible: !root.enviadoCozinha
+                type: Kirigami.MessageType.Information
+                text: "Pendente"
+                Layout.preferredWidth: Kirigami.Units.gridUnit * 6
+            }
+
+            Item { Layout.fillWidth: true }
+
+            // Controles de quantidade
+            QQC2.Button {
+                text: "−"
+                icon.name: "list-remove"
+                onClicked: root.quantidadeSolicitada(root.row, root.qtd - 1)
+                enabled: !root.enviadoCozinha
+            }
+            QQC2.Label {
+                text: root.qtd + (root.unidade !== "UN" ? " " + root.unidade : "")
+                font.bold: true
+                Layout.preferredWidth: Kirigami.Units.gridUnit * 4
+                horizontalAlignment: Text.AlignHCenter
+            }
+            QQC2.Button {
+                text: "+"
+                icon.name: "list-add"
+                onClicked: root.quantidadeSolicitada(root.row, root.qtd + 1)
+                enabled: !root.enviadoCozinha
+            }
+
+            // Botões de ação
+            QQC2.ToolButton {
+                icon.name: "edit"
+                onClicked: root.editarSolicitado(root.row)
+                ToolTip.text: "Editar item"
+            }
+            QQC2.ToolButton {
+                icon.name: "edit-delete"
+                onClicked: root.removerSolicitado(root.row)
+                ToolTip.text: "Cancelar item"
+            }
+        }
+
+        // Observação e adicionais
+        QQC2.Label {
+            visible: root.observacao.length > 0
+            text: "Obs: " + root.observacao
+            font.pixelSize: Kirigami.Units.gridUnit * 0.85
+            color: Kirigami.Theme.disabledTextColor
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+        }
+
+        RowLayout {
+            visible: root.adicionais.length > 0
+            Layout.fillWidth: true
+            Repeater {
+                model: root.adicionais
+                delegate: QQC2.Label {
+                    text: "+ " + modelData.nome
+                    font.pixelSize: Kirigami.Units.gridUnit * 0.85
+                    color: Kirigami.Theme.disabledTextColor
+                }
+            }
+        }
+
+        // Desconto do item
+        QQC2.Label {
+            visible: root.descontoCentavos > 0
+            text: "Desc: " + root.descontoTexto
+            font.pixelSize: Kirigami.Units.gridUnit * 0.85
+            color: Kirigami.Theme.negativeTextColor
+            Layout.fillWidth: true
+        }
+    }
+}
