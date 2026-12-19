@@ -257,13 +257,13 @@ def fechar_pedido(conn: sqlite3.Connection, pedido_id: int,
         if resultado.restante > 0:
             raise RegraDeNegocioError(f"pagamento insuficiente: restante {resultado.restante} centavos")
 
-        # Grava troco apenas uma vez — na última parcela em dinheiro
-        troco_pendente = resultado.troco
-        for p in pagamentos:
-            troco_deste = 0
-            if p.forma == "dinheiro" and troco_pendente > 0:
-                troco_deste = min(p.valor, troco_pendente)
-                troco_pendente -= troco_deste
+        # Grava troco apenas na ÚLTIMA parcela em dinheiro
+        ultimo_idx_dinheiro = max(
+            (i for i, p in enumerate(pagamentos) if p.forma == "dinheiro"),
+            default=-1,
+        )
+        for i, p in enumerate(pagamentos):
+            troco_deste = resultado.troco if i == ultimo_idx_dinheiro else 0
             conn.execute(
                 """INSERT INTO pagamentos
                    (pedido_id, forma, codigo_tpag, valor_centavos, troco_centavos, bandeira, codigo_autorizacao)
@@ -403,15 +403,9 @@ def juntar_mesas(conn: sqlite3.Connection, mesa_origem_id: int, mesa_destino_id:
         mesa_origem = mesas_repo.obter_mesa(conn, mesa_origem_id)
         mesa_destino = mesas_repo.obter_mesa(conn, mesa_destino_id)
         # Move itens do pedido origem para o destino (preserva impresso_cozinha)
+        # Adicionais ficam vinculados ao item_id, que não muda — nada a fazer
         conn.execute(
             "UPDATE itens_pedido SET pedido_id = ? WHERE pedido_id = ?",
-            (pedido_destino["id"], pedido_origem["id"]),
-        )
-        # Move adicionais dos itens movidos
-        conn.execute(
-            """UPDATE itens_pedido_adicionais SET item_id = (
-                   SELECT id FROM itens_pedido WHERE pedido_id = ? AND produto_id = itens_pedido_adicionais.item_id
-               ) WHERE item_id IN (SELECT id FROM itens_pedido WHERE pedido_id = ?)""",
             (pedido_destino["id"], pedido_origem["id"]),
         )
         # Cancela o pedido origem
@@ -469,15 +463,10 @@ def transferir_item(conn: sqlite3.Connection, item_id: int, pedido_destino_id: i
         ).fetchone()
         if destino is None:
             raise ResourceNotFoundError(f"pedido destino id={pedido_destino_id} não encontrado ou não aberto")
-        # Move o item
+        # Move o item (adicionais ficam vinculados ao item_id, que não muda)
         conn.execute(
             "UPDATE itens_pedido SET pedido_id = ? WHERE id = ?",
             (pedido_destino_id, item_id),
-        )
-        # Move adicionais do item
-        conn.execute(
-            "UPDATE itens_pedido_adicionais SET item_id = ? WHERE item_id = ?",
-            (item_id, item_id),  # No-op, mas mantém referência
         )
         # Grava histórico
         conn.execute(
@@ -533,6 +522,23 @@ def cancelar_item_pos_envio(conn: sqlite3.Connection, item_id: int,
         )
     # Recalcula FORA da transação
     recalcular(conn, item["pedido_id"])
+    # Estorna estoque se o pedido já foi fechado (estoque já baixado)
+    pedido_status = conn.execute(
+        "SELECT status FROM pedidos WHERE id = ?", (item["pedido_id"],)
+    ).fetchone()
+    if pedido_status and pedido_status["status"] == "fechado":
+        from src.db.repos import estoque_repo
+        from src.db.repos import produtos as produtos_repo
+        prod = produtos_repo.obter_produto(conn, item["produto_id"])
+        if prod is not None and prod.controla_estoque:
+            ficha = estoque_repo.obter_ficha_tecnica(conn, item["produto_id"])
+            for ft in ficha:
+                qtd_estorno = float(item["quantidade"]) * ft.quantidade * (1 + ft.fator_perda_pct / 100)
+                estoque_repo.registrar_movimentacao(
+                    conn, ft.insumo_id, "estorno_cancelamento", qtd_estorno,
+                    referencia_tipo="item", referencia_id=item_id,
+                    usuario_id=usuario_id, motivo=f"Cancelamento item #{item_id}",
+                )
     return {
             "item_id": item_id,
             "pedido_id": item["pedido_id"],

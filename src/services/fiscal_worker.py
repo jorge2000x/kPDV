@@ -197,6 +197,7 @@ class EmitirNfceWorker(QRunnable):
                 protocolo=resultado.protocolo or "",
                 url_qrcode=resultado.url_qrcode,
                 caminho_xml=str(xml_path) if xml_path else None,
+                autorizada_em=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             )
             self._enfileirar_danfe(conn, resultado, payload, pedido)
         elif resultado.status == StatusNota.CONTINGENCIA or resultado.erro_de_rede:
@@ -314,6 +315,7 @@ class ReenviarContingenciaWorker(QRunnable):
                         protocolo=resultado.protocolo or "",
                         url_qrcode=resultado.url_qrcode,
                         caminho_xml=str(xml_path),
+                        autorizada_em=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                     )
                     logger.info(f"Contingência {nota.id} autorizada")
                 else:
@@ -483,6 +485,7 @@ class EmitirNfe55Worker(QRunnable):
                 protocolo=resultado.protocolo or "",
                 url_qrcode=resultado.url_qrcode,
                 caminho_xml=str(xml_path) if xml_path else None,
+                autorizada_em=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             )
         elif resultado.status == StatusNota.CONTINGENCIA or resultado.erro_de_rede:
             xml_path = self._salvar_xml(resultado.xml, numero, serie, modelo=55)

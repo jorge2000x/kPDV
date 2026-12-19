@@ -26,6 +26,7 @@ class NotaFiscal:
     url_qrcode: str | None = None
     caminho_xml: str | None = None
     emitida_em: str | None = None
+    autorizada_em: str | None = None
     cancelada_em: str | None = None
     justificativa_cancelamento: str | None = None
     protocolo_cancelamento: str | None = None
@@ -77,14 +78,16 @@ def listar_notas(conn: sqlite3.Connection, status: str | None = None,
 
 
 def atualizar_autorizada(conn: sqlite3.Connection, nota_id: int, chave_acesso: str,
-                          protocolo: str, url_qrcode: str | None, caminho_xml: str) -> None:
+                          protocolo: str, url_qrcode: str | None, caminho_xml: str,
+                          autorizada_em: str | None = None) -> None:
     with transaction(conn):
         conn.execute(
             """UPDATE notas_fiscais SET status = 'autorizada', chave_acesso = ?,
                protocolo = ?, url_qrcode = ?, caminho_xml = ?,
+               autorizada_em = COALESCE(?,datetime('now','localtime')),
                codigo_status_sefaz = '100', motivo_sefaz = 'Autorizado o uso da NF-e',
                ultima_tentativa_em = datetime('now','localtime') WHERE id = ?""",
-            (chave_acesso, protocolo, url_qrcode, caminho_xml, nota_id),
+            (chave_acesso, protocolo, url_qrcode, caminho_xml, autorizada_em, nota_id),
         )
 
 
@@ -179,6 +182,7 @@ def _row_para_nota(row: sqlite3.Row) -> NotaFiscal:
         codigo_status_sefaz=row["codigo_status_sefaz"], motivo_sefaz=row["motivo_sefaz"],
         url_qrcode=row["url_qrcode"], caminho_xml=row["caminho_xml"],
         emitida_em=row["emitida_em"],
+        autorizada_em=row["autorizada_em"] if "autorizada_em" in keys else None,
         cancelada_em=row["cancelada_em"] if "cancelada_em" in keys else None,
         justificativa_cancelamento=row["justificativa_cancelamento"] if "justificativa_cancelamento" in keys else None,
         protocolo_cancelamento=row["protocolo_cancelamento"] if "protocolo_cancelamento" in keys else None,

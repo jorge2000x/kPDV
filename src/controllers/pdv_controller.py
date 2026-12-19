@@ -526,9 +526,17 @@ class PdvController(QObject):
         if self._conn is None or self._pedido_atual_id is None:
             return
         digitos = "".join(c for c in texto if c.isdigit())
-        if digitos and len(digitos) not in (11, 14):
-            self.erroOcorrido.emit("CPF/CNPJ inválido")
-            return
+        if digitos:
+            from src.domain.seguranca import validar_cnpj, validar_cpf
+            if len(digitos) == 11 and not validar_cpf(digitos):
+                self.erroOcorrido.emit("CPF inválido (dígito verificador incorreto)")
+                return
+            if len(digitos) == 14 and not validar_cnpj(digitos):
+                self.erroOcorrido.emit("CNPJ inválido (dígito verificador incorreto)")
+                return
+            if len(digitos) not in (11, 14):
+                self.erroOcorrido.emit("CPF/CNPJ inválido")
+                return
         pedidos_repo.definir_cliente_doc(self._conn, self._pedido_atual_id, digitos or None)
         self.pedidoAlterado.emit()
         self.contextoAlterado.emit()

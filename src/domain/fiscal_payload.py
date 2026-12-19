@@ -145,6 +145,28 @@ class PayloadNfce:
         }
 
 
+def _montar_pagamentos_fiscais(
+    pagamentos: list[pgto.Pagamento], total: int,
+) -> list[PagamentoFiscal]:
+    """Monta pagamentos fiscais com troco concentrado na ÚLTIMA parcela em dinheiro."""
+    resultado_pgto = pgto.validar(pagamentos, total)
+    ultimo_idx_dinheiro = max(
+        (i for i, p in enumerate(pagamentos) if p.forma == "dinheiro"),
+        default=-1,
+    )
+    resultado = []
+    for i, p in enumerate(pagamentos):
+        troco_deste = _reais(resultado_pgto.troco) if i == ultimo_idx_dinheiro else Decimal(0)
+        resultado.append(PagamentoFiscal(
+            t_pag=pgto.TPAG[p.forma],
+            valor=_reais(p.valor),
+            troco=troco_deste,
+            bandeira=p.bandeira,
+            autorizacao=p.autorizacao,
+        ))
+    return resultado
+
+
 def montar_payload(
     emitente: dict,
     numero: int,
@@ -202,21 +224,7 @@ def montar_payload(
         ))
 
     # Pagamentos com troco único (na última parcela em dinheiro)
-    pagamentos_fiscais: list[PagamentoFiscal] = []
-    resultado_pgto = pgto.validar(pagamentos or [], totales.total)
-    troco_pendente = resultado_pgto.troco
-    for p in pagamentos or []:
-        troco_deste = Decimal(0)
-        if p.forma == "dinheiro" and troco_pendente > 0:
-            troco_deste = _reais(min(p.valor, troco_pendente))
-            troco_pendente -= min(p.valor, troco_pendente)
-        pagamentos_fiscais.append(PagamentoFiscal(
-            t_pag=pgto.TPAG[p.forma],
-            valor=_reais(p.valor),
-            troco=troco_deste,
-            bandeira=p.bandeira,
-            autorizacao=p.autorizacao,
-        ))
+    pagamentos_fiscais = _montar_pagamentos_fiscais(pagamentos or [], totales.total)
 
     totais_dict = {
         "vProd": _reais(totales.subtotal),
@@ -439,21 +447,7 @@ def montar_payload_nfe55(
             aliquota_cbs=prod.get("aliquota_cbs"),
         ))
 
-    pagamentos_fiscais: list[PagamentoFiscal] = []
-    resultado_pgto = pgto.validar(pagamentos or [], totales.total)
-    troco_pendente = resultado_pgto.troco
-    for p in pagamentos or []:
-        troco_deste = Decimal(0)
-        if p.forma == "dinheiro" and troco_pendente > 0:
-            troco_deste = _reais(min(p.valor, troco_pendente))
-            troco_pendente -= min(p.valor, troco_pendente)
-        pagamentos_fiscais.append(PagamentoFiscal(
-            t_pag=pgto.TPAG[p.forma],
-            valor=_reais(p.valor),
-            troco=troco_deste,
-            bandeira=p.bandeira,
-            autorizacao=p.autorizacao,
-        ))
+    pagamentos_fiscais = _montar_pagamentos_fiscais(pagamentos or [], totales.total)
 
     totais_dict = {
         "vProd": _reais(totales.subtotal),

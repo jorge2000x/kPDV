@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot
@@ -33,8 +34,6 @@ class _CancelarNotaWorker(QRunnable):
         self.signals = _NotasSignals()
 
     def run(self):
-        from datetime import datetime
-
         from src import config
         conn = database.connect(self._db_path)
         try:
@@ -46,7 +45,7 @@ class _CancelarNotaWorker(QRunnable):
             try:
                 info = NotaCancelamentoInfo(
                     status=nota.status,
-                    autorizada_em=datetime.fromisoformat(nota.emitida_em) if nota.emitida_em else None,
+                    autorizada_em=datetime.fromisoformat(nota.autorizada_em) if nota.autorizada_em else None,
                     papel="admin",  # Supervisor já validou no controller
                 )
                 pode, motivo = pode_cancelar(info, datetime.now())
@@ -72,6 +71,15 @@ class _CancelarNotaWorker(QRunnable):
                     conn, self._nota_id, self._justificativa,
                     resultado.protocolo or "", xml_cancel_path,
                 )
+                # Estorna o estoque do pedido cancelado
+                from src.db.repos import estoque_repo
+                try:
+                    estoque_repo.estornar_estoque_pedido(conn, nota.pedido_id)
+                except Exception as estorno_err:  # noqa: BLE001
+                    import logging
+                    logging.getLogger("kpdv").warning(
+                        f"Falha ao estornar estoque do pedido {nota.pedido_id}: {estorno_err}"
+                    )
                 self.signals.resultado.emit({"ok": True, "nota_id": self._nota_id})
             else:
                 self.signals.erro.emit(resultado.motivo_sefaz or "Falha no cancelamento")
@@ -145,6 +153,7 @@ class _ReenviarNotaWorker(QRunnable):
                     protocolo=resultado.protocolo or "",
                     url_qrcode=resultado.url_qrcode,
                     caminho_xml=str(xml_path),
+                    autorizada_em=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                 )
                 self.signals.resultado.emit({"ok": True, "nota_id": self._nota_id})
             else:

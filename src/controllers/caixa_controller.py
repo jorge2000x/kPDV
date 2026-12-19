@@ -204,6 +204,36 @@ class CaixaController(QObject):
                 "va": resumo.vendas_vr,
             }
 
+            # Valida formas informadas
+            formas_vistas = set()
+            for f in formas:
+                forma = f["forma"]
+                informado = f["informado"]
+                if forma in formas_vistas:
+                    self.erro.emit(f"Forma '{forma}' informada mais de uma vez")
+                    return
+                formas_vistas.add(forma)
+                if informado < 0:
+                    self.erro.emit(f"Valor informado para '{forma}' não pode ser negativo")
+                    return
+                if forma not in esperado_por_forma:
+                    self.erro.emit(f"Forma '{forma}' não reconhecida")
+                    return
+
+            # Verifica se todas as formas com valor esperado > 0 foram informadas
+            for forma, esperado in esperado_por_forma.items():
+                if esperado > 0 and forma not in formas_vistas:
+                    # Normaliza nomes equivalentes
+                    equivalents = {"cartao": {"credito", "debito"}, "va": {"vr"}}
+                    tem_equivalente = any(
+                        eq in formas_vistas for eq in equivalents.get(forma, set())
+                    )
+                    if not tem_equivalente:
+                        self.erro.emit(
+                            f"Forma '{forma}' com valor esperado de R$ {esperado/100:.2f} não foi informada"
+                        )
+                        return
+
             with self._conn:
                 for f in formas:
                     forma = f["forma"]
