@@ -24,7 +24,7 @@ jobs:
           pacman -Syu --noconfirm
           pacman -S --noconfirm --needed git wget squashfs-tools python python-pip \
             pyside6 kirigami kirigami-addons qqc2-desktop-style \
-            python-keyring python-pytest
+            python-keyring python-pytest librsvg
           # PyInstaller não está nos repos oficiais do Arch (só AUR): via pip, sem tocar no Qt do sistema
           pip install --break-system-packages pyinstaller
 
@@ -47,6 +47,8 @@ jobs:
           # Nome = setDesktopFileName("br.com.kpdv"); sem isso o portal recusa o registro do app
           install -m644 packaging/appimage/br.com.kpdv.desktop AppDir/br.com.kpdv.desktop
           install -m644 packaging/appimage/kpdv.svg AppDir/kpdv.svg
+          # appimagetool exige PNG no topo do AppDir com o nome de Icon= (kpdv)
+          rsvg-convert -w 256 -h 256 packaging/appimage/kpdv.svg -o AppDir/kpdv.png
 
       - name: Gerar AppImage
         run: |
