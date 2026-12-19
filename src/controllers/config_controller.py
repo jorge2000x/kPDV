@@ -210,10 +210,10 @@ class ConfigController(QObject):
             return
         try:
             self._exigir_permissao("restaurar_backup", caminho_arquivo)
-            from datetime import datetime
-            from pathlib import Path
             import os
             import shutil
+            from datetime import datetime
+            from pathlib import Path
 
             from src import config
             from src.services import backup_service
