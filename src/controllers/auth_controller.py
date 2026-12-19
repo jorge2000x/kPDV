@@ -60,9 +60,7 @@ class AuthController(BaseViewModel):
             return
         tent.registrar_sucesso()
         self._tentativas[login] = tent
-        self._usuario_atual = UsuarioInfo(
-            id=user.id, nome=user.nome, login=user.login, papel=user.papel
-        )
+        self._usuario_atual = UsuarioInfo(id=user.id, nome=user.nome, login=user.login, papel=user.papel)
         self.usuarioAlterado.emit()
         self.sucesso.emit(f"Bem-vindo, {user.nome}")
 
@@ -81,9 +79,7 @@ class AuthController(BaseViewModel):
             self.erro.emit("PIN deve ter 4–6 dígitos")
             return
         # PIN pessoal por usuário; fallback legado: usuário compartilhado "pin".
-        user = usuarios_repo.autenticar_pin(self._conn, pin) or usuarios_repo.autenticar(
-            self._conn, "pin", pin
-        )
+        user = usuarios_repo.autenticar_pin(self._conn, pin) or usuarios_repo.autenticar(self._conn, "pin", pin)
         if user is None:
             tent.registrar_falha(agora)
             self._tentativas[chave] = tent
@@ -91,9 +87,7 @@ class AuthController(BaseViewModel):
             return
         tent.registrar_sucesso()
         self._tentativas[chave] = tent
-        self._usuario_atual = UsuarioInfo(
-            id=user.id, nome=user.nome, login=user.login, papel=user.papel
-        )
+        self._usuario_atual = UsuarioInfo(id=user.id, nome=user.nome, login=user.login, papel=user.papel)
         self.usuarioAlterado.emit()
         self.sucesso.emit(f"Bem-vindo, {user.nome}")
 

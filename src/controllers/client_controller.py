@@ -46,23 +46,46 @@ class ClientController(BaseViewModel):
 
     @Slot(str, str, str, str, int, str, str, str, str, str, str, str, str, str, str, str)
     def criarCliente(
-        self, tipo: str, cpf_cnpj: str, nome: str, nome_fantasia: str,
-        indicador_ie: int, inscricao_estadual: str, telefone: str, email: str,
-        cep: str, logradouro: str, numero: str, complemento: str,
-        bairro: str, municipio: str, codigo_ibge: str, uf: str,
+        self,
+        tipo: str,
+        cpf_cnpj: str,
+        nome: str,
+        nome_fantasia: str,
+        indicador_ie: int,
+        inscricao_estadual: str,
+        telefone: str,
+        email: str,
+        cep: str,
+        logradouro: str,
+        numero: str,
+        complemento: str,
+        bairro: str,
+        municipio: str,
+        codigo_ibge: str,
+        uf: str,
     ):
         if self._conn is None:
             return
         try:
             self._exigir("gerenciar_clientes")
             cliente = clientes_repo.criar(
-                self._conn, tipo=tipo, cpf_cnpj=cpf_cnpj, nome_razao_social=nome,
-                nome_fantasia=nome_fantasia or None, indicador_ie=indicador_ie,
-                inscricao_estadual=inscricao_estadual or None, telefone=telefone or None,
-                email=email or None, cep=cep or None, logradouro=logradouro or None,
-                numero=numero or None, complemento=complemento or None,
-                bairro=bairro or None, municipio=municipio or None,
-                codigo_municipio_ibge=codigo_ibge or None, uf=uf or "PB",
+                self._conn,
+                tipo=tipo,
+                cpf_cnpj=cpf_cnpj,
+                nome_razao_social=nome,
+                nome_fantasia=nome_fantasia or None,
+                indicador_ie=indicador_ie,
+                inscricao_estadual=inscricao_estadual or None,
+                telefone=telefone or None,
+                email=email or None,
+                cep=cep or None,
+                logradouro=logradouro or None,
+                numero=numero or None,
+                complemento=complemento or None,
+                bairro=bairro or None,
+                municipio=municipio or None,
+                codigo_municipio_ibge=codigo_ibge or None,
+                uf=uf or "PB",
             )
             self.clientesAlterados.emit()
             self.sucesso.emit(f"Cliente '{cliente.nome_razao_social}' cadastrado")
@@ -78,15 +101,23 @@ class ClientController(BaseViewModel):
             if cliente is None:
                 return None
             return {
-                "id": cliente.id, "tipo": cliente.tipo, "cpf_cnpj": cliente.cpf_cnpj,
-                "nome": cliente.nome_razao_social, "nome_fantasia": cliente.nome_fantasia,
+                "id": cliente.id,
+                "tipo": cliente.tipo,
+                "cpf_cnpj": cliente.cpf_cnpj,
+                "nome": cliente.nome_razao_social,
+                "nome_fantasia": cliente.nome_fantasia,
                 "indicador_ie": cliente.indicador_ie,
                 "inscricao_estadual": cliente.inscricao_estadual,
-                "telefone": cliente.telefone, "email": cliente.email,
-                "cep": cliente.cep, "logradouro": cliente.logradouro,
-                "numero": cliente.numero, "complemento": cliente.complemento,
-                "bairro": cliente.bairro, "municipio": cliente.municipio,
-                "codigo_ibge": cliente.codigo_municipio_ibge, "uf": cliente.uf,
+                "telefone": cliente.telefone,
+                "email": cliente.email,
+                "cep": cliente.cep,
+                "logradouro": cliente.logradouro,
+                "numero": cliente.numero,
+                "complemento": cliente.complemento,
+                "bairro": cliente.bairro,
+                "municipio": cliente.municipio,
+                "codigo_ibge": cliente.codigo_municipio_ibge,
+                "uf": cliente.uf,
             }
         except ValidationError as e:
             self.erro.emit(str(e))
@@ -97,20 +128,14 @@ class ClientController(BaseViewModel):
         if self._conn is None:
             return []
         clientes = clientes_repo.buscar_por_nome(self._conn, termo)
-        return [
-            {"id": c.id, "nome": c.nome_razao_social, "cpf_cnpj": c.cpf_cnpj, "tipo": c.tipo}
-            for c in clientes
-        ]
+        return [{"id": c.id, "nome": c.nome_razao_social, "cpf_cnpj": c.cpf_cnpj, "tipo": c.tipo} for c in clientes]
 
     @Slot(result="QVariant")
     def listarClientes(self):
         if self._conn is None:
             return []
         clientes = clientes_repo.listar(self._conn)
-        return [
-            {"id": c.id, "nome": c.nome_razao_social, "cpf_cnpj": c.cpf_cnpj, "tipo": c.tipo}
-            for c in clientes
-        ]
+        return [{"id": c.id, "nome": c.nome_razao_social, "cpf_cnpj": c.cpf_cnpj, "tipo": c.tipo} for c in clientes]
 
     @Slot(int)
     def removerCliente(self, cliente_id: int):
@@ -121,5 +146,5 @@ class ClientController(BaseViewModel):
             clientes_repo.remover(self._conn, cliente_id)
             self.clientesAlterados.emit()
             self.sucesso.emit("Cliente removido")
-        except Exception as e:  # noqa: BLE001 — controller deve capturar qualquer falha
+        except Exception as e:
             self.erro.emit(f"Falha ao remover cliente: {e}")

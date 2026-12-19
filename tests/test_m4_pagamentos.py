@@ -53,6 +53,7 @@ def _pedido_em_pre_conta(conn, total_itens=1):
 
 # ---------- Domínio ----------
 
+
 def test_pagamento_parcelas_validacao():
     assert pgto.Pagamento("credito", 1000, parcelas=12).parcelas == 12
     for invalida in (0, 13, -1):
@@ -70,6 +71,7 @@ def test_troco_redondo_dominio():
 
 # ---------- Gate: 3 pagamentos, saldos exatos ----------
 
+
 def test_gate_tres_pagamentos_saldos_exatos(conn):
     uid, pid, mesa_id = _pedido_em_pre_conta(conn, total_itens=4)
     total = pedidos_repo.obter_pedido(conn, pid).total_centavos
@@ -85,9 +87,7 @@ def test_gate_tres_pagamentos_saldos_exatos(conn):
     assert r2["restante"] == total - 5000 and not r2["quitado"]
 
     restante_final = total - 5000
-    r3 = payment_service.registrar_pagamento(
-        conn, pid, pgto.Pagamento("dinheiro", restante_final + 750), uid
-    )
+    r3 = payment_service.registrar_pagamento(conn, pid, pgto.Pagamento("dinheiro", restante_final + 750), uid)
     assert r3["quitado"] is True and r3["troco"] == 750
 
     pedido = pedidos_repo.obter_pedido(conn, pid)
@@ -106,11 +106,15 @@ def test_split_fechamento_direto_tres_formas(conn):
     """Gate pelo fluxo completo: fechar_pedido com dinheiro+cartão 2×+dinheiro."""
     _uid, pid, _mesa = _pedido_em_pre_conta(conn, total_itens=2)
     total = pedidos_repo.obter_pedido(conn, pid).total_centavos  # 3980
-    resultado = pedidos_repo.fechar_pedido(conn, pid, [
-        pgto.Pagamento("dinheiro", 1000),
-        pgto.Pagamento("credito", 2000, parcelas=2, contactless=True),
-        pgto.Pagamento("dinheiro", (total - 3000) + 500),  # restante + troco 500
-    ])
+    resultado = pedidos_repo.fechar_pedido(
+        conn,
+        pid,
+        [
+            pgto.Pagamento("dinheiro", 1000),
+            pgto.Pagamento("credito", 2000, parcelas=2, contactless=True),
+            pgto.Pagamento("dinheiro", (total - 3000) + 500),  # restante + troco 500
+        ],
+    )
     assert resultado.quitado and resultado.troco == 500
     linhas = payment_service.listar_pagamentos(conn, pid)
     assert linhas[1]["parcelas"] == 2 and linhas[1]["contactless"] is True
@@ -119,6 +123,7 @@ def test_split_fechamento_direto_tres_formas(conn):
 
 
 # ---------- Troco redondo aplicado e visível ----------
+
 
 def test_troco_redondo_aplicado_e_ajuste_no_recibo(conn):
     parametros_repo.definir(conn, "troco_redondo_centavos", "10")
@@ -129,14 +134,21 @@ def test_troco_redondo_aplicado_e_ajuste_no_recibo(conn):
     linhas = payment_service.listar_pagamentos(conn, pid)
     assert linhas[0]["troco"] == 350 and linhas[0]["ajusteArredondamento"] == 8
     from src.services import escpos_layout as lay
+
     recibo = lay.recibo_fechamento(
-        "Loja", pid, [("1", "X-Burguer", "R$ 19,90")], [("dinheiro", "R$ 23,32")],
-        "R$ 3,50", "R$ 19,90", ajuste_arredondamento="R$ 0,08",
+        "Loja",
+        pid,
+        [("1", "X-Burguer", "R$ 19,90")],
+        [("dinheiro", "R$ 23,32")],
+        "R$ 3,50",
+        "R$ 19,90",
+        ajuste_arredondamento="R$ 0,08",
     ).decode("cp860")
     assert "Ajuste arredondamento: R$ 0,08" in recibo
 
 
 # ---------- Parcial + retomada após restart ----------
+
 
 def test_pagamento_parcial_retomada_apos_restart(tmp_path):
     db_path = tmp_path / "m4.db"
@@ -155,15 +167,14 @@ def test_pagamento_parcial_retomada_apos_restart(tmp_path):
     assert len(linhas) == 1 and linhas[0]["forma"] == "pix"
     fechamento = payment_service.close_if_settled(c2, pid, uid)
     assert fechamento["quitado"] is False and fechamento["restante"] == total - 1000
-    resultado = payment_service.registrar_pagamento(
-        c2, pid, pgto.Pagamento("dinheiro", total - 1000), uid
-    )
+    resultado = payment_service.registrar_pagamento(c2, pid, pgto.Pagamento("dinheiro", total - 1000), uid)
     assert resultado["quitado"] is True
     assert payment_service.close_if_settled(c2, pid, uid)["fiscal_pending"] is True
     c2.close()
 
 
 # ---------- Cancelamento de pagamento: permissão + auditoria ----------
+
 
 def test_cancelar_pagamento_exige_permissao_e_audita(conn):
     uid, pid, _mesa = _pedido_em_pre_conta(conn, total_itens=2)
@@ -172,18 +183,12 @@ def test_cancelar_pagamento_exige_permissao_e_audita(conn):
     pagamento_id = payment_service.listar_pagamentos(conn, pid)[0]["id"]
 
     with pytest.raises(RegraDeNegocioError):
-        payment_service.cancelar_pagamento(
-            conn, pagamento_id, uid, "lançado por engano", papel="garcom"
-        )
-    resultado = payment_service.cancelar_pagamento(
-        conn, pagamento_id, uid, "lançado por engano", papel="caixa"
-    )
+        payment_service.cancelar_pagamento(conn, pagamento_id, uid, "lançado por engano", papel="garcom")
+    resultado = payment_service.cancelar_pagamento(conn, pagamento_id, uid, "lançado por engano", papel="caixa")
     assert resultado["restante"] == total
     assert payment_service.soma_confirmada(conn, pid) == 0
     assert pedidos_repo.obter_pedido(conn, pid).estado == "aguardando_pagamento"
-    auditoria = conn.execute(
-        "SELECT usuario_id, detalhe FROM auditoria WHERE acao = 'cancelar_pagamento'"
-    ).fetchall()
+    auditoria = conn.execute("SELECT usuario_id, detalhe FROM auditoria WHERE acao = 'cancelar_pagamento'").fetchall()
     assert len(auditoria) == 1 and auditoria[0]["usuario_id"] == uid
     assert "lançado por engano" in auditoria[0]["detalhe"]
     # Cancelado não conta mais: fechar exige o total inteiro de novo
@@ -198,6 +203,4 @@ def test_cancelar_pagamento_apos_fechamento_e_bloqueado(conn):
     pedidos_repo.fechar_pedido(conn, pid, [pgto.Pagamento("dinheiro", total)])
     pagamento_id = payment_service.listar_pagamentos(conn, pid)[0]["id"]
     with pytest.raises(StateError):
-        payment_service.cancelar_pagamento(
-            conn, pagamento_id, uid, "engano", papel="admin"
-        )
+        payment_service.cancelar_pagamento(conn, pagamento_id, uid, "engano", papel="admin")

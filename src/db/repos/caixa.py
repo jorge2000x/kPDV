@@ -36,10 +36,7 @@ def obter_turno(conn: sqlite3.Connection, turno_id: int) -> Turno:
 
 
 def listar_turnos(conn: sqlite3.Connection, limite: int = 50) -> list[Turno]:
-    return [
-        _row_para_turno(r)
-        for r in conn.execute("SELECT * FROM caixa_turnos ORDER BY id DESC LIMIT ?", (limite,))
-    ]
+    return [_row_para_turno(r) for r in conn.execute("SELECT * FROM caixa_turnos ORDER BY id DESC LIMIT ?", (limite,))]
 
 
 def abrir_turno(conn: sqlite3.Connection, usuario_id: int, valor_inicial_centavos: int = 0) -> int:
@@ -56,8 +53,7 @@ def abrir_turno(conn: sqlite3.Connection, usuario_id: int, valor_inicial_centavo
     return cur.lastrowid
 
 
-def registrar_movimento(conn: sqlite3.Connection, turno_id: int, tipo: str,
-                         valor_centavos: int, motivo: str) -> int:
+def registrar_movimento(conn: sqlite3.Connection, turno_id: int, tipo: str, valor_centavos: int, motivo: str) -> int:
     if tipo not in ("suprimento", "sangria"):
         raise RegraDeNegocioError(f"tipo inválido: {tipo!r}")
     if valor_centavos <= 0:
@@ -71,8 +67,7 @@ def registrar_movimento(conn: sqlite3.Connection, turno_id: int, tipo: str,
         resumo = resumir_turno(conn, turno_id)
         if valor_centavos > resumo.dinheiro_esperado:
             raise RegraDeNegocioError(
-                f"sangria ({valor_centavos}) excede o dinheiro esperado em caixa "
-                f"({resumo.dinheiro_esperado})"
+                f"sangria ({valor_centavos}) excede o dinheiro esperado em caixa ({resumo.dinheiro_esperado})"
             )
     with transaction(conn):
         cur = conn.execute(
@@ -89,9 +84,7 @@ def resumir_turno(conn: sqlite3.Connection, turno_id: int) -> caixa_domain.Resum
            WHERE p.turno_id = ?""",
         (turno_id,),
     ).fetchall()
-    movements = conn.execute(
-        "SELECT * FROM caixa_movimentos WHERE turno_id = ?", (turno_id,)
-    ).fetchall()
+    movements = conn.execute("SELECT * FROM caixa_movimentos WHERE turno_id = ?", (turno_id,)).fetchall()
     pedidos = conn.execute("SELECT * FROM pedidos WHERE turno_id = ?", (turno_id,)).fetchall()
     notas = conn.execute(
         """SELECT n.* FROM notas_fiscais n JOIN pedidos p ON p.id = n.pedido_id
@@ -117,8 +110,9 @@ def pedidos_abertos_do_turno(conn: sqlite3.Connection, turno_id: int) -> list[di
     ]
 
 
-def fechar_turno(conn: sqlite3.Connection, turno_id: int, usuario_id: int,
-                  valor_contado_centavos: int, observacao: str | None = None) -> dict:
+def fechar_turno(
+    conn: sqlite3.Connection, turno_id: int, usuario_id: int, valor_contado_centavos: int, observacao: str | None = None
+) -> dict:
     """Fecha o turno. Diferença ≠ 0 exige observação."""
     turno = obter_turno(conn, turno_id)
     if turno.status != "aberto":
@@ -127,15 +121,12 @@ def fechar_turno(conn: sqlite3.Connection, turno_id: int, usuario_id: int,
     if abertos:
         mesas = [p["mesa_id"] for p in abertos if p["mesa_id"]]
         raise StateError(
-            f"não é possível fechar: {len(abertos)} pedido(s) aberto(s)"
-            + (f" em mesa(s) {mesas}" if mesas else "")
+            f"não é possível fechar: {len(abertos)} pedido(s) aberto(s)" + (f" em mesa(s) {mesas}" if mesas else "")
         )
     resumo = resumir_turno(conn, turno_id)
     diferenca = resumo.diferenca(valor_contado_centavos)
     if diferenca != 0 and not (observacao and observacao.strip()):
-        raise RegraDeNegocioError(
-            f"diferença de {diferenca} centavos exige justificativa (observacao)"
-        )
+        raise RegraDeNegocioError(f"diferença de {diferenca} centavos exige justificativa (observacao)")
     with transaction(conn):
         conn.execute(
             """UPDATE caixa_turnos SET status = 'fechado', fechado_em = datetime('now','localtime'),
@@ -152,9 +143,11 @@ def fechar_turno(conn: sqlite3.Connection, turno_id: int, usuario_id: int,
 
 def _row_para_turno(row: sqlite3.Row) -> Turno:
     return Turno(
-        id=row["id"], usuario_abertura_id=row["usuario_abertura_id"],
+        id=row["id"],
+        usuario_abertura_id=row["usuario_abertura_id"],
         usuario_fechamento_id=row["usuario_fechamento_id"],
-        aberto_em=row["aberto_em"], fechado_em=row["fechado_em"],
+        aberto_em=row["aberto_em"],
+        fechado_em=row["fechado_em"],
         valor_inicial_centavos=row["valor_inicial_centavos"],
         valor_fechamento_informado_centavos=row["valor_fechamento_informado_centavos"],
         status=row["status"],
@@ -165,6 +158,7 @@ def _row_para_turno(row: sqlite3.Row) -> Turno:
 # ─────────────────────────────────────────────────────────────────────────────
 # Extrato e histórico
 # ─────────────────────────────────────────────────────────────────────────────
+
 
 def listar_movimentos_turno(conn: sqlite3.Connection, turno_id: int) -> list[dict]:
     """Lista sangrias e suprimentos do turno em ordem cronológica."""
@@ -202,13 +196,15 @@ def listar_turnos_fechados(conn: sqlite3.Connection, limite: int = 15) -> list[d
         resumo = resumir_turno(conn, r["id"])
         informado = r["valor_fechamento_informado_centavos"] or 0
         diferenca = informado - resumo.dinheiro_esperado
-        resultado.append({
-            "id": r["id"],
-            "aberto_em": r["aberto_em"],
-            "fechado_em": r["fechado_em"],
-            "operador": r["operador"] or "—",
-            "diferenca_centavos": diferenca,
-        })
+        resultado.append(
+            {
+                "id": r["id"],
+                "aberto_em": r["aberto_em"],
+                "fechado_em": r["fechado_em"],
+                "operador": r["operador"] or "—",
+                "diferenca_centavos": diferenca,
+            }
+        )
     return resultado
 
 

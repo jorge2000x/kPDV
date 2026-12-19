@@ -24,13 +24,12 @@ def conn(tmp_path, monkeypatch):
 
 def _produto(conn, nome="Pizza Teste", preco=3990, categoria=None):
     cat = categoria or produtos_repo.criar_categoria(conn, "Pizzas", 1, "cozinha")
-    pid = produtos_repo.criar_produto(
-        conn, cat, nome, preco, "21069090", "102", codigo_interno=f"SKU-{nome}"
-    )
+    pid = produtos_repo.criar_produto(conn, cat, nome, preco, "21069090", "102", codigo_interno=f"SKU-{nome}")
     return produtos_repo.obter_produto(conn, pid)
 
 
 # ---------- Matriz completa (gate: ação sem permissão bloqueada no serviço) ----------
+
 
 def test_matriz_dominio_todas_as_acoes():
     """Toda ação do catálogo é conhecida e admin pode tudo; garcom é restrito."""
@@ -40,8 +39,7 @@ def test_matriz_dominio_todas_as_acoes():
         seg.exigir_papel(acao, "admin")  # admin nunca é barrado
         assert "admin" in papeis
     # Ações sensíveis fora do alcance do garçom
-    for acao in ("desconto_grande", "fechar_comanda", "emitir_nfce",
-                 "sangria", "cancelar_nfce", "config_fiscal"):
+    for acao in ("desconto_grande", "fechar_comanda", "emitir_nfce", "sangria", "cancelar_nfce", "config_fiscal"):
         with pytest.raises(RegraDeNegocioError):
             seg.exigir_papel(acao, "garcom")
     seg.exigir_papel("lancar_item", "garcom")
@@ -72,6 +70,7 @@ def test_matriz_listar_e_definir_invalido(conn):
 
 def test_pin_bloqueio_progressivo():
     from datetime import datetime, timedelta
+
     t = seg.TentativasLogin()
     agora = datetime(2026, 12, 19, 12, 0, 0)
     for _ in range(5):
@@ -94,6 +93,7 @@ def test_hash_argon2id_quando_disponivel():
 
 # ---------- Grade de preço (F-038) ----------
 
+
 def test_grade_preco_definir_e_resolver(conn):
     p = _produto(conn)
     produtos_repo.definir_grade_preco(conn, p.id, '{"P": 2990, "M": 3990, "G": 4990}')
@@ -113,6 +113,7 @@ def test_grade_preco_definir_e_resolver(conn):
 
 
 # ---------- Grupos de modificadores (F-039) ----------
+
 
 def test_grupos_min_max_e_vinculo(conn):
     p = _produto(conn)
@@ -152,8 +153,9 @@ def test_grupo_obrigatorio_limite_opcoes(conn):
 
 # ---------- Foto (F-035) ----------
 
+
 def test_foto_produto_redimensiona(conn, tmp_path):
-    Image = pytest.importorskip("PIL.Image")  # noqa: N816 — atributo do módulo
+    Image = pytest.importorskip("PIL.Image")
     origem = tmp_path / "foto.png"
     Image.new("RGB", (1200, 800), (200, 50, 50)).save(origem)
     p = _produto(conn, nome="Pizza Foto")
@@ -169,6 +171,7 @@ def test_foto_produto_redimensiona(conn, tmp_path):
 
 
 # ---------- Seed demo (cardápio completo) ----------
+
 
 def test_seed_demo_cardapio(conn):
     seed.seed_cardapio_demo(conn)
@@ -187,8 +190,10 @@ def test_seed_demo_cardapio(conn):
 
 # ---------- Estação bar com fallback (C-3) ----------
 
+
 def test_bar_fallback_para_cozinha(conn):
     from src.db.repos import config_emitente as cfg_repo
+
     cfg = cfg_repo.obter(conn)
     cfg.impressora_cozinha_tipo = "tcp"
     cfg.impressora_cozinha_destino = "10.0.0.9:9100"

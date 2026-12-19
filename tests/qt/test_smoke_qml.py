@@ -21,6 +21,7 @@ import pytest
 def _pyside6_real_disponivel() -> bool:
     try:
         import PySide6
+
         # Se chegou aqui sem mock, é o PySide6 real
         return hasattr(PySide6, "__version__")
     except (ImportError, AttributeError):

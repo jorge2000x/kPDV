@@ -26,10 +26,13 @@ def conn():
 # Clientes
 # ─────────────────────────────────────────────────────────────────────────────
 
+
 class TestClientesRepo:
     def test_criar_cliente_pf(self, conn):
         cliente = clientes_repo.criar(
-            conn, tipo="PF", cpf_cnpj="12345678909",
+            conn,
+            tipo="PF",
+            cpf_cnpj="12345678909",
             nome_razao_social="João Silva",
         )
         assert cliente.tipo == "PF"
@@ -40,11 +43,17 @@ class TestClientesRepo:
 
     def test_criar_cliente_pj(self, conn):
         cliente = clientes_repo.criar(
-            conn, tipo="PJ", cpf_cnpj="11222333000181",
+            conn,
+            tipo="PJ",
+            cpf_cnpj="11222333000181",
             nome_razao_social="Empresa XYZ Ltda",
-            indicador_ie=1, inscricao_estadual="123456789",
-            logradouro="Rua A", numero="100", bairro="Centro",
-            municipio="João Pessoa", uf="PB",
+            indicador_ie=1,
+            inscricao_estadual="123456789",
+            logradouro="Rua A",
+            numero="100",
+            bairro="Centro",
+            municipio="João Pessoa",
+            uf="PB",
         )
         assert cliente.tipo == "PJ"
         assert cliente.indicador_ie == 1
@@ -78,16 +87,12 @@ class TestClientesRepo:
         assert len(lista) == 2
 
     def test_atualizar_cliente(self, conn):
-        cliente = clientes_repo.criar(
-            conn, tipo="PF", cpf_cnpj="12345678909", nome_razao_social="João"
-        )
+        cliente = clientes_repo.criar(conn, tipo="PF", cpf_cnpj="12345678909", nome_razao_social="João")
         atualizado = clientes_repo.atualizar(conn, cliente.id, telefone="83999998888")
         assert atualizado.telefone == "83999998888"
 
     def test_remover_cliente(self, conn):
-        cliente = clientes_repo.criar(
-            conn, tipo="PF", cpf_cnpj="12345678909", nome_razao_social="João"
-        )
+        cliente = clientes_repo.criar(conn, tipo="PF", cpf_cnpj="12345678909", nome_razao_social="João")
         clientes_repo.remover(conn, cliente.id)
         assert clientes_repo.buscar_por_documento(conn, "12345678909") is None
 
@@ -95,6 +100,7 @@ class TestClientesRepo:
 # ─────────────────────────────────────────────────────────────────────────────
 # Config Emitente — campos NF-e
 # ─────────────────────────────────────────────────────────────────────────────
+
 
 class TestConfigEmitenteNfe:
     def test_campos_nfe_padrao(self, conn):
@@ -117,14 +123,19 @@ class TestConfigEmitenteNfe:
 # Payload NF-e 55
 # ─────────────────────────────────────────────────────────────────────────────
 
+
 def _item_calc(qtd=1.0, preco=1000) -> ItemCalc:
     return ItemCalc(qtd=qtd, preco_unit=preco, adicionais=[], desconto=0)
 
 
 def _produto() -> dict:
     return {
-        "codigo": "PROD001", "nome": "Produto Teste", "ncm": "12345678",
-        "cfop": "5102", "csosn_ou_cst": "102", "unidade": "UN",
+        "codigo": "PROD001",
+        "nome": "Produto Teste",
+        "ncm": "12345678",
+        "cfop": "5102",
+        "csosn_ou_cst": "102",
+        "unidade": "UN",
     }
 
 
@@ -152,7 +163,9 @@ class TestPayloadNfe55:
         payload = montar_payload_nfe55(
             emitente=_emitente(),
             destinatario=_destinatario_valido(),
-            numero=1, serie=1, ambiente=2,
+            numero=1,
+            serie=1,
+            ambiente=2,
             itens_calc=[_item_calc()],
             produtos=[_produto()],
         )
@@ -168,53 +181,82 @@ class TestPayloadNfe55:
         dest.cpf_cnpj = "12345678900"  # CPF inválido
         with pytest.raises(ValidationError, match="CPF do destinatário inválido"):
             montar_payload_nfe55(
-                emitente=_emitente(), destinatario=dest,
-                numero=1, serie=1, ambiente=2,
-                itens_calc=[_item_calc()], produtos=[_produto()],
+                emitente=_emitente(),
+                destinatario=dest,
+                numero=1,
+                serie=1,
+                ambiente=2,
+                itens_calc=[_item_calc()],
+                produtos=[_produto()],
             )
 
     def test_destinatario_sem_ie_e_sem_endereco(self):
         dest = DestinatarioNfe(
-            cpf_cnpj="12345678909", nome="João", indicador_ie=1,
+            cpf_cnpj="12345678909",
+            nome="João",
+            indicador_ie=1,
             # sem IE, sem endereço
         )
         with pytest.raises(ValidationError, match="Inscrição Estadual"):
             montar_payload_nfe55(
-                emitente=_emitente(), destinatario=dest,
-                numero=1, serie=1, ambiente=2,
-                itens_calc=[_item_calc()], produtos=[_produto()],
+                emitente=_emitente(),
+                destinatario=dest,
+                numero=1,
+                serie=1,
+                ambiente=2,
+                itens_calc=[_item_calc()],
+                produtos=[_produto()],
             )
 
     def test_destinatario_sem_endereco(self):
         dest = DestinatarioNfe(
-            cpf_cnpj="12345678909", nome="João", indicador_ie=9,
+            cpf_cnpj="12345678909",
+            nome="João",
+            indicador_ie=9,
             # sem endereço
         )
         with pytest.raises(ValidationError, match="endereço completo"):
             montar_payload_nfe55(
-                emitente=_emitente(), destinatario=dest,
-                numero=1, serie=1, ambiente=2,
-                itens_calc=[_item_calc()], produtos=[_produto()],
+                emitente=_emitente(),
+                destinatario=dest,
+                numero=1,
+                serie=1,
+                ambiente=2,
+                itens_calc=[_item_calc()],
+                produtos=[_produto()],
             )
 
     def test_destinatario_nao_contribuinte_ok(self):
         dest = DestinatarioNfe(
-            cpf_cnpj="12345678909", nome="João", indicador_ie=9,
-            logradouro="Rua A", numero="10", bairro="Centro",
-            municipio="João Pessoa", uf="PB",
+            cpf_cnpj="12345678909",
+            nome="João",
+            indicador_ie=9,
+            logradouro="Rua A",
+            numero="10",
+            bairro="Centro",
+            municipio="João Pessoa",
+            uf="PB",
         )
         payload = montar_payload_nfe55(
-            emitente=_emitente(), destinatario=dest,
-            numero=1, serie=1, ambiente=2,
-            itens_calc=[_item_calc()], produtos=[_produto()],
+            emitente=_emitente(),
+            destinatario=dest,
+            numero=1,
+            serie=1,
+            ambiente=2,
+            itens_calc=[_item_calc()],
+            produtos=[_produto()],
         )
         assert payload.destinatario.indicador_ie == 9
 
     def test_to_dict(self):
         payload = montar_payload_nfe55(
-            emitente=_emitente(), destinatario=_destinatario_valido(),
-            numero=1, serie=1, ambiente=2,
-            itens_calc=[_item_calc()], produtos=[_produto()],
+            emitente=_emitente(),
+            destinatario=_destinatario_valido(),
+            numero=1,
+            serie=1,
+            ambiente=2,
+            itens_calc=[_item_calc()],
+            produtos=[_produto()],
         )
         d = payload.to_dict()
         assert d["modelo"] == 55

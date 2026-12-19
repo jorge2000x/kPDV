@@ -133,7 +133,7 @@ class MesasModel(QAbstractListModel):
         try:
             mesas_repo.atualizar_layout(self._conn, mesa_id, x, y, w, h, area or None)
             self._recarregar()
-        except Exception as e:  # noqa: BLE001 — model expõe erro via sinal
+        except Exception as e:
             self.erroOcorrido.emit(str(e))
 
     # ---------- Interno ----------

@@ -17,6 +17,7 @@ from src.domain.erros import ValidationError
 
 try:
     from defusedxml import ElementTree as SafeET
+
     _HAS_DEFUSED = True
 except ImportError:
     SafeET = ET
@@ -49,6 +50,7 @@ class DadosCompra:
 
 def _para_centavos(valor_str: str) -> int:
     from decimal import Decimal
+
     return int(Decimal(valor_str) * 100)
 
 
@@ -81,16 +83,16 @@ def parse_xml_nfe(caminho: Path) -> DadosCompra:
         prod = det.find("nfe:prod", NS)
         if prod is None:
             continue
-        itens.append(ItemCompra(
-            codigo_fornecedor=prod.findtext("nfe:cProd", default="", namespaces=NS),
-            descricao=prod.findtext("nfe:xProd", default="", namespaces=NS),
-            quantidade=float(prod.findtext("nfe:qCom", default="0", namespaces=NS)),
-            valor_unitario_centavos=_para_centavos(
-                prod.findtext("nfe:vUnCom", default="0", namespaces=NS)
-            ),
-            ncm=prod.findtext("nfe:NCM", default="", namespaces=NS),
-            cfop=prod.findtext("nfe:CFOP", default="", namespaces=NS),
-        ))
+        itens.append(
+            ItemCompra(
+                codigo_fornecedor=prod.findtext("nfe:cProd", default="", namespaces=NS),
+                descricao=prod.findtext("nfe:xProd", default="", namespaces=NS),
+                quantidade=float(prod.findtext("nfe:qCom", default="0", namespaces=NS)),
+                valor_unitario_centavos=_para_centavos(prod.findtext("nfe:vUnCom", default="0", namespaces=NS)),
+                ncm=prod.findtext("nfe:NCM", default="", namespaces=NS),
+                cfop=prod.findtext("nfe:CFOP", default="", namespaces=NS),
+            )
+        )
 
     return DadosCompra(
         chave_nfe=chave,
@@ -105,7 +107,9 @@ def parse_xml_nfe(caminho: Path) -> DadosCompra:
 
 
 def importar_compra(
-    conn: sqlite3.Connection, caminho_xml: Path, usuario_id: int,
+    conn: sqlite3.Connection,
+    caminho_xml: Path,
+    usuario_id: int,
     mapeamento: dict[str, tuple[int, float]] | None = None,
 ) -> int:
     """Importa XML de compra e dá entrada no estoque.
@@ -117,17 +121,13 @@ def importar_compra(
     dados = parse_xml_nfe(caminho_xml)
 
     # Previne duplicata
-    existing = conn.execute(
-        "SELECT id FROM compras_xml WHERE chave_nfe = ?", (dados.chave_nfe,)
-    ).fetchone()
+    existing = conn.execute("SELECT id FROM compras_xml WHERE chave_nfe = ?", (dados.chave_nfe,)).fetchone()
     if existing:
         raise ValidationError(f"XML já importado (chave {dados.chave_nfe[:16]}...)")
 
     with transaction(conn):
         # Cria ou busca fornecedor
-        forn = conn.execute(
-            "SELECT id FROM fornecedores WHERE cnpj = ?", (dados.fornecedor_cnpj,)
-        ).fetchone()
+        forn = conn.execute("SELECT id FROM fornecedores WHERE cnpj = ?", (dados.fornecedor_cnpj,)).fetchone()
         if forn:
             fornecedor_id = forn["id"]
         else:
@@ -143,8 +143,16 @@ def importar_compra(
                (fornecedor_id, chave_nfe, numero_nfe, serie, emitida_em,
                 valor_total_centavos, caminho_xml, usuario_id)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-            (fornecedor_id, dados.chave_nfe, dados.numero_nfe, dados.serie,
-             dados.emitida_em, dados.valor_total_centavos, str(caminho_xml), usuario_id),
+            (
+                fornecedor_id,
+                dados.chave_nfe,
+                dados.numero_nfe,
+                dados.serie,
+                dados.emitida_em,
+                dados.valor_total_centavos,
+                str(caminho_xml),
+                usuario_id,
+            ),
         )
         compra_id = cursor.lastrowid
 
@@ -156,14 +164,22 @@ def importar_compra(
             insumo_id, fator = mapeamentos[item.codigo_fornecedor]
             quantidade_entrada = item.quantidade * fator
             estoque_repo.registrar_movimentacao(
-                conn, insumo_id, "entrada_compra", quantidade_entrada,
+                conn,
+                insumo_id,
+                "entrada_compra",
+                quantidade_entrada,
                 custo_unitario_centavos=item.valor_unitario_centavos,
-                referencia_tipo="compra", referencia_id=compra_id,
-                usuario_id=usuario_id, motivo=f"Compra NF-e {dados.numero_nfe}",
+                referencia_tipo="compra",
+                referencia_id=compra_id,
+                usuario_id=usuario_id,
+                motivo=f"Compra NF-e {dados.numero_nfe}",
             )
             # Atualiza CMP
             estoque_repo.atualizar_custo_medio(
-                conn, insumo_id, quantidade_entrada, item.valor_unitario_centavos,
+                conn,
+                insumo_id,
+                quantidade_entrada,
+                item.valor_unitario_centavos,
             )
 
     return compra_id
@@ -180,8 +196,11 @@ def listar_mapeamentos(conn: sqlite3.Connection, fornecedor_cnpj: str) -> dict[s
 
 
 def salvar_mapeamento(
-    conn: sqlite3.Connection, fornecedor_cnpj: str,
-    codigo_fornecedor: str, insumo_id: int, fator_conversao: float = 1.0,
+    conn: sqlite3.Connection,
+    fornecedor_cnpj: str,
+    codigo_fornecedor: str,
+    insumo_id: int,
+    fator_conversao: float = 1.0,
 ) -> None:
     conn.execute(
         """INSERT INTO compras_mapeamento_produtos

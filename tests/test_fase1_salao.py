@@ -29,6 +29,7 @@ def conn(tmp_path):
 
 # ---------- Critério 1: Dividir R$ 100,00 por 3 = 10000 centavos ----------
 
+
 def test_divisao_igual_soma_exata():
     """Dividir R$ 100,00 (10000 centavos) por 3 deve somar exatamente 10000."""
     partes = calcular_divisao_igual(10000, 3)
@@ -44,6 +45,7 @@ def test_divisao_igual_valida_entradas():
 
 
 # ---------- Critério 2: validar_transferencia ----------
+
 
 def test_validar_transferencia_origem_aberta():
     """Origem deve estar aberta."""
@@ -69,6 +71,7 @@ def test_validar_transferencia_destino_ocupada():
 
 
 # ---------- Critério 3: calcular_divisao_por_itens ----------
+
 
 def test_divisao_por_itens_basico():
     """Calcula total de itens selecionados."""
@@ -107,8 +110,10 @@ def test_divisao_por_itens_sem_selecao():
 
 # ---------- Critério 4: cálculo de valor por pessoa ----------
 
+
 def test_calcular_valor_por_pessoa():
     from src.domain.salao import calcular_valor_por_pessoa
+
     assert calcular_valor_por_pessoa(10000, 3) == 3333
     assert calcular_valor_por_pessoa(10000, 1) == 10000
     with pytest.raises(ValidationError):

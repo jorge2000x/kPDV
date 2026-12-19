@@ -152,8 +152,10 @@ def _install_qt_mocks():
         # Usado como @QmlElement ou @QmlElement(name=...)
         if len(args) == 1 and isinstance(args[0], type):
             return args[0]  # @QmlElement sem parenteses
+
         def decorator(cls):
             return cls
+
         return decorator
 
     qtqml.QmlElement = _qml_element

@@ -5,10 +5,23 @@ import pytest
 from src.db import database
 
 TABELAS = {
-    "config_emitente", "usuarios", "categorias", "produtos", "adicionais", "mesas",
-    "caixa_turnos", "caixa_movimentos", "pedidos", "itens_pedido", "pagamentos",
-    "notas_fiscais", "fila_impressao", "itens_pedido_adicionais", "inutilizacoes",
-    "parametros", "schema_migrations",
+    "config_emitente",
+    "usuarios",
+    "categorias",
+    "produtos",
+    "adicionais",
+    "mesas",
+    "caixa_turnos",
+    "caixa_movimentos",
+    "pedidos",
+    "itens_pedido",
+    "pagamentos",
+    "notas_fiscais",
+    "fila_impressao",
+    "itens_pedido_adicionais",
+    "inutilizacoes",
+    "parametros",
+    "schema_migrations",
 }
 
 
@@ -25,7 +38,7 @@ def _tabelas(c):
 
 
 def test_migrate_cria_todas_as_tabelas(conn):
-    assert TABELAS <= _tabelas(conn)
+    assert _tabelas(conn) >= TABELAS
 
 
 def test_migrate_e_idempotente(conn):
@@ -56,10 +69,7 @@ def test_transaction_faz_rollback_em_erro(conn):
 def test_numero_nfce_unico_por_serie_ambiente(conn):
     conn.execute("INSERT INTO mesas (numero, identificacao) VALUES (1, 'Mesa 1')")
     conn.execute("INSERT INTO pedidos (tipo) VALUES ('balcao')")
-    sql = (
-        "INSERT INTO notas_fiscais (pedido_id, serie, numero, ambiente, status)"
-        " VALUES (1, 1, 10, 2, 'pendente')"
-    )
+    sql = "INSERT INTO notas_fiscais (pedido_id, serie, numero, ambiente, status) VALUES (1, 1, 10, 2, 'pendente')"
     conn.execute(sql)
     with pytest.raises(sqlite3.IntegrityError):
         conn.execute(sql)

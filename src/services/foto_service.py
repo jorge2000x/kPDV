@@ -25,8 +25,7 @@ def caminho_foto(produto: produtos_repo.Produto) -> Path | None:
     return config.data_dir() / produto.foto_path
 
 
-def salvar_foto_produto(conn: sqlite3.Connection, produto_id: int,
-                        caminho_origem: str | Path) -> str:
+def salvar_foto_produto(conn: sqlite3.Connection, produto_id: int, caminho_origem: str | Path) -> str:
     """Copia/redimensiona a imagem para ``photos/produto-<id>.webp`` e grava no banco.
 
     Retorna o caminho relativo gravado. Levanta ``ValidationError`` para
@@ -36,9 +35,7 @@ def salvar_foto_produto(conn: sqlite3.Connection, produto_id: int,
     try:
         from PIL import Image
     except ImportError:
-        raise ValidationError(
-            "Pillow não instalado — instale com: pip install pillow"
-        ) from None
+        raise ValidationError("Pillow não instalado — instale com: pip install pillow") from None
 
     origem = Path(caminho_origem).expanduser()
     if not origem.is_file():
@@ -55,7 +52,7 @@ def salvar_foto_produto(conn: sqlite3.Connection, produto_id: int,
             redimensionada = img.convert("RGB")
             redimensionada.thumbnail((MAX_PIXELS, MAX_PIXELS))
             redimensionada.save(temporario, "WEBP", quality=82)
-    except Exception as exc:  # noqa: BLE001 — qualquer falha de decode vira validação
+    except Exception as exc:
         temporario.unlink(missing_ok=True)
         raise ValidationError(f"imagem inválida ou ilegível: {origem.name}") from exc
     os.replace(temporario, destino)

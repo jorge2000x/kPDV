@@ -22,8 +22,8 @@ RAIZ = Path(__file__).resolve().parent.parent
 # Ruído conhecido do próprio Kirigami/Qt sem relação com o código do app
 RUIDO_ESPERADO = (
     "not placed in the graphics scene",  # página criada fora de uma janela
-    "Binding loop detected for property \"bottomMargin\"",  # DrawerHandle do Kirigami
-    "Icon theme \"breeze-internal\" not found",  # tema de ícones ausente no CI
+    'Binding loop detected for property "bottomMargin"',  # DrawerHandle do Kirigami
+    'Icon theme "breeze-internal" not found',  # tema de ícones ausente no CI
     "No speller backends available",  # corretor ortográfico ausente no CI
     # PENDENTE: aviso ao criar CaixaPage com o contexto (workers do criar_contexto?).
     # Não reproduzido fora do CI; investigar antes de remover daqui.

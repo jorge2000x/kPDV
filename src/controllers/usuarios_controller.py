@@ -53,9 +53,7 @@ class UsuariosController(BaseViewModel):
             return []
         users = usuarios_repo.listar(self._conn, incluir_inativos=True)
         return [
-            {"usuarioId": u.id, "nome": u.nome, "login": u.login,
-             "papel": u.papel, "ativo": u.ativo}
-            for u in users
+            {"usuarioId": u.id, "nome": u.nome, "login": u.login, "papel": u.papel, "ativo": u.ativo} for u in users
         ]
 
     @Slot(str, str, str, str)

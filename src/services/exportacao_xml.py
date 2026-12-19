@@ -32,8 +32,7 @@ def _achar_cancelamento(chave_acesso: str, ano_mes: str) -> Path | None:
     return None
 
 
-def exportar_mes(conn: sqlite3.Connection, ano_mes: str,
-                  diretorio_saida: Path | None = None) -> Path:
+def exportar_mes(conn: sqlite3.Connection, ano_mes: str, diretorio_saida: Path | None = None) -> Path:
     """Exporta XMLs autorizados/cancelados do mês + resumo CSV em um .zip.
 
     `ano_mes` no formato 'AAAA-MM' (ex.: '2026-12').
@@ -70,18 +69,22 @@ def exportar_mes(conn: sqlite3.Connection, ano_mes: str,
         writer = csv.writer(csv_buffer)
         writer.writerow(["numero", "serie", "chave_acesso", "status", "valor_centavos", "data"])
         for row in rows:
-            writer.writerow([
-                row["numero"], row["serie"], row["chave_acesso"] or "",
-                row["status"], row["total_centavos"] or 0,
-                row["emitida_em"] or "",
-            ])
+            writer.writerow(
+                [
+                    row["numero"],
+                    row["serie"],
+                    row["chave_acesso"] or "",
+                    row["status"],
+                    row["total_centavos"] or 0,
+                    row["emitida_em"] or "",
+                ]
+            )
         zf.writestr("resumo.csv", csv_buffer.getvalue())
 
     return zip_path
 
 
-def fechamento_contador(conn: sqlite3.Connection, ano_mes: str,
-                         diretorio_saida: Path | None = None) -> Path:
+def fechamento_contador(conn: sqlite3.Connection, ano_mes: str, diretorio_saida: Path | None = None) -> Path:
     """Gera ZIP do fechamento mensal para o contador (Fase 3).
 
     Inclui:
@@ -146,10 +149,19 @@ def fechamento_contador(conn: sqlite3.Connection, ano_mes: str,
         # CSV resumo com CFOP
         csv_buffer = io.StringIO()
         writer = csv.writer(csv_buffer, delimiter=";")
-        writer.writerow([
-            "chave_acesso", "numero", "serie", "modelo", "status",
-            "valor_centavos", "cfop", "data_emissao", "data_cancelamento"
-        ])
+        writer.writerow(
+            [
+                "chave_acesso",
+                "numero",
+                "serie",
+                "modelo",
+                "status",
+                "valor_centavos",
+                "cfop",
+                "data_emissao",
+                "data_cancelamento",
+            ]
+        )
         for row in rows:
             # Busca CFOP do primeiro item do pedido
             cfop = ""
@@ -163,11 +175,19 @@ def fechamento_contador(conn: sqlite3.Connection, ano_mes: str,
                 ).fetchone()
                 if item_cfop:
                     cfop = item_cfop["cfop"] or ""
-            writer.writerow([
-                row["chave_acesso"] or "", row["numero"], row["serie"], row["modelo"],
-                row["status"], row["total_centavos"] or 0, cfop,
-                row["emitida_em"] or "", row["cancelada_em"] or "",
-            ])
+            writer.writerow(
+                [
+                    row["chave_acesso"] or "",
+                    row["numero"],
+                    row["serie"],
+                    row["modelo"],
+                    row["status"],
+                    row["total_centavos"] or 0,
+                    cfop,
+                    row["emitida_em"] or "",
+                    row["cancelada_em"] or "",
+                ]
+            )
         zf.writestr("resumo-mensal.csv", csv_buffer.getvalue())
 
         # Resumo de inutilizações
@@ -176,17 +196,22 @@ def fechamento_contador(conn: sqlite3.Connection, ano_mes: str,
             inut_writer = csv.writer(inut_buffer, delimiter=";")
             inut_writer.writerow(["numero_inicial", "numero_final", "serie", "modelo", "justificativa", "data"])
             for inut in inutilizacoes:
-                inut_writer.writerow([
-                    inut["numero_inicial"], inut["numero_final"], inut["serie"],
-                    inut["modelo"], inut["justificativa"], inut["data"],
-                ])
+                inut_writer.writerow(
+                    [
+                        inut["numero_inicial"],
+                        inut["numero_final"],
+                        inut["serie"],
+                        inut["modelo"],
+                        inut["justificativa"],
+                        inut["data"],
+                    ]
+                )
             zf.writestr("inutilizacoes.csv", inut_buffer.getvalue())
 
     return zip_path
 
 
-def gerar_pacote_suporte(conn: sqlite3.Connection,
-                          diretorio_saida: Path | None = None) -> Path:
+def gerar_pacote_suporte(conn: sqlite3.Connection, diretorio_saida: Path | None = None) -> Path:
     """Gera um .zip com logs, versões e diagnóstico — SEM banco/certificado.
 
     Usado pelo botão 'Gerar pacote de suporte' na Tela de Diagnóstico.
@@ -217,12 +242,14 @@ def gerar_pacote_suporte(conn: sqlite3.Connection,
             notas_pendentes = conn.execute(
                 "SELECT COUNT(*) FROM notas_fiscais WHERE status IN ('pendente','contingencia')"
             ).fetchone()[0]
-            info.extend([
-                f"Produtos: {total_produtos}",
-                f"Pedidos: {total_pedidos}",
-                f"Notas fiscais: {total_notas}",
-                f"Notas pendentes/contingência: {notas_pendentes}",
-            ])
+            info.extend(
+                [
+                    f"Produtos: {total_produtos}",
+                    f"Pedidos: {total_pedidos}",
+                    f"Notas fiscais: {total_notas}",
+                    f"Notas pendentes/contingência: {notas_pendentes}",
+                ]
+            )
         except sqlite3.Error as e:
             info.append(f"Erro ao ler banco: {e}")
         zf.writestr("info.txt", "\n".join(info))

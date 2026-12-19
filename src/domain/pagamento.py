@@ -10,16 +10,25 @@ TPAG = {
     "dinheiro": "01",
     "credito": "03",
     "debito": "04",
-    "pix": "17",          # PIX dinâmico (exige grupo <card> com e2e na autorização)
+    "pix": "17",  # PIX dinâmico (exige grupo <card> com e2e na autorização)
     "pix_estatico": "20",  # PIX estático (QR reutilizável, sem <card>)
     "vr": "10",
 }
 
 # Bandeira (texto do PDV) -> tBand numérico do grupo <card>
 TBAND_POR_NOME = {
-    "visa": "01", "mastercard": "02", "master": "02", "amex": "03",
-    "american express": "03", "sorocao": "04", "diners": "05",
-    "elo": "06", "hipercard": "08", "hiper": "08", "aura": "09", "cabal": "10",
+    "visa": "01",
+    "mastercard": "02",
+    "master": "02",
+    "amex": "03",
+    "american express": "03",
+    "sorocao": "04",
+    "diners": "05",
+    "elo": "06",
+    "hipercard": "08",
+    "hiper": "08",
+    "aura": "09",
+    "cabal": "10",
 }
 
 
@@ -38,8 +47,7 @@ class Pagamento:
             raise RegraDeNegocioError(f"forma de pagamento inválida: {self.forma!r}")
         if self.valor <= 0:
             raise RegraDeNegocioError("valor do pagamento deve ser positivo")
-        if not isinstance(self.parcelas, int) or isinstance(self.parcelas, bool) \
-                or not (1 <= self.parcelas <= 12):
+        if not isinstance(self.parcelas, int) or isinstance(self.parcelas, bool) or not (1 <= self.parcelas <= 12):
             raise RegraDeNegocioError("parcelas deve ser inteiro entre 1 e 12")
 
 
@@ -92,8 +100,7 @@ def validar(pagamentos: list[Pagamento], total: int) -> ResultadoPagamento:
     for p in pagamentos:
         if p.forma != "dinheiro" and p.valor > restante_acumulado:
             erros.append(
-                f"{p.forma} de {p.valor} excede o restante de {restante_acumulado}; "
-                "troco só é possível com dinheiro"
+                f"{p.forma} de {p.valor} excede o restante de {restante_acumulado}; troco só é possível com dinheiro"
             )
         restante_acumulado -= p.valor
 
@@ -106,9 +113,7 @@ def validar(pagamentos: list[Pagamento], total: int) -> ResultadoPagamento:
         else:
             troco = soma - total
             if troco > valor_dinheiro:
-                erros.append(
-                    f"troco ({troco}) maior que o valor em dinheiro ({valor_dinheiro})"
-                )
+                erros.append(f"troco ({troco}) maior que o valor em dinheiro ({valor_dinheiro})")
         # Com troco, a conta está quitada (restante = 0) mesmo que soma > total
         restante = 0
 

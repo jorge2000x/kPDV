@@ -26,14 +26,20 @@ def categoria_id(conn):
 @pytest.fixture
 def produto_id(conn, categoria_id):
     return produtos_repo.criar_produto(
-        conn, categoria_id=categoria_id, nome="Hambúrguer", preco_centavos=2500,
-        ncm="22029000", cfop="5102", csosn_ou_cst="102",
+        conn,
+        categoria_id=categoria_id,
+        nome="Hambúrguer",
+        preco_centavos=2500,
+        ncm="22029000",
+        cfop="5102",
+        csosn_ou_cst="102",
     )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Insumos
 # ─────────────────────────────────────────────────────────────────────────────
+
 
 class TestInsumos:
     def test_criar_insumo(self, conn):
@@ -70,11 +76,13 @@ class TestInsumos:
 # Ficha técnica
 # ─────────────────────────────────────────────────────────────────────────────
 
+
 class TestFichaTecnica:
     def test_definir_ficha(self, conn, produto_id):
         insumo = estoque_repo.criar_insumo(conn, nome="Carne", unidade="KG")
         estoque_repo.definir_ficha_tecnica(
-            conn, produto_id,
+            conn,
+            produto_id,
             [{"insumo_id": insumo.id, "quantidade": 0.150, "fator_perda_pct": 10}],
         )
         ficha = estoque_repo.obter_ficha_tecnica(conn, produto_id)
@@ -85,12 +93,8 @@ class TestFichaTecnica:
     def test_substituir_ficha(self, conn, produto_id):
         insumo1 = estoque_repo.criar_insumo(conn, nome="Carne")
         insumo2 = estoque_repo.criar_insumo(conn, nome="Pão")
-        estoque_repo.definir_ficha_tecnica(
-            conn, produto_id, [{"insumo_id": insumo1.id, "quantidade": 0.150}]
-        )
-        estoque_repo.definir_ficha_tecnica(
-            conn, produto_id, [{"insumo_id": insumo2.id, "quantidade": 0.100}]
-        )
+        estoque_repo.definir_ficha_tecnica(conn, produto_id, [{"insumo_id": insumo1.id, "quantidade": 0.150}])
+        estoque_repo.definir_ficha_tecnica(conn, produto_id, [{"insumo_id": insumo2.id, "quantidade": 0.100}])
         ficha = estoque_repo.obter_ficha_tecnica(conn, produto_id)
         assert len(ficha) == 1
         assert ficha[0].insumo_id == insumo2.id
@@ -100,12 +104,11 @@ class TestFichaTecnica:
 # Movimentações
 # ─────────────────────────────────────────────────────────────────────────────
 
+
 class TestMovimentacoes:
     def test_entrada_compra(self, conn):
         insumo = estoque_repo.criar_insumo(conn, nome="Carne", unidade="KG")
-        estoque_repo.registrar_movimentacao(
-            conn, insumo.id, "entrada_compra", 10.0, custo_unitario_centavos=5000
-        )
+        estoque_repo.registrar_movimentacao(conn, insumo.id, "entrada_compra", 10.0, custo_unitario_centavos=5000)
         atualizado = estoque_repo.obter_insumo(conn, insumo.id)
         assert atualizado.estoque_atual == 10.0
 
@@ -139,12 +142,14 @@ class TestMovimentacoes:
 # Baixa automática na venda
 # ─────────────────────────────────────────────────────────────────────────────
 
+
 class TestBaixaAutomatica:
     def test_baixa_estoque_pedido(self, conn, produto_id):
         conn.execute("UPDATE produtos SET controla_estoque = 1 WHERE id = ?", (produto_id,))
         insumo = estoque_repo.criar_insumo(conn, nome="Carne", unidade="KG", estoque_atual=10.0)
         estoque_repo.definir_ficha_tecnica(
-            conn, produto_id,
+            conn,
+            produto_id,
             [{"insumo_id": insumo.id, "quantidade": 0.150, "fator_perda_pct": 10}],
         )
 
@@ -170,7 +175,8 @@ class TestBaixaAutomatica:
         conn.execute("UPDATE produtos SET controla_estoque = 1 WHERE id = ?", (produto_id,))
         insumo = estoque_repo.criar_insumo(conn, nome="Carne", unidade="KG", estoque_atual=10.0)
         estoque_repo.definir_ficha_tecnica(
-            conn, produto_id,
+            conn,
+            produto_id,
             [{"insumo_id": insumo.id, "quantidade": 0.150, "fator_perda_pct": 10}],
         )
 
@@ -198,6 +204,7 @@ class TestBaixaAutomatica:
 # Custo médio ponderado (CMP)
 # ─────────────────────────────────────────────────────────────────────────────
 
+
 class TestCustoMedio:
     def test_cmp_primeira_entrada(self, conn):
         insumo = estoque_repo.criar_insumo(conn, nome="Carne", estoque_atual=0)
@@ -205,9 +212,7 @@ class TestCustoMedio:
         assert novo_custo == 5000
 
     def test_cmp_ponderado(self, conn):
-        insumo = estoque_repo.criar_insumo(
-            conn, nome="Carne", estoque_atual=10.0, custo_medio_centavos=5000
-        )
+        insumo = estoque_repo.criar_insumo(conn, nome="Carne", estoque_atual=10.0, custo_medio_centavos=5000)
         # Entrada: 10 kg a 8000 centavos
         # CMP = (10*5000 + 10*8000) / 20 = 6500
         novo_custo = estoque_repo.atualizar_custo_medio(conn, insumo.id, 10.0, 8000)

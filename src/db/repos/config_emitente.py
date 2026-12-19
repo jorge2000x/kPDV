@@ -60,8 +60,8 @@ _DADOS_MINIMOS = {
 
 
 def _inserir_padrao(conn: sqlite3.Connection) -> None:
-    cols = ["id"] + list(_DADOS_MINIMOS.keys())
-    vals = [1] + list(_DADOS_MINIMOS.values())
+    cols = ["id", *list(_DADOS_MINIMOS.keys())]
+    vals = [1, *list(_DADOS_MINIMOS.values())]
     placeholders = ", ".join("?" for _ in cols)
     conn.execute(
         f"INSERT OR IGNORE INTO config_emitente ({', '.join(cols)}) VALUES ({placeholders})",
@@ -96,34 +96,22 @@ def salvar(conn: sqlite3.Connection, dados: ConfigEmitente) -> None:
 def reservar_proximo_numero_nfce(conn: sqlite3.Connection) -> tuple[int, int]:
     """Reserva (serie, numero) de forma atômica. Retorna os valores ANTES do incremento."""
     with transaction(conn):
-        row = conn.execute(
-            "SELECT serie_nfce, proximo_numero_nfce FROM config_emitente WHERE id = 1"
-        ).fetchone()
+        row = conn.execute("SELECT serie_nfce, proximo_numero_nfce FROM config_emitente WHERE id = 1").fetchone()
         if row is None:
             _inserir_padrao(conn)
-            row = conn.execute(
-                "SELECT serie_nfce, proximo_numero_nfce FROM config_emitente WHERE id = 1"
-            ).fetchone()
+            row = conn.execute("SELECT serie_nfce, proximo_numero_nfce FROM config_emitente WHERE id = 1").fetchone()
         serie, numero = row["serie_nfce"], row["proximo_numero_nfce"]
-        conn.execute(
-            "UPDATE config_emitente SET proximo_numero_nfce = proximo_numero_nfce + 1 WHERE id = 1"
-        )
+        conn.execute("UPDATE config_emitente SET proximo_numero_nfce = proximo_numero_nfce + 1 WHERE id = 1")
     return serie, numero
 
 
 def reservar_proximo_numero_nfe(conn: sqlite3.Connection) -> tuple[int, int]:
     """Reserva (serie_nfe, proximo_numero_nfe) de forma atômica. Retorna os valores ANTES."""
     with transaction(conn):
-        row = conn.execute(
-            "SELECT serie_nfe, proximo_numero_nfe FROM config_emitente WHERE id = 1"
-        ).fetchone()
+        row = conn.execute("SELECT serie_nfe, proximo_numero_nfe FROM config_emitente WHERE id = 1").fetchone()
         if row is None:
             _inserir_padrao(conn)
-            row = conn.execute(
-                "SELECT serie_nfe, proximo_numero_nfe FROM config_emitente WHERE id = 1"
-            ).fetchone()
+            row = conn.execute("SELECT serie_nfe, proximo_numero_nfe FROM config_emitente WHERE id = 1").fetchone()
         serie, numero = row["serie_nfe"], row["proximo_numero_nfe"]
-        conn.execute(
-            "UPDATE config_emitente SET proximo_numero_nfe = proximo_numero_nfe + 1 WHERE id = 1"
-        )
+        conn.execute("UPDATE config_emitente SET proximo_numero_nfe = proximo_numero_nfe + 1 WHERE id = 1")
     return serie, numero

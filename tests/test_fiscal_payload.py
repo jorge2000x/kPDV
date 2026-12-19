@@ -16,12 +16,24 @@ def item(preco: int, qtd: str = "1", desconto: int = 0, adicionais: tuple[int, .
     return ItemCalc(qtd=Decimal(qtd), preco_unit=preco, desconto=desconto, adicionais=adicionais)
 
 
-def produto(nome: str = "Produto", codigo: str = "P001", ean: str = "SEM GTIN",
-             ncm: str = "16810100", cfop: str = "5102", csosn: str = "102",
-             unidade: str = "UN", **kwargs) -> dict:
+def produto(
+    nome: str = "Produto",
+    codigo: str = "P001",
+    ean: str = "SEM GTIN",
+    ncm: str = "16810100",
+    cfop: str = "5102",
+    csosn: str = "102",
+    unidade: str = "UN",
+    **kwargs,
+) -> dict:
     return {
-        "nome": nome, "codigo": codigo, "ean": ean, "ncm": ncm, "cfop": cfop,
-        "csosn_ou_cst": csosn, "unidade": unidade,
+        "nome": nome,
+        "codigo": codigo,
+        "ean": ean,
+        "ncm": ncm,
+        "cfop": cfop,
+        "csosn_ou_cst": csosn,
+        "unidade": unidade,
         "aliquota_icms": kwargs.get("icms", 0.0),
         "aliquota_pis": kwargs.get("pis", 0.0),
         "aliquota_cofins": kwargs.get("cofins", 0.0),
@@ -46,7 +58,10 @@ EMITENTE = {
 class TestMontarPayload:
     def test_payload_basico(self):
         payload = montar_payload(
-            emitente=EMITENTE, numero=1, serie=1, ambiente=2,
+            emitente=EMITENTE,
+            numero=1,
+            serie=1,
+            ambiente=2,
             itens_calc=[item(1990)],
             produtos=[produto("X-Burguer")],
             pagamentos=[pgto.Pagamento("dinheiro", 1990)],
@@ -66,9 +81,14 @@ class TestMontarPayload:
         itens = [item(1000), item(2000, qtd="2")]
         produtos = [produto("A"), produto("B")]
         payload = montar_payload(
-            emitente=EMITENTE, numero=1, serie=1, ambiente=2,
-            itens_calc=itens, produtos=produtos,
-            desconto_total=500, taxa_servico_pct=10,
+            emitente=EMITENTE,
+            numero=1,
+            serie=1,
+            ambiente=2,
+            itens_calc=itens,
+            produtos=produtos,
+            desconto_total=500,
+            taxa_servico_pct=10,
             # Dinheiro com troco (troco em pix/cartão é inválido por regra)
             pagamentos=[pgto.Pagamento("dinheiro", 5300)],
         )
@@ -82,8 +102,12 @@ class TestMontarPayload:
 
     def test_taxa_servico_vai_em_voutro(self):
         payload = montar_payload(
-            emitente=EMITENTE, numero=1, serie=1, ambiente=2,
-            itens_calc=[item(1000)], produtos=[produto()],
+            emitente=EMITENTE,
+            numero=1,
+            serie=1,
+            ambiente=2,
+            itens_calc=[item(1000)],
+            produtos=[produto()],
             taxa_servico_pct=10,
             pagamentos=[pgto.Pagamento("dinheiro", 1100)],
         )
@@ -94,19 +118,27 @@ class TestMontarPayload:
         itens = [item(1000), item(1000), item(1000)]
         produtos = [produto("A"), produto("B"), produto("C")]
         payload = montar_payload(
-            emitente=EMITENTE, numero=1, serie=1, ambiente=2,
-            itens_calc=itens, produtos=produtos,
+            emitente=EMITENTE,
+            numero=1,
+            serie=1,
+            ambiente=2,
+            itens_calc=itens,
+            produtos=produtos,
             desconto_total=100,
             pagamentos=[pgto.Pagamento("dinheiro", 2900)],
         )
-        #Rateio: 100 / 3000 → cada item ~33 centavos, resto no último
+        # Rateio: 100 / 3000 → cada item ~33 centavos, resto no último
         soma_desc = sum(i.valor_desconto for i in payload.itens)
         assert soma_desc == Decimal("1.00")
 
     def test_pagamento_dividido_com_troco(self):
         payload = montar_payload(
-            emitente=EMITENTE, numero=1, serie=1, ambiente=2,
-            itens_calc=[item(1000)], produtos=[produto()],
+            emitente=EMITENTE,
+            numero=1,
+            serie=1,
+            ambiente=2,
+            itens_calc=[item(1000)],
+            produtos=[produto()],
             pagamentos=[
                 pgto.Pagamento("pix", 500),
                 pgto.Pagamento("dinheiro", 600),  # 100 de troco
@@ -119,8 +151,12 @@ class TestMontarPayload:
 
     def test_tpag_mapping(self):
         payload = montar_payload(
-            emitente=EMITENTE, numero=1, serie=1, ambiente=2,
-            itens_calc=[item(1000)], produtos=[produto()],
+            emitente=EMITENTE,
+            numero=1,
+            serie=1,
+            ambiente=2,
+            itens_calc=[item(1000)],
+            produtos=[produto()],
             pagamentos=[
                 pgto.Pagamento("dinheiro", 100),
                 pgto.Pagamento("credito", 200),
@@ -133,16 +169,24 @@ class TestMontarPayload:
 
     def test_consumidor_nao_identificado(self):
         payload = montar_payload(
-            emitente=EMITENTE, numero=1, serie=1, ambiente=2,
-            itens_calc=[item(1000)], produtos=[produto()],
+            emitente=EMITENTE,
+            numero=1,
+            serie=1,
+            ambiente=2,
+            itens_calc=[item(1000)],
+            produtos=[produto()],
             pagamentos=[pgto.Pagamento("dinheiro", 1000)],
         )
         assert payload.consumidor is None
 
     def test_consumidor_com_cpf(self):
         payload = montar_payload(
-            emitente=EMITENTE, numero=1, serie=1, ambiente=2,
-            itens_calc=[item(1000)], produtos=[produto()],
+            emitente=EMITENTE,
+            numero=1,
+            serie=1,
+            ambiente=2,
+            itens_calc=[item(1000)],
+            produtos=[produto()],
             pagamentos=[pgto.Pagamento("dinheiro", 1000)],
             cpf_cnpj="123.456.789-09",
         )
@@ -152,8 +196,12 @@ class TestMontarPayload:
     def test_cpf_obrigatorio_acima_do_limite(self):
         with pytest.raises(ValidationError):
             montar_payload(
-                emitente=EMITENTE, numero=1, serie=1, ambiente=2,
-                itens_calc=[item(60000)], produtos=[produto()],  # R$ 600 > limite R$ 500
+                emitente=EMITENTE,
+                numero=1,
+                serie=1,
+                ambiente=2,
+                itens_calc=[item(60000)],
+                produtos=[produto()],  # R$ 600 > limite R$ 500
                 pagamentos=[pgto.Pagamento("dinheiro", 60000)],
                 cpf_cnpj="12345678000190",  # CNPJ não serve acima do limite
                 limite_cpf_obrigatorio_centavos=50000,
@@ -162,15 +210,22 @@ class TestMontarPayload:
     def test_cpf_invalido_rejeitado(self):
         with pytest.raises(ValidationError):
             montar_payload(
-                emitente=EMITENTE, numero=1, serie=1, ambiente=2,
-                itens_calc=[item(1000)], produtos=[produto()],
+                emitente=EMITENTE,
+                numero=1,
+                serie=1,
+                ambiente=2,
+                itens_calc=[item(1000)],
+                produtos=[produto()],
                 pagamentos=[pgto.Pagamento("dinheiro", 1000)],
                 cpf_cnpj="123",  # inválido
             )
 
     def test_campos_ibs_cbs_so_quando_cadastrados(self):
         payload = montar_payload(
-            emitente=EMITENTE, numero=1, serie=1, ambiente=2,
+            emitente=EMITENTE,
+            numero=1,
+            serie=1,
+            ambiente=2,
             itens_calc=[item(1000)],
             produtos=[produto(cst_ibs_cbs="000", c_class_trib="000001", ibs=0.1, cbs=0.09)],
             pagamentos=[pgto.Pagamento("dinheiro", 1000)],
@@ -183,8 +238,12 @@ class TestMontarPayload:
 
         # Sem IBS/CBS cadastrado
         payload2 = montar_payload(
-            emitente=EMITENTE, numero=1, serie=1, ambiente=2,
-            itens_calc=[item(1000)], produtos=[produto()],
+            emitente=EMITENTE,
+            numero=1,
+            serie=1,
+            ambiente=2,
+            itens_calc=[item(1000)],
+            produtos=[produto()],
             pagamentos=[pgto.Pagamento("dinheiro", 1000)],
         )
         assert payload2.itens[0].cst_ibs_cbs is None
@@ -192,14 +251,22 @@ class TestMontarPayload:
     def test_pedido_sem_itens_erro(self):
         with pytest.raises(ValidationError):
             montar_payload(
-                emitente=EMITENTE, numero=1, serie=1, ambiente=2,
-                itens_calc=[], produtos=[],
+                emitente=EMITENTE,
+                numero=1,
+                serie=1,
+                ambiente=2,
+                itens_calc=[],
+                produtos=[],
             )
 
     def test_to_dict_serializa(self):
         payload = montar_payload(
-            emitente=EMITENTE, numero=1, serie=1, ambiente=2,
-            itens_calc=[item(1990)], produtos=[produto("X-Burguer")],
+            emitente=EMITENTE,
+            numero=1,
+            serie=1,
+            ambiente=2,
+            itens_calc=[item(1990)],
+            produtos=[produto("X-Burguer")],
             pagamentos=[pgto.Pagamento("dinheiro", 1990)],
         )
         d = payload.to_dict()

@@ -99,10 +99,12 @@ class CadastrosController(BaseViewModel):
         try:
             from src.db.repos import config_emitente as config_repo
             from src.domain.validacao_fiscal import sugerir_tributacao, validar_csosn_cst
+
             crt = config_repo.obter(self._conn).crt if self._conn is not None else 1
             validar_csosn_cst(csosn, crt)
-        except Exception as e:  # noqa: BLE001 — ValidationError vira erro de campo
+        except Exception as e:
             from src.domain.erros import ValidationError as _VE
+
             if isinstance(e, _VE):
                 sug = sugerir_tributacao(crt) if self._conn is not None else "102"
                 self.set_field_error("csosn", f"{e} (sugerido p/ o regime: {sug})")
@@ -112,14 +114,50 @@ class CadastrosController(BaseViewModel):
             self.set_field_error("preco", "Preço deve ser maior que zero")
             raise RegraDeNegocioError("Preço deve ser maior que zero")
 
-    @Slot(int, str, int, str, str, str, str, str, str, str, float, float, float, str, str, float, float, str, str, result=int)
-    def criarProduto(self, categoria_id: int, nome: str, preco_centavos: int,
-                      ncm: str, csosn: str, cfop: str, codigo_interno: str,
-                      codigo_barras: str, unidade: str, cest: str,
-                      aliquota_icms: float, aliquota_pis: float, aliquota_cofins: float,
-                      cst_ibs_cbs: str, c_class_trib: str,
-                      aliquota_ibs: float, aliquota_cbs: float, grade_json: str = "",
-                      estacao: str = "") -> int:
+    @Slot(
+        int,
+        str,
+        int,
+        str,
+        str,
+        str,
+        str,
+        str,
+        str,
+        str,
+        float,
+        float,
+        float,
+        str,
+        str,
+        float,
+        float,
+        str,
+        str,
+        result=int,
+    )
+    def criarProduto(
+        self,
+        categoria_id: int,
+        nome: str,
+        preco_centavos: int,
+        ncm: str,
+        csosn: str,
+        cfop: str,
+        codigo_interno: str,
+        codigo_barras: str,
+        unidade: str,
+        cest: str,
+        aliquota_icms: float,
+        aliquota_pis: float,
+        aliquota_cofins: float,
+        cst_ibs_cbs: str,
+        c_class_trib: str,
+        aliquota_ibs: float,
+        aliquota_cbs: float,
+        grade_json: str = "",
+        estacao: str = "",
+    ) -> int:
         """Cria produto; retorna o id novo (0 em falha) p/ a UI gravar a foto."""
         if self._conn is None:
             return 0
@@ -127,15 +165,24 @@ class CadastrosController(BaseViewModel):
             self._verificar("gerenciar_cadastros")
             self._validar_fiscal(ncm, cfop, csosn, preco_centavos)
             novo_id = produtos_repo.criar_produto(
-                self._conn, categoria_id, nome, preco_centavos, ncm, csosn,
+                self._conn,
+                categoria_id,
+                nome,
+                preco_centavos,
+                ncm,
+                csosn,
                 codigo_interno=codigo_interno or None,
                 codigo_barras=codigo_barras or None,
-                unidade=unidade, cfop=cfop, cest=cest or None,
-                aliquota_icms=aliquota_icms, aliquota_pis=aliquota_pis,
+                unidade=unidade,
+                cfop=cfop,
+                cest=cest or None,
+                aliquota_icms=aliquota_icms,
+                aliquota_pis=aliquota_pis,
                 aliquota_cofins=aliquota_cofins,
                 cst_ibs_cbs=cst_ibs_cbs or None,
                 c_class_trib=c_class_trib or None,
-                aliquota_ibs=aliquota_ibs, aliquota_cbs=aliquota_cbs,
+                aliquota_ibs=aliquota_ibs,
+                aliquota_cbs=aliquota_cbs,
                 estacao=estacao or None,
             )
             if grade_json and grade_json.strip():
@@ -148,13 +195,28 @@ class CadastrosController(BaseViewModel):
             return 0
 
     @Slot(int, str, int, str, str, str, str, str, str, str, float, float, float, str, str, float, float, str, str)
-    def atualizarProduto(self, produto_id: int, nome: str, preco_centavos: int,
-                          ncm: str, csosn: str, cfop: str, codigo_interno: str,
-                          codigo_barras: str, unidade: str, cest: str,
-                          aliquota_icms: float, aliquota_pis: float, aliquota_cofins: float,
-                          cst_ibs_cbs: str, c_class_trib: str,
-                          aliquota_ibs: float, aliquota_cbs: float, grade_json: str = "",
-                          estacao: str = ""):
+    def atualizarProduto(
+        self,
+        produto_id: int,
+        nome: str,
+        preco_centavos: int,
+        ncm: str,
+        csosn: str,
+        cfop: str,
+        codigo_interno: str,
+        codigo_barras: str,
+        unidade: str,
+        cest: str,
+        aliquota_icms: float,
+        aliquota_pis: float,
+        aliquota_cofins: float,
+        cst_ibs_cbs: str,
+        c_class_trib: str,
+        aliquota_ibs: float,
+        aliquota_cbs: float,
+        grade_json: str = "",
+        estacao: str = "",
+    ):
         if self._conn is None:
             return
         try:
@@ -163,11 +225,19 @@ class CadastrosController(BaseViewModel):
             # Dois UPDATEs na mesma transação: ou atualiza tudo, ou nada.
             with transaction(self._conn):
                 produtos_repo.atualizar_produto(
-                    self._conn, produto_id, nome, preco_centavos, ncm, csosn, cfop,
+                    self._conn,
+                    produto_id,
+                    nome,
+                    preco_centavos,
+                    ncm,
+                    csosn,
+                    cfop,
                     codigo_interno=codigo_interno or None,
                     codigo_barras=codigo_barras or None,
-                    unidade=unidade, cest=cest or None,
-                    aliquota_icms=aliquota_icms, aliquota_pis=aliquota_pis,
+                    unidade=unidade,
+                    cest=cest or None,
+                    aliquota_icms=aliquota_icms,
+                    aliquota_pis=aliquota_pis,
                     aliquota_cofins=aliquota_cofins,
                     estacao=estacao,  # "" limpa a estação (volta ao setor da categoria)
                 )
@@ -175,12 +245,9 @@ class CadastrosController(BaseViewModel):
                 self._conn.execute(
                     """UPDATE produtos SET cst_ibs_cbs = ?, c_class_trib = ?,
                        aliquota_ibs = ?, aliquota_cbs = ? WHERE id = ?""",
-                    (cst_ibs_cbs or None, c_class_trib or None,
-                     aliquota_ibs, aliquota_cbs, produto_id),
+                    (cst_ibs_cbs or None, c_class_trib or None, aliquota_ibs, aliquota_cbs, produto_id),
                 )
-                produtos_repo.definir_grade_preco(
-                    self._conn, produto_id, grade_json.strip() or None
-                )
+                produtos_repo.definir_grade_preco(self._conn, produto_id, grade_json.strip() or None)
             self.sucesso.emit(f"Produto '{nome}' atualizado")
             self.cadastrosAlterados.emit()
         except RegraDeNegocioError as e:
@@ -204,9 +271,7 @@ class CadastrosController(BaseViewModel):
             return
         try:
             self._verificar("gerenciar_cadastros")
-            self._conn.execute(
-                "UPDATE produtos SET ativo = 1 WHERE id = ?", (produto_id,)
-            )
+            self._conn.execute("UPDATE produtos SET ativo = 1 WHERE id = ?", (produto_id,))
             self.sucesso.emit("Produto reativado")
             self.cadastrosAlterados.emit()
         except RegraDeNegocioError as e:
@@ -219,8 +284,9 @@ class CadastrosController(BaseViewModel):
         if self._conn is None:
             return []
         advs = produtos_repo.listar_adicionais(self._conn)
-        return [{"id": a.id, "nome": a.nome, "preco": a.preco_centavos,
-                 "categoriaId": a.categoria_id or 0} for a in advs]
+        return [
+            {"id": a.id, "nome": a.nome, "preco": a.preco_centavos, "categoriaId": a.categoria_id or 0} for a in advs
+        ]
 
     @Slot(str, int, int)
     def criarAdicional(self, nome: str, preco_centavos: int, categoria_id: int = 0):
@@ -229,7 +295,9 @@ class CadastrosController(BaseViewModel):
         try:
             self._verificar("gerenciar_cadastros")
             produtos_repo.criar_adicional(
-                self._conn, nome, preco_centavos,
+                self._conn,
+                nome,
+                preco_centavos,
                 categoria_id=categoria_id or None,
             )
             self.sucesso.emit(f"Adicional '{nome}' criado")
@@ -255,9 +323,7 @@ class CadastrosController(BaseViewModel):
             return
         try:
             self._verificar("gerenciar_cadastros")
-            produtos_repo.atualizar_categoria(
-                self._conn, categoria_id, nome, setor, ordem
-            )
+            produtos_repo.atualizar_categoria(self._conn, categoria_id, nome, setor, ordem)
             self.sucesso.emit("Categoria atualizada")
             self.cadastrosAlterados.emit()
         except RegraDeNegocioError as e:
@@ -270,7 +336,10 @@ class CadastrosController(BaseViewModel):
         try:
             self._verificar("gerenciar_cadastros")
             produtos_repo.atualizar_adicional(
-                self._conn, adicional_id, nome, preco_centavos,
+                self._conn,
+                adicional_id,
+                nome,
+                preco_centavos,
                 categoria_id=categoria_id or None,
             )
             self.sucesso.emit("Adicional atualizado")
@@ -287,9 +356,7 @@ class CadastrosController(BaseViewModel):
             return
         try:
             self._verificar("gerenciar_cadastros")
-            produtos_repo.definir_grade_preco(
-                self._conn, produto_id, grade_json.strip() or None
-            )
+            produtos_repo.definir_grade_preco(self._conn, produto_id, grade_json.strip() or None)
             self.sucesso.emit("Grade de preço salva")
             self.cadastrosAlterados.emit()
         except (RegraDeNegocioError, ResourceNotFoundError, ValidationError) as e:
@@ -303,6 +370,7 @@ class CadastrosController(BaseViewModel):
         try:
             self._verificar("gerenciar_cadastros")
             from src.services import foto_service
+
             caminho = caminho_arquivo.removeprefix("file://")
             foto_service.salvar_foto_produto(self._conn, produto_id, caminho)
             self.sucesso.emit("Foto do produto salva")
@@ -315,8 +383,7 @@ class CadastrosController(BaseViewModel):
         if self._conn is None:
             return []
         return [
-            {"id": g.id, "nome": g.nome, "minSelect": g.min_select,
-             "maxSelect": g.max_select, "freeQty": g.free_qty}
+            {"id": g.id, "nome": g.nome, "minSelect": g.min_select, "maxSelect": g.max_select, "freeQty": g.free_qty}
             for g in produtos_repo.listar_grupos_modificadores(self._conn)
         ]
 
@@ -326,9 +393,7 @@ class CadastrosController(BaseViewModel):
             return
         try:
             self._verificar("gerenciar_cadastros")
-            produtos_repo.criar_grupo_modificador(
-                self._conn, nome, min_select, max_select, free_qty
-            )
+            produtos_repo.criar_grupo_modificador(self._conn, nome, min_select, max_select, free_qty)
             self.sucesso.emit(f"Grupo '{nome}' criado")
             self.cadastrosAlterados.emit()
         except (RegraDeNegocioError, DuplicateError, ValidationError) as e:
@@ -359,9 +424,7 @@ class CadastrosController(BaseViewModel):
             return
         try:
             self._verificar("gerenciar_cadastros")
-            produtos_repo.atribuir_adicional_grupo(
-                self._conn, adicional_id, grupo_id if grupo_id >= 0 else None
-            )
+            produtos_repo.atribuir_adicional_grupo(self._conn, adicional_id, grupo_id if grupo_id >= 0 else None)
             self.sucesso.emit("Adicional atualizado")
             self.cadastrosAlterados.emit()
         except (RegraDeNegocioError, ResourceNotFoundError, ValidationError) as e:
@@ -374,9 +437,7 @@ class CadastrosController(BaseViewModel):
             return
         try:
             self._verificar("gerenciar_cadastros")
-            produtos_repo.reordenar_categorias(
-                self._conn, [int(i) for i in ids_em_ordem]
-            )
+            produtos_repo.reordenar_categorias(self._conn, [int(i) for i in ids_em_ordem])
             self.sucesso.emit("Categorias reordenadas")
             self.cadastrosAlterados.emit()
         except (RegraDeNegocioError, ValidationError, ValueError) as e:

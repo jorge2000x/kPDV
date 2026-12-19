@@ -58,7 +58,8 @@ class TestCarga:
             nota_id = notas_repo.criar_pendente(conn, pid, serie=1, numero=i + 1, ambiente=2)
             resultado = motor.emitir({"numero": i + 1, "serie": 1})
             notas_repo.atualizar_autorizada(
-                conn, nota_id,
+                conn,
+                nota_id,
                 chave_acesso=resultado.chave_acesso or "1" * 44,
                 protocolo=resultado.protocolo or "141000000000001",
                 url_qrcode=None,
@@ -87,8 +88,7 @@ class TestCarga:
 
         # Não deve haver degradacao significativa (última dezena < 3x primeira)
         assert tempo_ultima_dezena < tempo_primeira_dezena * 3, (
-            f"Degradacao detectada: primeira={tempo_primeira_dezena:.4f}s, "
-            f"ultima={tempo_ultima_dezena:.4f}s"
+            f"Degradacao detectada: primeira={tempo_primeira_dezena:.4f}s, ultima={tempo_ultima_dezena:.4f}s"
         )
 
         # Tempo medio por venda deve ser razonable (< 100ms)
@@ -98,6 +98,6 @@ class TestCarga:
         db_size = (tmp_path / "carga.db").stat().st_size
         assert db_size < 10 * 1024 * 1024, f"Banco muito grande: {db_size} bytes"
 
-        print(f"\n200 vendas: total={tempo_total:.2f}s, medio={tempo_medio*1000:.1f}ms/venda")
-        print(f"Primeira dezena: {tempo_primeira_dezena*1000:.1f}ms, última: {tempo_ultima_dezena*1000:.1f}ms")
-        print(f"Tamanho do banco: {db_size/1024:.1f}KB")
+        print(f"\n200 vendas: total={tempo_total:.2f}s, medio={tempo_medio * 1000:.1f}ms/venda")
+        print(f"Primeira dezena: {tempo_primeira_dezena * 1000:.1f}ms, última: {tempo_ultima_dezena * 1000:.1f}ms")
+        print(f"Tamanho do banco: {db_size / 1024:.1f}KB")

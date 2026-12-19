@@ -41,7 +41,7 @@ class WriterWorker(threading.Thread):
                 with transaction(conn):
                     result = fn(conn, *args, **kwargs)
                 result_queue.put((True, result))
-            except Exception as e:  # noqa: BLE001 — worker captura qualquer erro
+            except Exception as e:
                 result_queue.put((False, e))
             finally:
                 self._queue.task_done()

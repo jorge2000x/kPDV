@@ -12,6 +12,7 @@ from src.domain.erros import RegraDeNegocioError, ValidationError
 
 # ---------- Hash de senha / PIN ----------
 
+
 def hash_senha(senha: str, salt: bytes | None = None) -> str:
     """Hash de senha/PIN com sal por usuário.
 
@@ -21,9 +22,8 @@ def hash_senha(senha: str, salt: bytes | None = None) -> str:
     """
     try:
         from argon2 import PasswordHasher
-        hasher = PasswordHasher(
-            time_cost=3, memory_cost=64 * 1024, parallelism=2, hash_len=32, salt_len=16
-        )
+
+        hasher = PasswordHasher(time_cost=3, memory_cost=64 * 1024, parallelism=2, hash_len=32, salt_len=16)
         return "argon2id$" + hasher.hash(senha)
     except ImportError:
         pass
@@ -39,9 +39,10 @@ def verificar_senha(senha: str, hash_armazenado: str) -> bool:
     if hash_armazenado.startswith("argon2id$"):
         try:
             from argon2 import PasswordHasher
+
             encoded = hash_armazenado.removeprefix("argon2id$")
             return PasswordHasher().verify(encoded, senha)
-        except Exception:  # noqa: BLE001 — lib ausente/hash inválido = não confere
+        except Exception:
             return False
     try:
         partes = hash_armazenado.split("$")
@@ -64,6 +65,7 @@ def hash_pin(pin: str) -> str:
 
 
 # ---------- Controle de tentativas de login ----------
+
 
 @dataclass
 class TentativasLogin:
@@ -165,7 +167,7 @@ def _permitido_no_banco(conn, acao: str, papel: str) -> bool | None:
                WHERE p.chave = ?""",
             (papel, chave),
         ).fetchone()
-    except Exception:  # noqa: BLE001 — banco sem as tabelas: volta ao hardcoded
+    except Exception:
         return None
     if row is None:
         return None
@@ -182,17 +184,13 @@ def exigir_papel(acao: str, papel: str, conn=None) -> None:
     do_banco = _permitido_no_banco(conn, acao, papel)
     if do_banco is not None:
         if not do_banco:
-            raise RegraDeNegocioError(
-                f"permissão negada: '{papel}' não pode '{acao}'"
-            )
+            raise RegraDeNegocioError(f"permissão negada: '{papel}' não pode '{acao}'")
         return
     permitido = PERMISSOES.get(acao)
     if permitido is None:
         raise RegraDeNegocioError(f"ação desconhecida: {acao}")
     if papel not in permitido:
-        raise RegraDeNegocioError(
-            f"permissão negada: '{papel}' não pode '{acao}'"
-        )
+        raise RegraDeNegocioError(f"permissão negada: '{papel}' não pode '{acao}'")
 
 
 def pode(acao: str, papel: str) -> bool:
@@ -202,6 +200,7 @@ def pode(acao: str, papel: str) -> bool:
 
 # ---------- Validação de certificado A1 ----------
 
+
 @dataclass
 class InfoCertificado:
     cnpj: str | None
@@ -209,28 +208,24 @@ class InfoCertificado:
     alias: str | None
 
 
-def validar_certificado(info: InfoCertificado, cnpj_emitente: str,
-                         agora: datetime | None = None) -> list[str]:
+def validar_certificado(info: InfoCertificado, cnpj_emitente: str, agora: datetime | None = None) -> list[str]:
     """Valida certificado A1. Retorna lista de alertas (vazia = ok)."""
     agora = agora or datetime.now()
     alertas: list[str] = []
     if info.cnpj is None:
         alertas.append("Não foi possível extrair o CNPJ do certificado")
     elif "".join(c for c in info.cnpj if c.isdigit()) != "".join(c for c in cnpj_emitente if c.isdigit()):
-        alertas.append(
-            f"CNPJ do certificado ({info.cnpj}) difere do emitente ({cnpj_emitente})"
-        )
+        alertas.append(f"CNPJ do certificado ({info.cnpj}) difere do emitente ({cnpj_emitente})")
     if info.validade_ate is not None:
         if info.validade_ate < agora:
             alertas.append("Certificado VENCIDO")
         elif info.validade_ate - agora < timedelta(days=30):
-            alertas.append(
-                f"Certificado vence em {(info.validade_ate - agora).days} dias — renove em breve"
-            )
+            alertas.append(f"Certificado vence em {(info.validade_ate - agora).days} dias — renove em breve")
     return alertas
 
 
 # ---------- Validação de CNPJ / CPF ----------
+
 
 def validar_cnpj(cnpj: str) -> bool:
     """Valida CNPJ com dígitos verificadores (módulo 11)."""
@@ -239,12 +234,14 @@ def validar_cnpj(cnpj: str) -> bool:
         return False
     if d == d[0] * 14:
         return False
+
     def calc(base: str, pesos: list[int]) -> int:
         soma = sum(int(digit) * peso for digit, peso in zip(base, pesos, strict=True))
         resto = soma % 11
         return 0 if resto < 2 else 11 - resto
+
     pesos1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]
-    pesos2 = [6] + pesos1
+    pesos2 = [6, *pesos1]
     dv1 = calc(d[:12], pesos1)
     dv2 = calc(d[:12] + str(dv1), pesos2)
     return d[12] == str(dv1) and d[13] == str(dv2)
@@ -257,10 +254,12 @@ def validar_cpf(cpf: str) -> bool:
         return False
     if d == d[0] * 11:
         return False
+
     def calc(base: str) -> int:
         soma = sum(int(digit) * (len(base) + 1 - i) for i, digit in enumerate(base))
         resto = soma % 11
         return 0 if resto < 2 else 11 - resto
+
     dv1 = calc(d[:9])
     dv2 = calc(d[:9] + str(dv1))
     return d[9] == str(dv1) and d[10] == str(dv2)

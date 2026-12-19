@@ -50,11 +50,14 @@ class CarrinhoItem:
     item_id: int | None = None  # ID no banco, None se ainda não persistido
 
     def total_item(self) -> int:
-        return totais_mod.total_item(ItemCalc(
-            qtd=self.qtd, preco_unit=self.preco_unit_centavos,
-            desconto=self.desconto_centavos,
-            adicionais=tuple(a["precoCentavos"] for a in self.adicionais),
-        ))
+        return totais_mod.total_item(
+            ItemCalc(
+                qtd=self.qtd,
+                preco_unit=self.preco_unit_centavos,
+                desconto=self.desconto_centavos,
+                adicionais=tuple(a["precoCentavos"] for a in self.adicionais),
+            )
+        )
 
 
 @QmlElement
@@ -167,10 +170,11 @@ class CarrinhoModel(QAbstractListModel):
         if role == CarrinhoRoles.Unidade:
             if self._conn is not None:
                 from src.db.repos import produtos as produtos_repo
+
                 try:
                     p = produtos_repo.obter_produto(self._conn, item.produto_id)
                     return p.unidade
-                except Exception:  # noqa: BLE001 — fallback para UN
+                except Exception:
                     return "UN"
             return "UN"
         if role == Qt.ItemDataRole.DisplayRole:
@@ -203,16 +207,22 @@ class CarrinhoModel(QAbstractListModel):
             return
         self._registrar_toque()
         from src.db.repos import produtos as produtos_repo
+
         p = produtos_repo.obter_produto(self._conn, produto_id)
         # Se já existe item com mesmo produto/preço, obs vazia e não enviado, incrementa
         for i, item in enumerate(self._itens):
-            if (item.produto_id == produto_id and not item.observacao
-                    and not item.enviado_cozinha
-                    and item.preco_unit_centavos == p.preco_centavos):
+            if (
+                item.produto_id == produto_id
+                and not item.observacao
+                and not item.enviado_cozinha
+                and item.preco_unit_centavos == p.preco_centavos
+            ):
                 self.alterarQuantidade(i, float(item.qtd + Decimal(str(qtd))))
                 return
         novo = CarrinhoItem(
-            produto_id=p.id, nome=p.nome, qtd=Decimal(str(qtd)),
+            produto_id=p.id,
+            nome=p.nome,
+            qtd=Decimal(str(qtd)),
             preco_unit_centavos=p.preco_centavos,
         )
         self.beginInsertRows(QModelIndex(), len(self._itens), len(self._itens))
@@ -223,9 +233,8 @@ class CarrinhoModel(QAbstractListModel):
     def _registrar_toque(self):
         self._toques += 1
         import logging
-        logging.getLogger("kpdv").debug(
-            f"toque de venda #{self._toques} (pedido={self._pedido_id})"
-        )
+
+        logging.getLogger("kpdv").debug(f"toque de venda #{self._toques} (pedido={self._pedido_id})")
 
     @Slot(int, int, str)
     def adicionarMeioAMeio(self, produto_a: int, produto_b: int, chave: str = ""):
@@ -240,6 +249,7 @@ class CarrinhoModel(QAbstractListModel):
     def _adicionar_meio_a_meio(self, produto_a: int, produto_b: int, chave: str = ""):
         from src.db.repos import produtos as produtos_repo
         from src.domain.pricing import preco_meio_a_meio
+
         pa = produtos_repo.obter_produto(self._conn, produto_a)
         pb = produtos_repo.obter_produto(self._conn, produto_b)
         preco = preco_meio_a_meio(
@@ -270,6 +280,7 @@ class CarrinhoModel(QAbstractListModel):
 
     def _adicionar_com_grade(self, produto_id: int, qtd: float = 1.0, chave: str = ""):
         from src.db.repos import produtos as produtos_repo
+
         p = produtos_repo.obter_produto(self._conn, produto_id)
         preco = produtos_repo.preco_da_grade(p, chave or None)
         novo = CarrinhoItem(
@@ -358,12 +369,16 @@ class CarrinhoModel(QAbstractListModel):
         if row < 0 or row >= len(self._itens) or self._conn is None:
             return
         from src.db.repos import produtos as produtos_repo
+
         for adv in produtos_repo.listar_adicionais(self._conn):
             if adv.id == adicional_id:
-                self._itens[row].adicionais.append({
-                    "adicionalId": adv.id, "nome": adv.nome,
-                    "precoCentavos": adv.preco_centavos,
-                })
+                self._itens[row].adicionais.append(
+                    {
+                        "adicionalId": adv.id,
+                        "nome": adv.nome,
+                        "precoCentavos": adv.preco_centavos,
+                    }
+                )
                 idx = self.index(row, 0)
                 self.dataChanged.emit(idx, idx)
                 self._recalcular_e_persistir()
@@ -388,22 +403,26 @@ class CarrinhoModel(QAbstractListModel):
         for it in pedido.itens:
             if it.cancelado_em:
                 continue
-            self._itens.append(CarrinhoItem(
-                produto_id=it.produto_id, nome=it.nome_produto,
-                qtd=it.quantidade, preco_unit_centavos=it.preco_unitario_centavos,
-                desconto_centavos=it.desconto_centavos,
-                observacao=it.observacao or "",
-                adicionais=[{"adicionalId": a.get("adicional_id"), "nome": a["nome"],
-                              "precoCentavos": a["preco_centavos"]} for a in it.adicionais],
-                enviado_cozinha=it.impresso_cozinha,
-                item_id=it.id,
-            ))
+            self._itens.append(
+                CarrinhoItem(
+                    produto_id=it.produto_id,
+                    nome=it.nome_produto,
+                    qtd=it.quantidade,
+                    preco_unit_centavos=it.preco_unitario_centavos,
+                    desconto_centavos=it.desconto_centavos,
+                    observacao=it.observacao or "",
+                    adicionais=[
+                        {"adicionalId": a.get("adicional_id"), "nome": a["nome"], "precoCentavos": a["preco_centavos"]}
+                        for a in it.adicionais
+                    ],
+                    enviado_cozinha=it.impresso_cozinha,
+                    item_id=it.id,
+                )
+            )
         self.endResetModel()
         self._desconto_total = pedido.desconto_centavos
         # Restaura a taxa de serviço salva (antes era perdida ao recarregar).
-        row_taxa = self._conn.execute(
-            "SELECT taxa_servico_pct FROM pedidos WHERE id = ?", (pedido_id,)
-        ).fetchone()
+        row_taxa = self._conn.execute("SELECT taxa_servico_pct FROM pedidos WHERE id = ?", (pedido_id,)).fetchone()
         pct = float(row_taxa["taxa_servico_pct"] or 0) if row_taxa else 0
         self._taxa_servico_pct = pct if pct else None
         self._recalcular_totais()
@@ -451,9 +470,12 @@ class CarrinhoModel(QAbstractListModel):
         if row < 0 or row >= len(self._itens):
             return []
         return [
-            {"id": a.get("adicionalId"), "nome": a.get("nome", ""),
-             "precoCentavos": a.get("precoCentavos", 0),
-             "precoTexto": formatar_brl(a.get("precoCentavos", 0))}
+            {
+                "id": a.get("adicionalId"),
+                "nome": a.get("nome", ""),
+                "precoCentavos": a.get("precoCentavos", 0),
+                "precoTexto": formatar_brl(a.get("precoCentavos", 0)),
+            }
             for a in self._itens[row].adicionais
         ]
 
@@ -475,9 +497,8 @@ class CarrinhoModel(QAbstractListModel):
     def alternarTaxaServico(self, ativo: bool):
         if ativo and self._conn is not None:
             from src.db.repos import parametros as parametros_repo
-            self._taxa_servico_pct = parametros_repo.obter_int(
-                self._conn, "taxa_servico_percentual", 10
-            )
+
+            self._taxa_servico_pct = parametros_repo.obter_int(self._conn, "taxa_servico_percentual", 10)
         else:
             self._taxa_servico_pct = 10 if ativo else None
         self._recalcular_e_persistir()
@@ -485,14 +506,16 @@ class CarrinhoModel(QAbstractListModel):
     def _recalcular_totais(self):
         itens_calc = [
             ItemCalc(
-                qtd=i.qtd, preco_unit=i.preco_unit_centavos,
+                qtd=i.qtd,
+                preco_unit=i.preco_unit_centavos,
                 desconto=i.desconto_centavos,
                 adicionais=tuple(a["precoCentavos"] for a in i.adicionais),
             )
             for i in self._itens
         ]
         self._totais = totais_mod.calcular(
-            itens_calc, desconto_total=self._desconto_total,
+            itens_calc,
+            desconto_total=self._desconto_total,
             taxa_servico_pct=self._taxa_servico_pct,
         )
         self.totaisAlterados.emit()
@@ -507,12 +530,11 @@ class CarrinhoModel(QAbstractListModel):
             return
         if self._pedido_id is None:
             from src.db.repos import caixa as caixa_repo
+
             turno = caixa_repo.turno_aberto(self._conn)
             if turno is None:
                 # Nada persistido: avisar em vez de deixar carrinho fantasma.
-                self.erroOcorrido.emit(
-                    "Sem turno de caixa aberto: item exibido mas NÃO salvo."
-                )
+                self.erroOcorrido.emit("Sem turno de caixa aberto: item exibido mas NÃO salvo.")
                 return
             self._pedido_id = pedidos_repo.abrir_pedido(self._conn, "balcao", turno.id)
             self.pedidoCriado.emit(self._pedido_id)
@@ -545,29 +567,36 @@ class CarrinhoModel(QAbstractListModel):
             if item.item_id is None:
                 # Novo item
                 iid = pedidos_repo.adicionar_item(
-                    self._conn, self._pedido_id, item.produto_id, item.qtd,
-                    item.preco_unit_centavos, item.desconto_centavos,
+                    self._conn,
+                    self._pedido_id,
+                    item.produto_id,
+                    item.qtd,
+                    item.preco_unit_centavos,
+                    item.desconto_centavos,
                     item.observacao or None,
-                    adicionais=[{"adicional_id": a.get("adicionalId"), "nome": a["nome"],
-                                  "preco_centavos": a["precoCentavos"]} for a in item.adicionais],
+                    adicionais=[
+                        {"adicional_id": a.get("adicionalId"), "nome": a["nome"], "preco_centavos": a["precoCentavos"]}
+                        for a in item.adicionais
+                    ],
                 )
                 item.item_id = iid
                 if item.enviado_cozinha:
-                    self._conn.execute(
-                        "UPDATE itens_pedido SET impresso_cozinha = 1 WHERE id = ?", (iid,)
-                    )
+                    self._conn.execute("UPDATE itens_pedido SET impresso_cozinha = 1 WHERE id = ?", (iid,))
             else:
                 # Item existente — update
                 self._conn.execute(
                     """UPDATE itens_pedido SET quantidade = ?, preco_unitario_centavos = ?,
                        desconto_centavos = ?, observacao = ? WHERE id = ?""",
-                    (float(item.qtd), item.preco_unit_centavos, item.desconto_centavos,
-                     item.observacao or None, item.item_id),
+                    (
+                        float(item.qtd),
+                        item.preco_unit_centavos,
+                        item.desconto_centavos,
+                        item.observacao or None,
+                        item.item_id,
+                    ),
                 )
                 # Update adicionais: delete os antigos e reinsere
-                self._conn.execute(
-                    "DELETE FROM itens_pedido_adicionais WHERE item_id = ?", (item.item_id,)
-                )
+                self._conn.execute("DELETE FROM itens_pedido_adicionais WHERE item_id = ?", (item.item_id,))
                 for a in item.adicionais:
                     self._conn.execute(
                         "INSERT INTO itens_pedido_adicionais (item_id, adicional_id, nome, preco_centavos) "
@@ -575,12 +604,11 @@ class CarrinhoModel(QAbstractListModel):
                         (item.item_id, a.get("adicionalId"), a["nome"], a["precoCentavos"]),
                     )
                 if item.enviado_cozinha:
-                    self._conn.execute(
-                        "UPDATE itens_pedido SET impresso_cozinha = 1 WHERE id = ?", (item.item_id,)
-                    )
+                    self._conn.execute("UPDATE itens_pedido SET impresso_cozinha = 1 WHERE id = ?", (item.item_id,))
 
         pedidos_repo.recalcular(
-            self._conn, self._pedido_id,
+            self._conn,
+            self._pedido_id,
             desconto_total=self._desconto_total,
             taxa_servico_pct=self._taxa_servico_pct,
         )

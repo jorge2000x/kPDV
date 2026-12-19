@@ -18,9 +18,9 @@ from src.db import database
 from src.db.repos import fila_impressao as fila_repo
 from src.db.repos import notas as notas_repo
 from src.domain.rejeicoes import enriquecer_motivo
-from src.services.fiscal_uf import obter_uf_config
 from src.services import backup_service, printer_service
 from src.services.fiscal_service import MotorFiscal, ResultadoFiscal, StatusNota
+from src.services.fiscal_uf import obter_uf_config
 
 logger = logging.getLogger("kpdv.worker")
 
@@ -52,15 +52,14 @@ class BackupWorker(QRunnable):
             else:
                 logger.warning("Backup com integridade inválida!")
             self.signals.resultado.emit(resultado)
-        except Exception as e:  # noqa: BLE001 — backup não pode derrubar o worker
+        except Exception as e:
             logger.warning(f"Falha no backup: {e}")
             self.signals.erro.emit(str(e))
         finally:
             conn.close()
 
 
-def montar_url_qr_contingencia(xml: str, payload: dict, csc_id: str, csc_token: str,
-                               uf_cfg) -> str:
+def montar_url_qr_contingencia(xml: str, payload: dict, csc_id: str, csc_token: str, uf_cfg) -> str:
     """URL do QR de contingência (Manual NFC-e): consulta + hash CSC (F-5).
 
     Extrai chave/dhEmi/digVal do XML assinado; hash = SHA1(chave+idToken+CSC).
@@ -102,17 +101,20 @@ def montar_url_qr_contingencia(xml: str, payload: dict, csc_id: str, csc_token: 
     dh14 = "".join(c for c in dh_emi if c.isdigit())[:14]
     dig_val_sem_padding = dig_val.rstrip("=")
     # Formato pipe do QR v2 (NT 2025.001): ?p=chave|2|tpAmb|idCSC|hash|dhEmi|vNF|vICMS|digVal
-    return (
-        f"{base}?p={chave}|2|{ambiente}|{csc_id}|{hash_qr}"
-        f"|{dh14}|{v_nf}|0.00|{dig_val_sem_padding}"
-    )
+    return f"{base}?p={chave}|2|{ambiente}|{csc_id}|{hash_qr}|{dh14}|{v_nf}|0.00|{dig_val_sem_padding}"
 
 
 class ImpressaoWorker(QRunnable):
     """Consome a fila de impressão de um destino e envia para o transporte."""
 
-    def __init__(self, db_path: str, destino: str, transporte: printer_service.Transporte,
-                 max_tentativas: int = 5, transporte_fallback=None):
+    def __init__(
+        self,
+        db_path: str,
+        destino: str,
+        transporte: printer_service.Transporte,
+        max_tentativas: int = 5,
+        transporte_fallback=None,
+    ):
         super().__init__()
         self._db_path = db_path
         self._destino = destino
@@ -133,9 +135,7 @@ class ImpressaoWorker(QRunnable):
                 if not fila_repo.reservar_job(conn, job.id):
                     continue  # outro worker pegou primeiro
                 enviar_fb = self._transporte_fallback.enviar if self._transporte_fallback else None
-                resultado = fila_repo.processar_job(
-                    conn, job, self._transporte.enviar, enviar_fb
-                )
+                resultado = fila_repo.processar_job(conn, job, self._transporte.enviar, enviar_fb)
                 if resultado in ("impresso", "fallback"):
                     logger.info(f"Impresso job {job.id} em {self._destino} ({resultado})")
                 else:
@@ -150,8 +150,7 @@ class EmitirNfceWorker(QRunnable):
     """Emite NFC-e para um pedido: reserva número, monta payload com dados REAIS,
     chama motor, grava resultado. Nunca deixa nota pendente em limbo."""
 
-    def __init__(self, db_path: str, pedido_id: int, motor: MotorFiscal,
-                 xml_dir: Path | None = None):
+    def __init__(self, db_path: str, pedido_id: int, motor: MotorFiscal, xml_dir: Path | None = None):
         super().__init__()
         self._db_path = db_path
         self._pedido_id = pedido_id
@@ -168,10 +167,13 @@ class EmitirNfceWorker(QRunnable):
             payload = self._montar_payload(conn, cfg, pedido, serie, numero)
             resultado = self._motor.emitir(payload.to_dict())
             self._gravar_resultado(conn, resultado, payload, pedido, serie, numero)
-            self.signals.resultado.emit({
-                "nota_id": self._nota_id, "status": resultado.status.value,
-                "pedido_id": self._pedido_id,
-            })
+            self.signals.resultado.emit(
+                {
+                    "nota_id": self._nota_id,
+                    "status": resultado.status.value,
+                    "pedido_id": self._pedido_id,
+                }
+            )
         except Exception as e:
             logger.exception("Erro no worker de emissão")
             self._marcar_como_rejeitada(conn, str(e))
@@ -187,9 +189,7 @@ class EmitirNfceWorker(QRunnable):
         cfg = config_repo.obter(conn)
         pedido = pedidos_repo.obter_pedido(conn, self._pedido_id)
         serie, numero = config_repo.reservar_proximo_numero_nfce(conn)
-        self._nota_id = notas_repo.criar_pendente(
-            conn, self._pedido_id, serie, numero, cfg.ambiente
-        )
+        self._nota_id = notas_repo.criar_pendente(conn, self._pedido_id, serie, numero, cfg.ambiente)
         return cfg, pedido, serie, numero
 
     def _montar_payload(self, conn, cfg, pedido, serie, numero):
@@ -206,8 +206,10 @@ class EmitirNfceWorker(QRunnable):
         ).fetchall()
         pagamentos = [
             pgto.Pagamento(
-                forma=r["forma"], valor=r["valor_centavos"],
-                bandeira=r["bandeira"], autorizacao=r["codigo_autorizacao"],
+                forma=r["forma"],
+                valor=r["valor_centavos"],
+                bandeira=r["bandeira"],
+                autorizacao=r["codigo_autorizacao"],
             )
             for r in rows_pg
         ]
@@ -218,30 +220,34 @@ class EmitirNfceWorker(QRunnable):
             if item.cancelado_em:
                 continue
             prod = produtos_repo.obter_produto(conn, item.produto_id)
-            itens_calc.append(ItemCalc(
-                qtd=item.quantidade,
-                preco_unit=item.preco_unitario_centavos,
-                desconto=item.desconto_centavos,
-                adicionais=tuple(a["preco_centavos"] for a in item.adicionais),
-            ))
-            produtos.append({
-                "nome": prod.nome,
-                "codigo": prod.codigo_interno or str(prod.id),
-                "ean": prod.codigo_barras or "SEM GTIN",
-                "ncm": prod.ncm,
-                "cest": prod.cest,
-                "cfop": prod.cfop,
-                "unidade": prod.unidade,
-                "origem": prod.origem,
-                "csosn_ou_cst": prod.csosn_ou_cst,
-                "aliquota_icms": prod.aliquota_icms,
-                "aliquota_pis": prod.aliquota_pis,
-                "aliquota_cofins": prod.aliquota_cofins,
-                "cst_ibs_cbs": prod.cst_ibs_cbs,
-                "c_class_trib": prod.c_class_trib,
-                "aliquota_ibs": prod.aliquota_ibs,
-                "aliquota_cbs": prod.aliquota_cbs,
-            })
+            itens_calc.append(
+                ItemCalc(
+                    qtd=item.quantidade,
+                    preco_unit=item.preco_unitario_centavos,
+                    desconto=item.desconto_centavos,
+                    adicionais=tuple(a["preco_centavos"] for a in item.adicionais),
+                )
+            )
+            produtos.append(
+                {
+                    "nome": prod.nome,
+                    "codigo": prod.codigo_interno or str(prod.id),
+                    "ean": prod.codigo_barras or "SEM GTIN",
+                    "ncm": prod.ncm,
+                    "cest": prod.cest,
+                    "cfop": prod.cfop,
+                    "unidade": prod.unidade,
+                    "origem": prod.origem,
+                    "csosn_ou_cst": prod.csosn_ou_cst,
+                    "aliquota_icms": prod.aliquota_icms,
+                    "aliquota_pis": prod.aliquota_pis,
+                    "aliquota_cofins": prod.aliquota_cofins,
+                    "cst_ibs_cbs": prod.cst_ibs_cbs,
+                    "c_class_trib": prod.c_class_trib,
+                    "aliquota_ibs": prod.aliquota_ibs,
+                    "aliquota_cbs": prod.aliquota_cbs,
+                }
+            )
 
         row_pedido = conn.execute(
             """SELECT taxa_servico_pct, taxa_entrega_centavos,
@@ -253,10 +259,14 @@ class EmitirNfceWorker(QRunnable):
             taxa_pct = None
         # Acréscimos fixos compõem o vOutro fiscal junto da taxa de serviço
         taxa_entrega = (
-            int(row_pedido["taxa_entrega_centavos"] or 0)
-            + int(row_pedido["couvert_centavos"] or 0)
-            + int(row_pedido["rolha_centavos"] or 0)
-        ) if row_pedido else 0
+            (
+                int(row_pedido["taxa_entrega_centavos"] or 0)
+                + int(row_pedido["couvert_centavos"] or 0)
+                + int(row_pedido["rolha_centavos"] or 0)
+            )
+            if row_pedido
+            else 0
+        )
 
         return fp.montar_payload(
             emitente={
@@ -273,8 +283,11 @@ class EmitirNfceWorker(QRunnable):
                 "bairro": cfg.bairro,
                 "cep": cfg.cep,
             },
-            numero=numero, serie=serie, ambiente=cfg.ambiente,
-            itens_calc=itens_calc, produtos=produtos,
+            numero=numero,
+            serie=serie,
+            ambiente=cfg.ambiente,
+            itens_calc=itens_calc,
+            produtos=produtos,
             desconto_total=pedido.desconto_centavos,
             taxa_servico_pct=taxa_pct,
             pagamentos=pagamentos,
@@ -293,7 +306,8 @@ class EmitirNfceWorker(QRunnable):
         if resultado.status == StatusNota.AUTORIZADA:
             # Grava status autorizado ANTES dos efeitos locais
             notas_repo.atualizar_autorizada(
-                conn, self._nota_id,
+                conn,
+                self._nota_id,
                 chave_acesso=resultado.chave_acesso or "",
                 protocolo=resultado.protocolo or "",
                 url_qrcode=resultado.url_qrcode,
@@ -303,13 +317,16 @@ class EmitirNfceWorker(QRunnable):
             # Efeitos locais: falhas são logadas, não rebaixam a nota
             try:
                 xml_path = self._salvar_xml(
-                    resultado.xml, numero, serie,
+                    resultado.xml,
+                    numero,
+                    serie,
                     ambiente=payload.get("ambiente", 2),
                     chave_acesso=resultado.chave_acesso,
                 )
                 if xml_path:
                     notas_repo.atualizar_autorizada(
-                        conn, self._nota_id,
+                        conn,
+                        self._nota_id,
                         chave_acesso=resultado.chave_acesso or "",
                         protocolo=resultado.protocolo or "",
                         url_qrcode=resultado.url_qrcode,
@@ -317,28 +334,30 @@ class EmitirNfceWorker(QRunnable):
                         autorizada_em=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                     )
                 self._enfileirar_danfe(conn, resultado, payload, pedido)
-            except Exception as e:  # noqa: BLE001
-                logger.warning(
-                    f"Falha em efeito local da nota {self._nota_id} (autorizada na SEFAZ): {e}"
-                )
+            except Exception as e:
+                logger.warning(f"Falha em efeito local da nota {self._nota_id} (autorizada na SEFAZ): {e}")
         elif resultado.status == StatusNota.CONTINGENCIA or resultado.erro_de_rede:
             xml_path = self._salvar_xml(
-                resultado.xml, numero, serie,
+                resultado.xml,
+                numero,
+                serie,
                 ambiente=payload.get("ambiente", 2),
                 chave_acesso=resultado.chave_acesso,
             )
             notas_repo.atualizar_contingencia(
-                conn, self._nota_id,
+                conn,
+                self._nota_id,
                 chave_acesso=resultado.chave_acesso or f"CONT-{numero}",
                 caminho_xml=str(xml_path) if xml_path else None,
             )
             try:
                 self._enfileirar_danfe(conn, resultado, payload, pedido)
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 logger.warning(f"Falha ao enfileirar DANFE de contingência: {e}")
         else:
             notas_repo.atualizar_rejeitada(
-                conn, self._nota_id,
+                conn,
+                self._nota_id,
                 cstat=resultado.codigo_status_sefaz or "",
                 motivo=enriquecer_motivo(resultado.codigo_status_sefaz, resultado.motivo_sefaz or "Erro desconhecido"),
             )
@@ -355,19 +374,22 @@ class EmitirNfceWorker(QRunnable):
                 atual = notas_repo.obter_nota(conn, self._nota_id)
                 if atual.status in ("autorizada", "contingencia", "cancelada"):
                     logger.warning(
-                        f"Exceção pós-gravação na nota {self._nota_id} "
-                        f"(status atual={atual.status}); não rebaixando"
+                        f"Exceção pós-gravação na nota {self._nota_id} (status atual={atual.status}); não rebaixando"
                     )
                     return
-                notas_repo.atualizar_rejeitada(
-                    conn, self._nota_id, cstat="LOCAL", motivo=motivo
-                )
-            except Exception as e:  # noqa: BLE001 — worker não pode crashar
+                notas_repo.atualizar_rejeitada(conn, self._nota_id, cstat="LOCAL", motivo=motivo)
+            except Exception as e:
                 logger.warning(f"Falha ao marcar nota como rejeitada: {e}")
 
-    def _salvar_xml(self, xml: str | None, numero: int, serie: int,
-                    ambiente: int = 2, chave_acesso: str | None = None,
-                    modelo: int = 65) -> Path | None:
+    def _salvar_xml(
+        self,
+        xml: str | None,
+        numero: int,
+        serie: int,
+        ambiente: int = 2,
+        chave_acesso: str | None = None,
+        modelo: int = 65,
+    ) -> Path | None:
         """Salva XML em xml/<ambiente>/AAAA-MM/<chave>-nfe.xml (fase 1, passo 9).
 
         Escrita atômica (temp + rename), permissão 0600, recusa em sobrescrever.
@@ -406,11 +428,18 @@ class EmitirNfceWorker(QRunnable):
                 # QR de contingência (F-5): montar da URL de consulta da UF
                 from src.services.certificate_store import resolver_csc
                 from src.services.fiscal_uf import obter_uf_config
+
                 csc_id, csc_token = resolver_csc(conn, cfg.ambiente)
-                url_qr = montar_url_qr_contingencia(
-                    resultado.xml or "", payload, csc_id, csc_token,
-                    obter_uf_config(cfg.uf),
-                ) or None
+                url_qr = (
+                    montar_url_qr_contingencia(
+                        resultado.xml or "",
+                        payload,
+                        csc_id,
+                        csc_token,
+                        obter_uf_config(cfg.uf),
+                    )
+                    or None
+                )
             itens_danfe = [
                 {
                     "descricao": i["xProd"],
@@ -426,9 +455,12 @@ class EmitirNfceWorker(QRunnable):
             ]
             bytes_danfe = danfe_layout.danfe_nfce(
                 emitente=payload["emitente"],
-                nota={"numero": payload["numero"], "serie": payload["serie"],
-                      "ambiente": payload["ambiente"],
-                      "emitida_em": datetime.now().strftime("%d/%m/%Y %H:%M")},
+                nota={
+                    "numero": payload["numero"],
+                    "serie": payload["serie"],
+                    "ambiente": payload["ambiente"],
+                    "emitida_em": datetime.now().strftime("%d/%m/%Y %H:%M"),
+                },
                 itens=itens_danfe,
                 pagamentos=pg_danfe,
                 totais=payload["totais"],
@@ -439,7 +471,7 @@ class EmitirNfceWorker(QRunnable):
                 consumer_doc=payload.get("consumidor", {}).get("cpfCnpj") if payload.get("consumidor") else None,
             )
             fila_repo.enfileirar(conn, "caixa", bytes_danfe)
-        except Exception as e:  # noqa: BLE001 — qualquer falha ao enfileirar DANFE é logada
+        except Exception as e:
             logger.warning(f"Falha ao enfileirar DANFE: {e}")
 
 
@@ -478,7 +510,8 @@ class ReenviarContingenciaWorker(QRunnable):
                     consulta = self._motor.consultar(nota.chave_acesso or "")
                     if consulta.status == StatusNota.AUTORIZADA:
                         notas_repo.atualizar_autorizada(
-                            conn, nota.id,
+                            conn,
+                            nota.id,
                             chave_acesso=nota.chave_acesso or "",
                             protocolo=consulta.protocolo or "",
                             url_qrcode=consulta.url_qrcode,
@@ -493,7 +526,8 @@ class ReenviarContingenciaWorker(QRunnable):
                         xml_path.write_text(resultado.xml, encoding="utf-8")
                         os.chmod(xml_path, 0o600)
                     notas_repo.atualizar_autorizada(
-                        conn, nota.id,
+                        conn,
+                        nota.id,
                         chave_acesso=resultado.chave_acesso or nota.chave_acesso or "",
                         protocolo=resultado.protocolo or "",
                         url_qrcode=resultado.url_qrcode,
@@ -505,7 +539,7 @@ class ReenviarContingenciaWorker(QRunnable):
                     notas_repo.incrementar_tentativa(conn, nota.id)
                     logger.warning(f"Reenvio {nota.id} falhou: {resultado.motivo_sefaz}")
             self.signals.resultado.emit({"reenvio": True, "total": len(notas)})
-        except Exception as e:  # noqa: BLE001 — sem sinal de erro o timer trava p/ sempre
+        except Exception as e:
             logger.exception("Erro no reenvio de contingência")
             self.signals.erro.emit(str(e))
         finally:
@@ -518,8 +552,7 @@ class EmitirNfe55Worker(QRunnable):
     Similar ao EmitirNfceWorker mas usa montar_payload_nfe55 e emitir_nfe55.
     """
 
-    def __init__(self, db_path: str, pedido_id: int, cliente_id: int, motor: MotorFiscal,
-                 xml_dir: Path | None = None):
+    def __init__(self, db_path: str, pedido_id: int, cliente_id: int, motor: MotorFiscal, xml_dir: Path | None = None):
         super().__init__()
         self._db_path = db_path
         self._pedido_id = pedido_id
@@ -537,10 +570,14 @@ class EmitirNfe55Worker(QRunnable):
             payload = self._montar_payload(conn, cfg, pedido, cliente, serie, numero)
             resultado = self._motor.emitir_nfe55(payload.to_dict())
             self._gravar_resultado(conn, resultado, payload, pedido, serie, numero)
-            self.signals.resultado.emit({
-                "nota_id": self._nota_id, "status": resultado.status.value,
-                "pedido_id": self._pedido_id, "modelo": 55,
-            })
+            self.signals.resultado.emit(
+                {
+                    "nota_id": self._nota_id,
+                    "status": resultado.status.value,
+                    "pedido_id": self._pedido_id,
+                    "modelo": 55,
+                }
+            )
         except Exception as e:
             logger.exception("Erro no worker de emissão NF-e 55")
             self._marcar_como_rejeitada(conn, str(e))
@@ -560,9 +597,7 @@ class EmitirNfe55Worker(QRunnable):
         if cliente_encontrado is None:
             raise ValueError(f"Cliente {self._cliente_id} não encontrado")
         serie, numero = config_repo.reservar_proximo_numero_nfe(conn)
-        self._nota_id = notas_repo.criar_pendente(
-            conn, self._pedido_id, serie, numero, cfg.ambiente
-        )
+        self._nota_id = notas_repo.criar_pendente(conn, self._pedido_id, serie, numero, cfg.ambiente)
         return cfg, pedido, cliente_encontrado, serie, numero
 
     def _montar_payload(self, conn, cfg, pedido, cliente, serie, numero):
@@ -578,8 +613,10 @@ class EmitirNfe55Worker(QRunnable):
         ).fetchall()
         pagamentos = [
             pgto.Pagamento(
-                forma=r["forma"], valor=r["valor_centavos"],
-                bandeira=r["bandeira"], autorizacao=r["codigo_autorizacao"],
+                forma=r["forma"],
+                valor=r["valor_centavos"],
+                bandeira=r["bandeira"],
+                autorizacao=r["codigo_autorizacao"],
             )
             for r in rows_pg
         ]
@@ -590,30 +627,34 @@ class EmitirNfe55Worker(QRunnable):
             if item.cancelado_em:
                 continue
             prod = produtos_repo.obter_produto(conn, item.produto_id)
-            itens_calc.append(ItemCalc(
-                qtd=item.quantidade,
-                preco_unit=item.preco_unitario_centavos,
-                desconto=item.desconto_centavos,
-                adicionais=tuple(a["preco_centavos"] for a in item.adicionais),
-            ))
-            produtos.append({
-                "nome": prod.nome,
-                "codigo": prod.codigo_interno or str(prod.id),
-                "ean": prod.codigo_barras or "SEM GTIN",
-                "ncm": prod.ncm,
-                "cest": prod.cest,
-                "cfop": prod.cfop,
-                "unidade": prod.unidade,
-                "origem": prod.origem,
-                "csosn_ou_cst": prod.csosn_ou_cst,
-                "aliquota_icms": prod.aliquota_icms,
-                "aliquota_pis": prod.aliquota_pis,
-                "aliquota_cofins": prod.aliquota_cofins,
-                "cst_ibs_cbs": prod.cst_ibs_cbs,
-                "c_class_trib": prod.c_class_trib,
-                "aliquota_ibs": prod.aliquota_ibs,
-                "aliquota_cbs": prod.aliquota_cbs,
-            })
+            itens_calc.append(
+                ItemCalc(
+                    qtd=item.quantidade,
+                    preco_unit=item.preco_unitario_centavos,
+                    desconto=item.desconto_centavos,
+                    adicionais=tuple(a["preco_centavos"] for a in item.adicionais),
+                )
+            )
+            produtos.append(
+                {
+                    "nome": prod.nome,
+                    "codigo": prod.codigo_interno or str(prod.id),
+                    "ean": prod.codigo_barras or "SEM GTIN",
+                    "ncm": prod.ncm,
+                    "cest": prod.cest,
+                    "cfop": prod.cfop,
+                    "unidade": prod.unidade,
+                    "origem": prod.origem,
+                    "csosn_ou_cst": prod.csosn_ou_cst,
+                    "aliquota_icms": prod.aliquota_icms,
+                    "aliquota_pis": prod.aliquota_pis,
+                    "aliquota_cofins": prod.aliquota_cofins,
+                    "cst_ibs_cbs": prod.cst_ibs_cbs,
+                    "c_class_trib": prod.c_class_trib,
+                    "aliquota_ibs": prod.aliquota_ibs,
+                    "aliquota_cbs": prod.aliquota_cbs,
+                }
+            )
 
         row_pedido = conn.execute(
             """SELECT taxa_servico_pct, taxa_entrega_centavos,
@@ -625,10 +666,14 @@ class EmitirNfe55Worker(QRunnable):
             taxa_pct = None
         # Acréscimos fixos compõem o vOutro fiscal junto da taxa de serviço
         taxa_entrega = (
-            int(row_pedido["taxa_entrega_centavos"] or 0)
-            + int(row_pedido["couvert_centavos"] or 0)
-            + int(row_pedido["rolha_centavos"] or 0)
-        ) if row_pedido else 0
+            (
+                int(row_pedido["taxa_entrega_centavos"] or 0)
+                + int(row_pedido["couvert_centavos"] or 0)
+                + int(row_pedido["rolha_centavos"] or 0)
+            )
+            if row_pedido
+            else 0
+        )
 
         destinatario = fp.DestinatarioNfe(
             cpf_cnpj=cliente.cpf_cnpj,
@@ -663,8 +708,11 @@ class EmitirNfe55Worker(QRunnable):
                 "cep": cfg.cep,
             },
             destinatario=destinatario,
-            numero=numero, serie=serie, ambiente=cfg.ambiente,
-            itens_calc=itens_calc, produtos=produtos,
+            numero=numero,
+            serie=serie,
+            ambiente=cfg.ambiente,
+            itens_calc=itens_calc,
+            produtos=produtos,
             desconto_total=pedido.desconto_centavos,
             taxa_servico_pct=taxa_pct,
             pagamentos=pagamentos,
@@ -675,7 +723,8 @@ class EmitirNfe55Worker(QRunnable):
         if resultado.status == StatusNota.AUTORIZADA:
             # Grava status autorizado ANTES dos efeitos locais (fase 1, passo 8)
             notas_repo.atualizar_autorizada(
-                conn, self._nota_id,
+                conn,
+                self._nota_id,
                 chave_acesso=resultado.chave_acesso or "",
                 protocolo=resultado.protocolo or "",
                 url_qrcode=resultado.url_qrcode,
@@ -684,37 +733,44 @@ class EmitirNfe55Worker(QRunnable):
             )
             try:
                 xml_path = self._salvar_xml(
-                    resultado.xml, numero, serie, modelo=55,
+                    resultado.xml,
+                    numero,
+                    serie,
+                    modelo=55,
                     ambiente=payload.get("ambiente", 2),
                     chave_acesso=resultado.chave_acesso,
                 )
                 if xml_path:
                     notas_repo.atualizar_autorizada(
-                        conn, self._nota_id,
+                        conn,
+                        self._nota_id,
                         chave_acesso=resultado.chave_acesso or "",
                         protocolo=resultado.protocolo or "",
                         url_qrcode=resultado.url_qrcode,
                         caminho_xml=str(xml_path),
                         autorizada_em=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                     )
-            except Exception as e:  # noqa: BLE001
-                logger.warning(
-                    f"Falha em efeito local da NF-e 55 {self._nota_id} (autorizada): {e}"
-                )
+            except Exception as e:
+                logger.warning(f"Falha em efeito local da NF-e 55 {self._nota_id} (autorizada): {e}")
         elif resultado.status == StatusNota.CONTINGENCIA or resultado.erro_de_rede:
             xml_path = self._salvar_xml(
-                resultado.xml, numero, serie, modelo=55,
+                resultado.xml,
+                numero,
+                serie,
+                modelo=55,
                 ambiente=payload.get("ambiente", 2),
                 chave_acesso=resultado.chave_acesso,
             )
             notas_repo.atualizar_contingencia(
-                conn, self._nota_id,
+                conn,
+                self._nota_id,
                 chave_acesso=resultado.chave_acesso or f"CONT-{numero}",
                 caminho_xml=str(xml_path) if xml_path else None,
             )
         else:
             notas_repo.atualizar_rejeitada(
-                conn, self._nota_id,
+                conn,
+                self._nota_id,
                 cstat=resultado.codigo_status_sefaz or "",
                 motivo=enriquecer_motivo(resultado.codigo_status_sefaz, resultado.motivo_sefaz or "Erro desconhecido"),
             )
@@ -725,18 +781,22 @@ class EmitirNfe55Worker(QRunnable):
                 atual = notas_repo.obter_nota(conn, self._nota_id)
                 if atual.status in ("autorizada", "contingencia", "cancelada"):
                     logger.warning(
-                        f"Exceção pós-gravação na NF-e 55 {self._nota_id} "
-                        f"(status atual={atual.status}); não rebaixando"
+                        f"Exceção pós-gravação na NF-e 55 {self._nota_id} (status atual={atual.status}); não rebaixando"
                     )
                     return
-                notas_repo.atualizar_rejeitada(
-                    conn, self._nota_id, cstat="LOCAL", motivo=motivo
-                )
-            except Exception as e:  # noqa: BLE001
+                notas_repo.atualizar_rejeitada(conn, self._nota_id, cstat="LOCAL", motivo=motivo)
+            except Exception as e:
                 logger.warning(f"Falha ao marcar NF-e 55 como rejeitada: {e}")
 
-    def _salvar_xml(self, xml: str | None, numero: int, serie: int, modelo: int = 55,
-                    ambiente: int = 2, chave_acesso: str | None = None) -> Path | None:
+    def _salvar_xml(
+        self,
+        xml: str | None,
+        numero: int,
+        serie: int,
+        modelo: int = 55,
+        ambiente: int = 2,
+        chave_acesso: str | None = None,
+    ) -> Path | None:
         """Salva XML NF-e 55 em xml/<ambiente>/AAAA-MM/<chave>-nfe55.xml (fase 1, passo 9)."""
         if not xml:
             return None
@@ -786,7 +846,9 @@ class ReconciliarPendentesWorker(QRunnable):
             for nota in notas:
                 if not nota.chave_acesso:
                     notas_repo.atualizar_rejeitada(
-                        conn, nota.id, cstat="LOCAL",
+                        conn,
+                        nota.id,
+                        cstat="LOCAL",
                         motivo="Nota pendente sem chave de acesso — reemitir",
                     )
                     continue
@@ -794,7 +856,8 @@ class ReconciliarPendentesWorker(QRunnable):
                 resultado = self._motor.consultar(nota.chave_acesso)
                 if resultado.status == StatusNota.AUTORIZADA:
                     notas_repo.atualizar_autorizada(
-                        conn, nota.id,
+                        conn,
+                        nota.id,
                         chave_acesso=nota.chave_acesso,
                         protocolo=resultado.protocolo or "",
                         url_qrcode=resultado.url_qrcode,
@@ -807,14 +870,15 @@ class ReconciliarPendentesWorker(QRunnable):
                     logger.info(f"SEFAZ offline, nota {nota.id} permanece pendente")
                 else:
                     notas_repo.atualizar_rejeitada(
-                        conn, nota.id,
+                        conn,
+                        nota.id,
                         cstat=resultado.codigo_status_sefaz or "LOCAL",
                         motivo=resultado.motivo_sefaz or "Não autorizada na SEFAZ",
                     )
                     logger.warning(f"Nota {nota.id} não autorizada: {resultado.motivo_sefaz}")
 
             self.signals.resultado.emit({"reconciliadas": reconciliadas})
-        except Exception as e:  # noqa: BLE001 — worker não pode morrer em silêncio
+        except Exception as e:
             logger.exception("Erro na reconciliação de pendentes")
             self.signals.erro.emit(str(e))
         finally:
@@ -828,9 +892,14 @@ class ImpressaoWorkerMulti(QRunnable):
     processando todos os destinos que a utilizam em sequência.
     """
 
-    def __init__(self, db_path: str, destinos: list[str],
-                 transporte: printer_service.Transporte, chave: str,
-                 transporte_fallback=None):
+    def __init__(
+        self,
+        db_path: str,
+        destinos: list[str],
+        transporte: printer_service.Transporte,
+        chave: str,
+        transporte_fallback=None,
+    ):
         super().__init__()
         self._db_path = db_path
         self._destinos = destinos
@@ -850,9 +919,7 @@ class ImpressaoWorkerMulti(QRunnable):
                     if not fila_repo.reservar_job(conn, job.id):
                         continue
                     enviar_fb = self._transporte_fallback.enviar if self._transporte_fallback else None
-                    resultado = fila_repo.processar_job(
-                        conn, job, self._transporte.enviar, enviar_fb
-                    )
+                    resultado = fila_repo.processar_job(conn, job, self._transporte.enviar, enviar_fb)
                     if resultado in ("impresso", "fallback"):
                         logger.info(f"Impresso job {job.id} em {destino} (via {self._chave}, {resultado})")
                     else:

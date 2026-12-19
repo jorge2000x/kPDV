@@ -98,7 +98,8 @@ class AuditoriaModel(QAbstractListModel):
         if self._busca:
             termo = self._busca.lower()
             self._registros = [
-                r for r in self._registros
+                r
+                for r in self._registros
                 if termo in r["acao"].lower()
                 or termo in (r["detalhe"] or "").lower()
                 or termo in (r.get("usuario_nome") or "").lower()

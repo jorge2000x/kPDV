@@ -44,25 +44,39 @@ class StatusItem(StrEnum):
 
 
 TRANSICOES_PEDIDO: dict[StatusPedido, frozenset[StatusPedido]] = {
-    StatusPedido.ABERTO: frozenset({
-        StatusPedido.PARCIAL_ENVIADO, StatusPedido.CANCELADO,
-    }),
-    StatusPedido.PARCIAL_ENVIADO: frozenset({
-        StatusPedido.AGUARDANDO_PRODUCAO, StatusPedido.ABERTO, StatusPedido.CANCELADO,
-    }),
-    StatusPedido.AGUARDANDO_PRODUCAO: frozenset({
-        StatusPedido.PRONTO, StatusPedido.PARCIAL_ENVIADO,
-    }),
+    StatusPedido.ABERTO: frozenset(
+        {
+            StatusPedido.PARCIAL_ENVIADO,
+            StatusPedido.CANCELADO,
+        }
+    ),
+    StatusPedido.PARCIAL_ENVIADO: frozenset(
+        {
+            StatusPedido.AGUARDANDO_PRODUCAO,
+            StatusPedido.ABERTO,
+            StatusPedido.CANCELADO,
+        }
+    ),
+    StatusPedido.AGUARDANDO_PRODUCAO: frozenset(
+        {
+            StatusPedido.PRONTO,
+            StatusPedido.PARCIAL_ENVIADO,
+        }
+    ),
     StatusPedido.PRONTO: frozenset({StatusPedido.ENTREGUE}),
     StatusPedido.ENTREGUE: frozenset({StatusPedido.PRE_CONTA}),
-    StatusPedido.PRE_CONTA: frozenset({
-        StatusPedido.ABERTO,  # voltar ao consumo (com permissão)
-        StatusPedido.AGUARDANDO_PAGAMENTO,
-    }),
-    StatusPedido.AGUARDANDO_PAGAMENTO: frozenset({
-        StatusPedido.PARCIALMENTE_PAGO,
-        StatusPedido.FECHADO,  # pagamento integral na primeira parcela
-    }),
+    StatusPedido.PRE_CONTA: frozenset(
+        {
+            StatusPedido.ABERTO,  # voltar ao consumo (com permissão)
+            StatusPedido.AGUARDANDO_PAGAMENTO,
+        }
+    ),
+    StatusPedido.AGUARDANDO_PAGAMENTO: frozenset(
+        {
+            StatusPedido.PARCIALMENTE_PAGO,
+            StatusPedido.FECHADO,  # pagamento integral na primeira parcela
+        }
+    ),
     StatusPedido.PARCIALMENTE_PAGO: frozenset({StatusPedido.FECHADO}),
     StatusPedido.FECHADO: frozenset(),
     StatusPedido.CANCELADO: frozenset(),
@@ -70,9 +84,13 @@ TRANSICOES_PEDIDO: dict[StatusPedido, frozenset[StatusPedido]] = {
 
 TRANSICOES_ITEM: dict[StatusItem, frozenset[StatusItem]] = {
     StatusItem.PENDING: frozenset({StatusItem.SENT, StatusItem.CANCELLED}),
-    StatusItem.SENT: frozenset({
-        StatusItem.PRODUCING, StatusItem.READY, StatusItem.CANCELLED,
-    }),
+    StatusItem.SENT: frozenset(
+        {
+            StatusItem.PRODUCING,
+            StatusItem.READY,
+            StatusItem.CANCELLED,
+        }
+    ),
     StatusItem.PRODUCING: frozenset({StatusItem.READY, StatusItem.CANCELLED}),
     StatusItem.READY: frozenset({StatusItem.SERVED, StatusItem.CANCELLED}),
     StatusItem.SERVED: frozenset(),
@@ -92,9 +110,7 @@ def pode_transicionar(atual: StatusPedido, destino: StatusPedido) -> bool:
 def validar_transicao(atual: StatusPedido, destino: StatusPedido) -> None:
     """Levanta ``InvalidTransition`` se a transição não está no diagrama."""
     if not pode_transicionar(atual, destino):
-        raise InvalidTransitionError(
-            f"transição de pedido inválida: {atual.value} -> {destino.value}"
-        )
+        raise InvalidTransitionError(f"transição de pedido inválida: {atual.value} -> {destino.value}")
 
 
 def pode_transicionar_item(atual: StatusItem, destino: StatusItem) -> bool:
@@ -103,9 +119,7 @@ def pode_transicionar_item(atual: StatusItem, destino: StatusItem) -> bool:
 
 def validar_transicao_item(atual: StatusItem, destino: StatusItem) -> None:
     if not pode_transicionar_item(atual, destino):
-        raise InvalidTransitionError(
-            f"transição de item inválida: {atual.value} -> {destino.value}"
-        )
+        raise InvalidTransitionError(f"transição de item inválida: {atual.value} -> {destino.value}")
 
 
 def estado_item(item) -> StatusItem:

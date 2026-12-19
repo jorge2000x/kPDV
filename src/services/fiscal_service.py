@@ -26,10 +26,10 @@ class ResultadoFiscal:
     chave_acesso: str | None = None
     protocolo: str | None = None
     codigo_status_sefaz: str | None = None  # cStat
-    motivo_sefaz: str | None = None         # xMotivo
+    motivo_sefaz: str | None = None  # xMotivo
     url_qrcode: str | None = None
-    xml: str | None = None                  # XML autorizado (ou de contingência)
-    erro_de_rede: bool = False              # True => candidato a contingência off-line
+    xml: str | None = None  # XML autorizado (ou de contingência)
+    erro_de_rede: bool = False  # True => candidato a contingência off-line
 
 
 class MotorFiscal(Protocol):
@@ -43,13 +43,9 @@ class MotorFiscal(Protocol):
         """Reenvia à SEFAZ uma nota emitida em contingência (tpEmis=9)."""
         ...
 
-    def cancelar(self, chave_acesso: str, protocolo: str, justificativa: str) -> ResultadoFiscal:
-        ...
+    def cancelar(self, chave_acesso: str, protocolo: str, justificativa: str) -> ResultadoFiscal: ...
 
-    def inutilizar(
-        self, serie: int, numero_inicial: int, numero_final: int, justificativa: str
-    ) -> ResultadoFiscal:
-        ...
+    def inutilizar(self, serie: int, numero_inicial: int, numero_final: int, justificativa: str) -> ResultadoFiscal: ...
 
     def status_servico(self) -> ResultadoFiscal:
         """Consulta o status do webservice (usado pelo indicador da tela principal)."""

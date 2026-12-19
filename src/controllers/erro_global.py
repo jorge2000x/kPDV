@@ -16,6 +16,7 @@ import traceback
 
 from PySide6.QtCore import Signal, Slot
 from PySide6.QtGui import QGuiApplication
+
 from src.ui.viewmodels.base import BaseViewModel
 
 
@@ -32,9 +33,10 @@ def formatar_diagnostico(tipo, valor, tb) -> str:
     ]
     try:
         from src import config
+
         partes.append(f"Dados: {config.data_dir()}")
         partes.append(f"Log: {config.log_dir() / 'kpdv.log'}")
-    except Exception:  # noqa: BLE001 — diagnóstico nunca pode falhar
+    except Exception:
         pass
     return "\n".join(partes)
 

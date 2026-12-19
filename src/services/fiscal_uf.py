@@ -67,7 +67,8 @@ SVRS_ENDPOINTS: dict[int, dict[str, str]] = {
 
 UFS: dict[str, UfConfig] = {
     "SP": UfConfig(
-        uf="SP", codigo_uf=35,
+        uf="SP",
+        codigo_uf=35,
         url_qr_prod="https://www.fazenda.sp.gov.br/nfce/qrcode",
         url_qr_homolog="https://www.fazenda.sp.gov.br/nfce/qrcode",
         url_chave_prod="https://www.fazenda.sp.gov.br/nfce/qrcode",
@@ -78,7 +79,8 @@ UFS: dict[str, UfConfig] = {
         credenciamento_homolog="Credenciamento NFC-e na SEFAZ-SP",
     ),
     "PE": UfConfig(
-        uf="PE", codigo_uf=26,
+        uf="PE",
+        codigo_uf=26,
         url_qr_prod="http://nfce.sefaz.pe.gov.br/nfce-web/consultarNFCe",
         url_qr_homolog="http://nfcehomolog.sefaz.pe.gov.br/nfce-web/consultarNFCe",
         url_chave_prod="http://nfce.sefaz.pe.gov.br/nfce/consulta",
@@ -89,7 +91,8 @@ UFS: dict[str, UfConfig] = {
         credenciamento_homolog="Tipo 83 no e-Fisco (pedir junto com o 84)",
     ),
     "PB": UfConfig(
-        uf="PB", codigo_uf=25,
+        uf="PB",
+        codigo_uf=25,
         url_qr_prod="http://www.sefaz.pb.gov.br/nfce",
         url_qr_homolog="http://www.sefaz.pb.gov.br/nfcehom",
         url_chave_prod="http://www.sefaz.pb.gov.br/nfce/consulta",
@@ -106,8 +109,12 @@ def obter_uf_config(uf: str | None) -> UfConfig:
     """Config da UF do emitente; UF desconhecida usa os padrões nacionais."""
     codigo = (uf or "").strip().upper()
     return UFS.get(codigo) or UfConfig(
-        uf=codigo or "SP", codigo_uf=35,
-        url_qr_prod="", url_qr_homolog="", url_chave_prod="", url_chave_homolog="",
+        uf=codigo or "SP",
+        codigo_uf=35,
+        url_qr_prod="",
+        url_qr_homolog="",
+        url_chave_prod="",
+        url_chave_homolog="",
         limite_cpf_centavos=50000,
     )
 

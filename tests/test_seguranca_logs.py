@@ -11,8 +11,13 @@ def _filtrar(mensagem: str) -> str:
     """Aplica o filtro de segredos a uma mensagem."""
     filtro = FiltroSegredos()
     record = logging.LogRecord(
-        name="test", level=logging.INFO, pathname="", lineno=0,
-        msg=mensagem, args=(), exc_info=None,
+        name="test",
+        level=logging.INFO,
+        pathname="",
+        lineno=0,
+        msg=mensagem,
+        args=(),
+        exc_info=None,
     )
     filtro.filter(record)
     return record.getMessage()

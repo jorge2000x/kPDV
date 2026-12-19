@@ -47,12 +47,18 @@ def listar_com_pedidos(conn: sqlite3.Connection) -> list[MesaInfo]:
     ).fetchall()
     return [
         MesaInfo(
-            mesa_id=r["id"], numero=r["numero"], identificacao=r["identificacao"],
-            status=r["status"], total_centavos=r["total"] or 0,
-            aberta_desde=r["aberta_desde"], itens_count=r["itens_count"] or 0,
+            mesa_id=r["id"],
+            numero=r["numero"],
+            identificacao=r["identificacao"],
+            status=r["status"],
+            total_centavos=r["total"] or 0,
+            aberta_desde=r["aberta_desde"],
+            itens_count=r["itens_count"] or 0,
             comandas_count=r["comandas"] or 0,
-            x=float(r["x"] or 0), y=float(r["y"] or 0),
-            w=float(r["w"] or 0), h=float(r["h"] or 0),
+            x=float(r["x"] or 0),
+            y=float(r["y"] or 0),
+            w=float(r["w"] or 0),
+            h=float(r["h"] or 0),
             area=r["area"] or "Salão",
         )
         for r in rows

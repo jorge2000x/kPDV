@@ -31,11 +31,13 @@ def _dirs_qml_sistema() -> list[Path]:
     candidatos: list[Path] = []
     env = os.environ.get("QT_QML_IMPORT_PATH", "")
     candidatos.extend(Path(p) for p in env.split(os.pathsep) if p)
-    candidatos.extend([
-        Path("/usr/lib/qt6/qml"),
-        Path("/usr/lib64/qt6/qml"),
-        Path("/usr/lib/x86_64-linux-gnu/qt6/qml"),
-    ])
+    candidatos.extend(
+        [
+            Path("/usr/lib/qt6/qml"),
+            Path("/usr/lib64/qt6/qml"),
+            Path("/usr/lib/x86_64-linux-gnu/qt6/qml"),
+        ]
+    )
     return [c for c in candidatos if c.is_dir()]
 
 
@@ -53,8 +55,7 @@ def _copiar_kirigami() -> None:
     if copiados:
         print(f"Kirigami copiado para o bundle: {', '.join(sorted(set(copiados)))}")
     else:
-        print("AVISO: módulos Kirigami não encontrados no sistema — bundle sem "
-              "Kirigami (ver ADR 0002, plano B).")
+        print("AVISO: módulos Kirigami não encontrados no sistema — bundle sem Kirigami (ver ADR 0002, plano B).")
 
 
 def main_build() -> int:
@@ -67,22 +68,33 @@ def main_build() -> int:
     separador = os.pathsep
     args = [
         str(RAIZ / "packaging" / "entry.py"),
-        "--name", "kpdv",
+        "--name",
+        "kpdv",
         "--onedir",
         "--noconfirm",
         "--clean",
-        "--distpath", str(RAIZ / "dist"),
-        "--workpath", str(RAIZ / "build" / "pyinstaller"),
-        "--paths", str(RAIZ),
-        "--collect-all", "PySide6",
+        "--distpath",
+        str(RAIZ / "dist"),
+        "--workpath",
+        str(RAIZ / "build" / "pyinstaller"),
+        "--paths",
+        str(RAIZ),
+        "--collect-all",
+        "PySide6",
         # kPDV não usa WebEngine; excluir evita o hook que procura traduções do qtwebengine
         # (ausentes no pacote pyside6 do Arch).
-        "--exclude-module", "PySide6.QtWebEngineCore",
-        "--exclude-module", "PySide6.QtWebEngineQuick",
-        "--exclude-module", "PySide6.QtWebEngineWidgets",
-        "--collect-submodules", "keyring",
-        "--add-data", f"{RAIZ / 'src' / 'qml'}{separador}src/qml",
-        "--add-data", f"{RAIZ / 'src' / 'db' / 'migrations'}{separador}src/db/migrations",
+        "--exclude-module",
+        "PySide6.QtWebEngineCore",
+        "--exclude-module",
+        "PySide6.QtWebEngineQuick",
+        "--exclude-module",
+        "PySide6.QtWebEngineWidgets",
+        "--collect-submodules",
+        "keyring",
+        "--add-data",
+        f"{RAIZ / 'src' / 'qml'}{separador}src/qml",
+        "--add-data",
+        f"{RAIZ / 'src' / 'db' / 'migrations'}{separador}src/db/migrations",
     ]
     pyinstaller_run(args)
     _copiar_kirigami()

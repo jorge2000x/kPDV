@@ -103,9 +103,7 @@ class MotorFalso(MotorFiscal):
             motivo_sefaz="Falha no cancelamento simulada",
         )
 
-    def inutilizar(
-        self, serie: int, numero_inicial: int, numero_final: int, justificativa: str
-    ) -> ResultadoFiscal:
+    def inutilizar(self, serie: int, numero_inicial: int, numero_final: int, justificativa: str) -> ResultadoFiscal:
         self._registrar("inutilizar")
         if self.proximo_resultado == "autorizada":
             return ResultadoFiscal(

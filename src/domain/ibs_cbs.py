@@ -18,8 +18,8 @@ class GrupoIbsCbs:
     aliquota_ibs: Decimal
     aliquota_cbs: Decimal
     base_calculo: Decimal  # em reais
-    valor_ibs: Decimal     # em reais
-    valor_cbs: Decimal     # em reais
+    valor_ibs: Decimal  # em reais
+    valor_cbs: Decimal  # em reais
 
 
 def validar_classificacao(item: dict, obrigatorio: bool) -> list[str]:

@@ -44,8 +44,12 @@ def db(tmp_path):
     prod = conn.execute("SELECT id FROM produtos WHERE nome = 'Hambúrguer'").fetchone()["id"]
 
     yield {
-        "conn": conn, "uid": uid, "tid": tid,
-        "m1": m1, "m2": m2, "prod": prod,
+        "conn": conn,
+        "uid": uid,
+        "tid": tid,
+        "m1": m1,
+        "m2": m2,
+        "prod": prod,
     }
     conn.close()
 
@@ -73,15 +77,11 @@ def test_criterio_juntar_mesa_sem_reimprimir_e_um_ticket(db):
     assert resultado["pedido_destino_id"] == p2
 
     # Verifica que item preservou impresso_cozinha=1 (não reimprime)
-    item_movido = conn.execute(
-        "SELECT impresso_cozinha FROM itens_pedido WHERE id = ?", (item1,)
-    ).fetchone()
+    item_movido = conn.execute("SELECT impresso_cozinha FROM itens_pedido WHERE id = ?", (item1,)).fetchone()
     assert item_movido["impresso_cozinha"] == 1
 
     # Verifica que há exatamente 1 registro de transferência do tipo 'juntar_mesas'
-    rows = conn.execute(
-        "SELECT * FROM pedidos_transferencias WHERE tipo = 'juntar_mesas'"
-    ).fetchall()
+    rows = conn.execute("SELECT * FROM pedidos_transferencias WHERE tipo = 'juntar_mesas'").fetchall()
     assert len(rows) == 1
     assert rows[0]["pedido_origem_id"] == p1
     assert rows[0]["pedido_destino_id"] == p2
@@ -123,6 +123,7 @@ def test_criterio_cancelar_item_impresso_exige_supervisor_e_ticket(db):
 def test_criterio_divisao_soma_exata():
     """Critério 3: Dividir R$ 100,00 por 3 soma exatamente 10000 centavos."""
     from src.domain.salao import calcular_divisao_igual
+
     partes = calcular_divisao_igual(10000, 3)
     assert sum(partes) == 10000
     assert len(partes) == 3
@@ -131,6 +132,7 @@ def test_criterio_divisao_soma_exata():
 def test_criterio_preconta_nao_e_documento_fiscal():
     """Critério 4: Pré-conta contém 'NAO E DOCUMENTO FISCAL'."""
     from src.services import escpos_layout as lay
+
     bytes_conf = lay.conferencia_mesa(
         emitente_nome="Restaurante Teste",
         mesa="1",

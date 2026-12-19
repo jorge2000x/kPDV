@@ -45,7 +45,9 @@ def listar_mesas(conn: sqlite3.Connection, status: str | None = None) -> list[Me
 def _row_para_mesa(row: sqlite3.Row) -> Mesa:
     chaves = row.keys()
     return Mesa(
-        id=row["id"], numero=row["numero"], identificacao=row["identificacao"],
+        id=row["id"],
+        numero=row["numero"],
+        identificacao=row["identificacao"],
         status=row["status"],
         x=float(row["x"] or 0) if "x" in chaves else 0.0,
         y=float(row["y"] or 0) if "y" in chaves else 0.0,
@@ -62,8 +64,9 @@ def obter_mesa(conn: sqlite3.Connection, mesa_id: int) -> Mesa:
     return _row_para_mesa(row)
 
 
-def atualizar_layout(conn: sqlite3.Connection, mesa_id: int, x: float, y: float,
-                     w: float, h: float, area: str | None = None) -> None:
+def atualizar_layout(
+    conn: sqlite3.Connection, mesa_id: int, x: float, y: float, w: float, h: float, area: str | None = None
+) -> None:
     """Persiste posição/tamanho/setor da mesa no mapa editável (V-3)."""
     obter_mesa(conn, mesa_id)  # levanta se não existir
     if x < 0 or y < 0 or w < 0 or h < 0:

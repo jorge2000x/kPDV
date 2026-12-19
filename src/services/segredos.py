@@ -10,6 +10,7 @@ logger = logging.getLogger("kpdv.keyring")
 
 try:
     import keyring
+
     _KEYRING_DISPONIVEL = True
 except ImportError:
     _KEYRING_DISPONIVEL = False
@@ -18,6 +19,7 @@ except ImportError:
 
 def _arquivo_segredo(chave: str) -> Path:
     from src import config
+
     pasta = config.data_dir() / ".segredos"
     pasta.mkdir(parents=True, exist_ok=True)
     os.chmod(pasta, 0o700)
@@ -31,7 +33,7 @@ def salvar_segredo(chave: str, valor: str) -> bool:
     try:
         keyring.set_password("kpdv", chave, valor)
         return True
-    except Exception as e:  # noqa: BLE001 — keyring pode levantar vários tipos de erro
+    except Exception as e:
         logger.warning(f"Falha ao salvar no keyring: {e}")
         return False
 
@@ -42,7 +44,7 @@ def obter_segredo(chave: str) -> str | None:
         return None
     try:
         return keyring.get_password("kpdv", chave)
-    except Exception as e:  # noqa: BLE001 — keyring pode levantar vários tipos de erro
+    except Exception as e:
         logger.warning(f"Falha ao ler do keyring: {e}")
         return None
 
@@ -52,7 +54,7 @@ def deletar_segredo(chave: str) -> None:
         return
     try:
         keyring.delete_password("kpdv", chave)
-    except Exception as e:  # noqa: BLE001 — keyring pode levantar vários tipos de erro
+    except Exception as e:
         logger.debug(f"Falha ao deletar segredo {chave}: {e}")
 
 

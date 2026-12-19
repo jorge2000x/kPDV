@@ -18,8 +18,7 @@ class ErroImpressao(Exception):
 
 
 class Transporte(Protocol):
-    def enviar(self, conteudo: bytes) -> None:
-        ...
+    def enviar(self, conteudo: bytes) -> None: ...
 
 
 class TcpTransporte:
@@ -55,22 +54,17 @@ class UsbTransporte:
             try:
                 # Confirma que é um device character, não arquivo comum
                 if not stat.S_ISCHR(os.fstat(fd).st_mode):
-                    raise ErroImpressao(
-                        f"{self.caminho} não é um device character. "
-                        "Verifique a regra udev (grupo lp)."
-                    )
+                    raise ErroImpressao(f"{self.caminho} não é um device character. Verifique a regra udev (grupo lp).")
                 os.write(fd, conteudo)
             finally:
                 os.close(fd)
         except FileNotFoundError as e:
             raise ErroImpressao(
-                f"device {self.caminho} não encontrado. "
-                "Verifique a regra udev (grupo lp) — plano geral seção 3."
+                f"device {self.caminho} não encontrado. Verifique a regra udev (grupo lp) — plano geral seção 3."
             ) from e
         except PermissionError as e:
             raise ErroImpressao(
-                f"permissão negada em {self.caminho}. "
-                "Adicione o usuário ao grupo lp: sudo usermod -aG lp $USER"
+                f"permissão negada em {self.caminho}. Adicione o usuário ao grupo lp: sudo usermod -aG lp $USER"
             ) from e
         except OSError as e:
             raise ErroImpressao(f"erro ao escrever em {self.caminho}: {e}") from e
@@ -142,6 +136,7 @@ def transporte_por_setor(conn, setor: str) -> Transporte:
     Fallback para cozinha se bar não estiver configurado.
     """
     from src.db.repos import config_emitente as config_repo
+
     cfg = config_repo.obter(conn)
     tipo, destino = _config_por_setor(cfg, setor)
     if not destino:
@@ -152,6 +147,7 @@ def transporte_por_setor(conn, setor: str) -> Transporte:
 def transporte_fallback_por_setor(conn, setor: str) -> Transporte | None:
     """Transporte reserva do setor (outra impressora configurada, K-2)."""
     from src.db.repos import config_emitente as config_repo
+
     cfg = config_repo.obter(conn)
     tipo, destino = _config_por_setor(cfg, setor)
     return transporte_fallback(cfg, tipo, destino)

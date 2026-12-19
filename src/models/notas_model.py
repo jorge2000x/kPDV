@@ -48,6 +48,7 @@ class NotasModel(QAbstractListModel):
         from datetime import datetime
 
         from src.domain.contingencia import prazo_contingencia_vencendo
+
         agora = datetime.now()
         count = 0
         for n in self._notas:
@@ -154,7 +155,8 @@ class NotasModel(QAbstractListModel):
         if self._busca:
             termo = self._busca.lower()
             self._notas = [
-                n for n in self._notas
+                n
+                for n in self._notas
                 if termo in str(n.numero).lower()
                 or termo in (n.chave_acesso or "").lower()
                 or termo in (n.motivo_sefaz or "").lower()

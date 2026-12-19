@@ -61,8 +61,7 @@ class A3KeyProvider:
         return self.senha
 
 
-def importar_certificado_a1(conn: sqlite3.Connection, caminho_origem: str | Path,
-                            senha: str) -> Path:
+def importar_certificado_a1(conn: sqlite3.Connection, caminho_origem: str | Path, senha: str) -> Path:
     """Copia o .pfx para ``data_dir/certificados`` (0600) e guarda a senha no keyring."""
     origem = Path(caminho_origem).expanduser()
     if not origem.is_file():
@@ -89,15 +88,20 @@ def analisar_certificado(caminho: str | Path | None, senha: str = "") -> dict:
         return resultado
     try:
         proc = subprocess.run(
-            ["openssl", "pkcs12", "-in", str(caminho), "-nokeys",
-             "-passin", f"pass:{senha}"],
-            capture_output=True, text=True, timeout=5, check=False,
+            ["openssl", "pkcs12", "-in", str(caminho), "-nokeys", "-passin", f"pass:{senha}"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
             stdin=subprocess.DEVNULL,
         )
         if proc.returncode != 0:
             proc = subprocess.run(
                 ["openssl", "pkcs12", "-in", str(caminho), "-nokeys"],
-                capture_output=True, text=True, timeout=5, check=False,
+                capture_output=True,
+                text=True,
+                timeout=5,
+                check=False,
                 stdin=subprocess.DEVNULL,
             )
         if proc.returncode != 0:
@@ -106,9 +110,7 @@ def analisar_certificado(caminho: str | Path | None, senha: str = "") -> dict:
             if "notAfter" in linha:
                 try:
                     texto = " ".join(linha.split("=", 1)[1].split())
-                    resultado["vencimento"] = datetime.strptime(
-                        texto, "%b %d %H:%M:%S %Y %Z"
-                    )
+                    resultado["vencimento"] = datetime.strptime(texto, "%b %d %H:%M:%S %Y %Z")
                 except (ValueError, IndexError):
                     pass
             elif "friendlyName" in linha and "=" in linha:
@@ -130,6 +132,7 @@ def dias_para_vencer(vencimento: datetime | None) -> int | None:
 def resolver_csc(conn: sqlite3.Connection, ambiente: int) -> tuple[str, str]:
     """(csc_id, csc_token) do ambiente (2=homolog, 1=prod) com fallback legado."""
     from src.db.repos import parametros as parametros_repo
+
     cfg = config_repo.obter(conn)
     sufixo = "homolog" if ambiente == 2 else "prod"
     csc_id = parametros_repo.obter(conn, f"csc_id_{sufixo}") or cfg.csc_id or ""

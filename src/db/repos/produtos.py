@@ -11,6 +11,7 @@ from src.domain.erros import DuplicateError, RegraDeNegocioError, ResourceNotFou
 
 # ---------- Categorias ----------
 
+
 @dataclass
 class Categoria:
     id: int
@@ -19,8 +20,7 @@ class Categoria:
     setor_impressao: str
 
 
-def criar_categoria(conn: sqlite3.Connection, nome: str, ordem: int = 0,
-                     setor_impressao: str = "cozinha") -> int:
+def criar_categoria(conn: sqlite3.Connection, nome: str, ordem: int = 0, setor_impressao: str = "cozinha") -> int:
     if setor_impressao not in ("cozinha", "bar", "nenhum"):
         raise RegraDeNegocioError(f"setor_impressao inválido: {setor_impressao!r}")
     cur = conn.execute(
@@ -37,8 +37,9 @@ def listar_categorias(conn: sqlite3.Connection) -> list[Categoria]:
     ]
 
 
-def atualizar_categoria(conn: sqlite3.Connection, categoria_id: int, nome: str,
-                        setor_impressao: str = "cozinha", ordem: int = 0) -> None:
+def atualizar_categoria(
+    conn: sqlite3.Connection, categoria_id: int, nome: str, setor_impressao: str = "cozinha", ordem: int = 0
+) -> None:
     if setor_impressao not in ("cozinha", "bar", "nenhum"):
         raise RegraDeNegocioError(f"setor_impressao inválido: {setor_impressao!r}")
     if not nome.strip():
@@ -63,13 +64,13 @@ def excluir_categoria(conn: sqlite3.Connection, categoria_id: int) -> None:
     ).fetchone()["c"]
     if n > 0:
         raise RegraDeNegocioError(
-            f"Não é possível excluir categoria com {n} produto(s) ativo(s). "
-            "Desative os produtos primeiro."
+            f"Não é possível excluir categoria com {n} produto(s) ativo(s). Desative os produtos primeiro."
         )
     conn.execute("DELETE FROM categorias WHERE id = ?", (categoria_id,))
 
 
 # ---------- Produtos ----------
+
 
 @dataclass
 class Produto:
@@ -100,15 +101,28 @@ class Produto:
     estacao: str | None = None
 
 
-def criar_produto(conn: sqlite3.Connection, categoria_id: int, nome: str,
-                   preco_centavos: int, ncm: str, csosn_ou_cst: str,
-                   codigo_interno: str | None = None, codigo_barras: str | None = None,
-                   unidade: str = "UN", cfop: str = "5102", origem: int = 0,
-                   aliquota_icms: float = 0.0, aliquota_pis: float = 0.0,
-                   aliquota_cofins: float = 0.0, cest: str | None = None,
-                   cst_ibs_cbs: str | None = None, c_class_trib: str | None = None,
-                   aliquota_ibs: float = 0.0, aliquota_cbs: float = 0.0,
-                   estacao: str | None = None) -> int:
+def criar_produto(
+    conn: sqlite3.Connection,
+    categoria_id: int,
+    nome: str,
+    preco_centavos: int,
+    ncm: str,
+    csosn_ou_cst: str,
+    codigo_interno: str | None = None,
+    codigo_barras: str | None = None,
+    unidade: str = "UN",
+    cfop: str = "5102",
+    origem: int = 0,
+    aliquota_icms: float = 0.0,
+    aliquota_pis: float = 0.0,
+    aliquota_cofins: float = 0.0,
+    cest: str | None = None,
+    cst_ibs_cbs: str | None = None,
+    c_class_trib: str | None = None,
+    aliquota_ibs: float = 0.0,
+    aliquota_cbs: float = 0.0,
+    estacao: str | None = None,
+) -> int:
     if preco_centavos <= 0:
         raise RegraDeNegocioError("preço deve ser maior que zero")
     if estacao and estacao not in ("cozinha", "bar", "caixa", "nenhum"):
@@ -120,9 +134,27 @@ def criar_produto(conn: sqlite3.Connection, categoria_id: int, nome: str,
                 ncm, cest, cfop, origem, csosn_ou_cst, aliquota_icms, aliquota_pis, aliquota_cofins,
                 cst_ibs_cbs, c_class_trib, aliquota_ibs, aliquota_cbs, estacao)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (categoria_id, codigo_interno, codigo_barras, nome, unidade, preco_centavos,
-             ncm, cest, cfop, origem, csosn_ou_cst, aliquota_icms, aliquota_pis, aliquota_cofins,
-             cst_ibs_cbs, c_class_trib, aliquota_ibs, aliquota_cbs, estacao or None),
+            (
+                categoria_id,
+                codigo_interno,
+                codigo_barras,
+                nome,
+                unidade,
+                preco_centavos,
+                ncm,
+                cest,
+                cfop,
+                origem,
+                csosn_ou_cst,
+                aliquota_icms,
+                aliquota_pis,
+                aliquota_cofins,
+                cst_ibs_cbs,
+                c_class_trib,
+                aliquota_ibs,
+                aliquota_cbs,
+                estacao or None,
+            ),
         )
     except sqlite3.IntegrityError as e:
         if "UNIQUE" in str(e):
@@ -131,8 +163,9 @@ def criar_produto(conn: sqlite3.Connection, categoria_id: int, nome: str,
     return cur.lastrowid
 
 
-def listar_produtos(conn: sqlite3.Connection, categoria_id: int | None = None,
-                     apenas_ativos: bool = True) -> list[Produto]:
+def listar_produtos(
+    conn: sqlite3.Connection, categoria_id: int | None = None, apenas_ativos: bool = True
+) -> list[Produto]:
     sql = "SELECT * FROM produtos WHERE 1=1"
     params: list = []
     if categoria_id is not None:
@@ -144,8 +177,9 @@ def listar_produtos(conn: sqlite3.Connection, categoria_id: int | None = None,
     return [_row_para_produto(r) for r in conn.execute(sql, params)]
 
 
-def buscar_produtos(conn: sqlite3.Connection, texto: str, categoria_id: int | None = None,
-                     limite: int = 50) -> list[Produto]:
+def buscar_produtos(
+    conn: sqlite3.Connection, texto: str, categoria_id: int | None = None, limite: int = 50
+) -> list[Produto]:
     """Busca por nome, código interno ou código de barras (case-insensitive)."""
     like = f"%{texto}%"
     sql = (
@@ -164,9 +198,7 @@ def buscar_produtos(conn: sqlite3.Connection, texto: str, categoria_id: int | No
 
 
 def por_codigo_barras(conn: sqlite3.Connection, codigo: str) -> Produto | None:
-    row = conn.execute(
-        "SELECT * FROM produtos WHERE codigo_barras = ? AND ativo = 1", (codigo,)
-    ).fetchone()
+    row = conn.execute("SELECT * FROM produtos WHERE codigo_barras = ? AND ativo = 1", (codigo,)).fetchone()
     return _row_para_produto(row) if row else None
 
 
@@ -174,29 +206,57 @@ def desativar_produto(conn: sqlite3.Connection, produto_id: int) -> None:
     conn.execute("UPDATE produtos SET ativo = 0 WHERE id = ?", (produto_id,))
 
 
-def atualizar_produto(conn: sqlite3.Connection, produto_id: int, nome: str,
-                      preco_centavos: int, ncm: str, csosn_ou_cst: str, cfop: str,
-                      codigo_interno: str | None = None, codigo_barras: str | None = None,
-                      unidade: str = "UN", cest: str | None = None,
-                      aliquota_icms: float = 0.0, aliquota_pis: float = 0.0,
-                      aliquota_cofins: float = 0.0,
-                      controla_estoque: int | None = None,
-                      custo_centavos: int | None = None,
-                      estacao: str | None = None) -> None:
+def atualizar_produto(
+    conn: sqlite3.Connection,
+    produto_id: int,
+    nome: str,
+    preco_centavos: int,
+    ncm: str,
+    csosn_ou_cst: str,
+    cfop: str,
+    codigo_interno: str | None = None,
+    codigo_barras: str | None = None,
+    unidade: str = "UN",
+    cest: str | None = None,
+    aliquota_icms: float = 0.0,
+    aliquota_pis: float = 0.0,
+    aliquota_cofins: float = 0.0,
+    controla_estoque: int | None = None,
+    custo_centavos: int | None = None,
+    estacao: str | None = None,
+) -> None:
     if preco_centavos <= 0:
         raise RegraDeNegocioError("preço deve ser maior que zero")
     if estacao and estacao not in ("cozinha", "bar", "caixa", "nenhum"):
         raise RegraDeNegocioError(f"estação inválida: {estacao!r}")
     with transaction(conn):
         updates = [
-            "nome = ?", "preco_centavos = ?", "ncm = ?", "csosn_ou_cst = ?",
-            "cfop = ?", "codigo_interno = ?", "codigo_barras = ?", "unidade = ?",
-            "cest = ?", "aliquota_icms = ?", "aliquota_pis = ?", "aliquota_cofins = ?",
+            "nome = ?",
+            "preco_centavos = ?",
+            "ncm = ?",
+            "csosn_ou_cst = ?",
+            "cfop = ?",
+            "codigo_interno = ?",
+            "codigo_barras = ?",
+            "unidade = ?",
+            "cest = ?",
+            "aliquota_icms = ?",
+            "aliquota_pis = ?",
+            "aliquota_cofins = ?",
         ]
         values = [
-            nome, preco_centavos, ncm, csosn_ou_cst, cfop,
-            codigo_interno, codigo_barras, unidade, cest,
-            aliquota_icms, aliquota_pis, aliquota_cofins,
+            nome,
+            preco_centavos,
+            ncm,
+            csosn_ou_cst,
+            cfop,
+            codigo_interno,
+            codigo_barras,
+            unidade,
+            cest,
+            aliquota_icms,
+            aliquota_pis,
+            aliquota_cofins,
         ]
         if controla_estoque is not None:
             updates.append("controla_estoque = ?")
@@ -224,10 +284,16 @@ def obter_produto(conn: sqlite3.Connection, produto_id: int) -> Produto:
 def _row_para_produto(row: sqlite3.Row) -> Produto:
     d = dict(row)
     return Produto(
-        id=d["id"], categoria_id=d["categoria_id"], nome=d["nome"],
-        preco_centavos=d["preco_centavos"], ativo=bool(d["ativo"]),
-        codigo_interno=d["codigo_interno"], codigo_barras=d["codigo_barras"],
-        unidade=d["unidade"], ncm=d["ncm"], cfop=d["cfop"],
+        id=d["id"],
+        categoria_id=d["categoria_id"],
+        nome=d["nome"],
+        preco_centavos=d["preco_centavos"],
+        ativo=bool(d["ativo"]),
+        codigo_interno=d["codigo_interno"],
+        codigo_barras=d["codigo_barras"],
+        unidade=d["unidade"],
+        ncm=d["ncm"],
+        cfop=d["cfop"],
         csosn_ou_cst=d["csosn_ou_cst"],
         cest=d.get("cest"),
         origem=d.get("origem", 0),
@@ -248,6 +314,7 @@ def _row_para_produto(row: sqlite3.Row) -> Produto:
 
 # ---------- Adicionais ----------
 
+
 @dataclass
 class Adicional:
     id: int
@@ -257,8 +324,9 @@ class Adicional:
     ativo: bool
 
 
-def criar_adicional(conn: sqlite3.Connection, nome: str, preco_centavos: int = 0,
-                     categoria_id: int | None = None) -> int:
+def criar_adicional(
+    conn: sqlite3.Connection, nome: str, preco_centavos: int = 0, categoria_id: int | None = None
+) -> int:
     if preco_centavos < 0:
         raise RegraDeNegocioError("preço do adicional não pode ser negativo")
     cur = conn.execute(
@@ -268,8 +336,9 @@ def criar_adicional(conn: sqlite3.Connection, nome: str, preco_centavos: int = 0
     return cur.lastrowid
 
 
-def atualizar_adicional(conn: sqlite3.Connection, adicional_id: int, nome: str,
-                        preco_centavos: int, categoria_id: int | None = None) -> None:
+def atualizar_adicional(
+    conn: sqlite3.Connection, adicional_id: int, nome: str, preco_centavos: int, categoria_id: int | None = None
+) -> None:
     if preco_centavos < 0:
         raise RegraDeNegocioError("preço do adicional não pode ser negativo")
     if not nome.strip():
@@ -291,8 +360,13 @@ def listar_adicionais(conn: sqlite3.Connection, categoria_id: int | None = None)
     else:
         rows = conn.execute("SELECT * FROM adicionais WHERE ativo = 1 ORDER BY nome")
     return [
-        Adicional(id=r["id"], categoria_id=r["categoria_id"], nome=r["nome"],
-                   preco_centavos=r["preco_centavos"], ativo=bool(r["ativo"]))
+        Adicional(
+            id=r["id"],
+            categoria_id=r["categoria_id"],
+            nome=r["nome"],
+            preco_centavos=r["preco_centavos"],
+            ativo=bool(r["ativo"]),
+        )
         for r in rows
     ]
 
@@ -302,6 +376,7 @@ def desativar_adicional(conn: sqlite3.Connection, adicional_id: int) -> None:
 
 
 # ---------- Grade de preço (F-038) e foto (F-035) ----------
+
 
 def _normalizar_grade(grade) -> dict[str, int] | None:
     """Valida/normaliza a grade: JSON/dict ``{"P": centavos, ...}`` -> dict ou None."""
@@ -314,9 +389,7 @@ def _normalizar_grade(grade) -> dict[str, int] | None:
         try:
             grade = json.loads(texto)
         except json.JSONDecodeError:
-            raise RegraDeNegocioError(
-                "grade de preço inválida: esperado JSON como {\"P\": 2990, \"M\": 3990}"
-            ) from None
+            raise RegraDeNegocioError('grade de preço inválida: esperado JSON como {"P": 2990, "M": 3990}') from None
     if not isinstance(grade, dict):
         raise RegraDeNegocioError("grade de preço deve ser um objeto {tamanho: centavos}")
     normalizada: dict[str, int] = {}
@@ -328,9 +401,7 @@ def _normalizar_grade(grade) -> dict[str, int] | None:
             if isinstance(valor, float) and valor.is_integer():
                 valor = int(valor)
             else:
-                raise RegraDeNegocioError(
-                    f"preço da grade para '{chave}' deve ser centavos inteiros"
-                )
+                raise RegraDeNegocioError(f"preço da grade para '{chave}' deve ser centavos inteiros")
         if valor <= 0:
             raise RegraDeNegocioError(f"preço da grade para '{chave}' deve ser maior que zero")
         normalizada[chave] = valor
@@ -353,22 +424,18 @@ def preco_da_grade(produto: Produto, chave: str | None) -> int:
         return produto.preco_centavos
     grade = _normalizar_grade(produto.preco_grade_json) or {}
     if chave not in grade:
-        raise RegraDeNegocioError(
-            f"tamanho '{chave}' não está na grade do produto {produto.nome}"
-        )
+        raise RegraDeNegocioError(f"tamanho '{chave}' não está na grade do produto {produto.nome}")
     return grade[chave]
 
 
-def definir_foto_path(conn: sqlite3.Connection, produto_id: int,
-                      caminho_relativo: str | None) -> None:
+def definir_foto_path(conn: sqlite3.Connection, produto_id: int, caminho_relativo: str | None) -> None:
     """Grava o caminho relativo da foto (relativo ao data_dir), ou limpa com None."""
     obter_produto(conn, produto_id)  # levanta se não existir
-    conn.execute(
-        "UPDATE produtos SET foto_path = ? WHERE id = ?", (caminho_relativo, produto_id)
-    )
+    conn.execute("UPDATE produtos SET foto_path = ? WHERE id = ?", (caminho_relativo, produto_id))
 
 
 # ---------- Grupos de modificadores (F-039) ----------
+
 
 @dataclass
 class GrupoModificador:
@@ -389,8 +456,9 @@ def _validar_contadores_grupo(min_select: int, max_select: int, free_qty: int) -
         raise RegraDeNegocioError("free_qty não pode exceder max_select")
 
 
-def criar_grupo_modificador(conn: sqlite3.Connection, nome: str, min_select: int = 0,
-                            max_select: int = 1, free_qty: int = 0) -> int:
+def criar_grupo_modificador(
+    conn: sqlite3.Connection, nome: str, min_select: int = 0, max_select: int = 1, free_qty: int = 0
+) -> int:
     if not nome.strip():
         raise RegraDeNegocioError("nome do grupo é obrigatório")
     _validar_contadores_grupo(min_select, max_select, free_qty)
@@ -405,16 +473,20 @@ def criar_grupo_modificador(conn: sqlite3.Connection, nome: str, min_select: int
     return cur.lastrowid
 
 
-def listar_grupos_modificadores(conn: sqlite3.Connection,
-                                apenas_ativos: bool = True) -> list[GrupoModificador]:
+def listar_grupos_modificadores(conn: sqlite3.Connection, apenas_ativos: bool = True) -> list[GrupoModificador]:
     sql = "SELECT * FROM grupos_modificadores"
     if apenas_ativos:
         sql += " WHERE ativo = 1"
     sql += " ORDER BY nome"
     return [
-        GrupoModificador(id=r["id"], nome=r["nome"], min_select=r["min_select"],
-                         max_select=r["max_select"], free_qty=r["free_qty"],
-                         ativo=bool(r["ativo"]))
+        GrupoModificador(
+            id=r["id"],
+            nome=r["nome"],
+            min_select=r["min_select"],
+            max_select=r["max_select"],
+            free_qty=r["free_qty"],
+            ativo=bool(r["ativo"]),
+        )
         for r in conn.execute(sql)
     ]
 
@@ -437,18 +509,12 @@ def _validar_regra_obrigatorios(conn: sqlite3.Connection, produto_id: int) -> No
     total = sum(_contar_opcoes_grupo(conn, r["id"]) for r in rows)
     if total > 6:
         nomes = ", ".join(r["nome"] for r in rows)
-        raise RegraDeNegocioError(
-            f"grupos obrigatórios ({nomes}) somam {total} opções; "
-            "o máximo sem paginação é 6"
-        )
+        raise RegraDeNegocioError(f"grupos obrigatórios ({nomes}) somam {total} opções; o máximo sem paginação é 6")
 
 
-def vincular_grupo_produto(conn: sqlite3.Connection, produto_id: int, grupo_id: int,
-                           ordem: int = 0) -> None:
+def vincular_grupo_produto(conn: sqlite3.Connection, produto_id: int, grupo_id: int, ordem: int = 0) -> None:
     obter_produto(conn, produto_id)  # levanta se não existir
-    if conn.execute(
-        "SELECT 1 FROM grupos_modificadores WHERE id = ?", (grupo_id,)
-    ).fetchone() is None:
+    if conn.execute("SELECT 1 FROM grupos_modificadores WHERE id = ?", (grupo_id,)).fetchone() is None:
         raise ResourceNotFoundError(f"grupo id={grupo_id} não encontrado")
     with transaction(conn):
         conn.execute(
@@ -459,20 +525,16 @@ def vincular_grupo_produto(conn: sqlite3.Connection, produto_id: int, grupo_id: 
         _validar_regra_obrigatorios(conn, produto_id)
 
 
-def atribuir_adicional_grupo(conn: sqlite3.Connection, adicional_id: int,
-                             grupo_id: int | None) -> None:
-    if conn.execute(
-        "SELECT 1 FROM adicionais WHERE id = ?", (adicional_id,)
-    ).fetchone() is None:
+def atribuir_adicional_grupo(conn: sqlite3.Connection, adicional_id: int, grupo_id: int | None) -> None:
+    if conn.execute("SELECT 1 FROM adicionais WHERE id = ?", (adicional_id,)).fetchone() is None:
         raise ResourceNotFoundError(f"adicional id={adicional_id} não encontrado")
-    if grupo_id is not None and conn.execute(
-        "SELECT 1 FROM grupos_modificadores WHERE id = ?", (grupo_id,)
-    ).fetchone() is None:
+    if (
+        grupo_id is not None
+        and conn.execute("SELECT 1 FROM grupos_modificadores WHERE id = ?", (grupo_id,)).fetchone() is None
+    ):
         raise ResourceNotFoundError(f"grupo id={grupo_id} não encontrado")
     with transaction(conn):
-        conn.execute(
-            "UPDATE adicionais SET grupo_id = ? WHERE id = ?", (grupo_id, adicional_id)
-        )
+        conn.execute("UPDATE adicionais SET grupo_id = ? WHERE id = ?", (grupo_id, adicional_id))
         if grupo_id is not None:
             produtos = conn.execute(
                 "SELECT produto_id FROM produto_grupos_modificadores WHERE grupo_id = ?",
@@ -499,13 +561,14 @@ def listar_grupos_do_produto(conn: sqlite3.Connection, produto_id: int) -> list[
                WHERE grupo_id = ? AND ativo = 1 ORDER BY nome""",
             (r["id"],),
         ).fetchall()
-        grupos.append({
-            "grupoId": r["id"], "nome": r["nome"],
-            "minSelect": r["min_select"], "maxSelect": r["max_select"],
-            "freeQty": r["free_qty"],
-            "adicionais": [
-                {"id": a["id"], "nome": a["nome"], "precoCentavos": a["preco_centavos"]}
-                for a in advs
-            ],
-        })
+        grupos.append(
+            {
+                "grupoId": r["id"],
+                "nome": r["nome"],
+                "minSelect": r["min_select"],
+                "maxSelect": r["max_select"],
+                "freeQty": r["free_qty"],
+                "adicionais": [{"id": a["id"], "nome": a["nome"], "precoCentavos": a["preco_centavos"]} for a in advs],
+            }
+        )
     return grupos

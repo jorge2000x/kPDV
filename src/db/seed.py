@@ -62,8 +62,7 @@ def seed_cardapio_demo(conn: sqlite3.Connection) -> None:
     ]
     ids_produtos: dict[str, int] = {}
     for categoria_nome, nome, preco, codigo, grade in produtos_demo:
-        pid = _produto_id_demo(conn, produtos_repo, categorias[categoria_nome],
-                               nome, preco, codigo)
+        pid = _produto_id_demo(conn, produtos_repo, categorias[categoria_nome], nome, preco, codigo)
         ids_produtos[nome] = pid
         if grade:
             produtos_repo.definir_grade_preco(conn, pid, grade)
@@ -92,26 +91,29 @@ def _categoria_id(conn, nome: str, setor: str, ordem: int) -> int:
     if row:
         return row["id"]
     from src.db.repos import produtos as produtos_repo
+
     return produtos_repo.criar_categoria(conn, nome, ordem, setor)
 
 
-def _produto_id_demo(conn, produtos_repo, categoria_id: int, nome: str,
-                     preco: int, codigo: str) -> int:
-    row = conn.execute(
-        "SELECT id FROM produtos WHERE codigo_interno = ?", (codigo,)
-    ).fetchone()
+def _produto_id_demo(conn, produtos_repo, categoria_id: int, nome: str, preco: int, codigo: str) -> int:
+    row = conn.execute("SELECT id FROM produtos WHERE codigo_interno = ?", (codigo,)).fetchone()
     if row:
         return row["id"]
     return produtos_repo.criar_produto(
-        conn, categoria_id, nome, preco, "21069090", "102",
-        codigo_interno=codigo, unidade="UN", cfop="5102",
+        conn,
+        categoria_id,
+        nome,
+        preco,
+        "21069090",
+        "102",
+        codigo_interno=codigo,
+        unidade="UN",
+        cfop="5102",
     )
 
 
 def _grupo_id(conn, produtos_repo, nome: str, minimo: int, maximo: int, livre: int) -> int:
-    row = conn.execute(
-        "SELECT id FROM grupos_modificadores WHERE nome = ?", (nome,)
-    ).fetchone()
+    row = conn.execute("SELECT id FROM grupos_modificadores WHERE nome = ?", (nome,)).fetchone()
     if row:
         return row["id"]
     return produtos_repo.criar_grupo_modificador(conn, nome, minimo, maximo, livre)

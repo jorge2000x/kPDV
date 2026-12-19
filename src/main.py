@@ -47,6 +47,7 @@ def main() -> int:
     # i18n (S-1): carrega a tradução compilada se existir; sem ela, os
     # textos qsTr() usam o português do código-fonte como padrão.
     from PySide6.QtCore import QTranslator
+
     _tradutor = QTranslator(app)
     _qm = QML_DIR.parent / "translations" / "kpdv_pt_BR.qm"
     if _qm.exists() and _tradutor.load(str(_qm)):
@@ -57,6 +58,7 @@ def main() -> int:
     app.setDesktopFileName("br.com.kpdv")
 
     from PySide6.QtGui import QIcon
+
     if not QIcon.themeName():
         QIcon.setThemeName("breeze")
 
@@ -99,6 +101,7 @@ def main() -> int:
         engine.load(QUrl.fromLocalFile(str(QML_DIR / "Main.qml")))
         if len(engine.rootObjects()) <= len(antigas):
             import logging
+
             logging.getLogger("kpdv").critical("Falha ao carregar Main.qml após login")
             return
         for raiz in antigas:

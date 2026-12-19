@@ -67,8 +67,7 @@ def copiar_xmls_novos(origem: Path, destino: Path) -> int:
     return copiados
 
 
-def rotacionar_backups(diretorio: Path, diarios: int = 7,
-                        semanais: int = 4, mensais: int = 12) -> int:
+def rotacionar_backups(diretorio: Path, diarios: int = 7, semanais: int = 4, mensais: int = 12) -> int:
     """Remove backups antigos além da retenção. Retorna quantidade removida."""
     backups = sorted(diretorio.glob("pdv-*.db"), key=lambda p: p.stat().st_mtime, reverse=True)
     total_manter = diarios + semanais + mensais

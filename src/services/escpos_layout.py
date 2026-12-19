@@ -51,8 +51,8 @@ def selecionar_fonte(fonte: int) -> bytes:
 
 # Mapeamento codepage Python → código ESC/POS (ESC t n)
 _CODEPAGE_ESC_POS = {
-    "cp437": 0,   # USA
-    "cp850": 2,   # Multilingual
+    "cp437": 0,  # USA
+    "cp850": 2,  # Multilingual
     "cp860": 16,  # Portuguese
 }
 
@@ -137,10 +137,19 @@ def centralizar(s: str, codepage: str = "cp860") -> bytes:
 
 # ---------- Comandas de produção ----------
 
-def comanda_cabecalho(mesa_ou_balcao: str, horario: str, garcom: str = "",
-                      via: int = 1, codepage: str = "cp860", kot_numero: int = 0,
-                      estacao: str = "", ticket: str = "", qtd_itens: int = 0,
-                      reimpressao: int = 0) -> bytes:
+
+def comanda_cabecalho(
+    mesa_ou_balcao: str,
+    horario: str,
+    garcom: str = "",
+    via: int = 1,
+    codepage: str = "cp860",
+    kot_numero: int = 0,
+    estacao: str = "",
+    ticket: str = "",
+    qtd_itens: int = 0,
+    reimpressao: int = 0,
+) -> bytes:
     """Cabeçalho do KOT (F-048): mesa em fonte dupla-altura, nº KOT da estação/dia."""
     parts = [inicializar(), codigo_pagina(codepage)]
     parts.append(centralizar("COMANDA" + (f" — {via}ª VIA" if via > 1 else ""), codepage))
@@ -166,20 +175,35 @@ def comanda_cabecalho(mesa_ou_balcao: str, horario: str, garcom: str = "",
     return b"".join(parts)
 
 
-def montar_kot(mesa_ou_balcao: str, horario: str, itens: list[dict],
-               garcom: str = "", ticket: str = "", kot_numero: int = 0,
-               estacao: str = "cozinha", reimpressao: int = 0,
-               codepage: str = "cp860") -> bytes:
+def montar_kot(
+    mesa_ou_balcao: str,
+    horario: str,
+    itens: list[dict],
+    garcom: str = "",
+    ticket: str = "",
+    kot_numero: int = 0,
+    estacao: str = "cozinha",
+    reimpressao: int = 0,
+    codepage: str = "cp860",
+) -> bytes:
     """KOT completo (cabeçalho F-048 + itens + rodapé) pronto para a fila.
 
     ``itens``: dicts ``{quantidade, produto|nome, observacao, adicionais}``
     (adicionais como dicts ``{nome, preco_centavos}`` ou tuplas ``(nome, preco)``).
     """
-    parts = [comanda_cabecalho(
-        mesa_ou_balcao, horario, garcom=garcom, codepage=codepage,
-        kot_numero=kot_numero, estacao=estacao, ticket=ticket,
-        qtd_itens=len(itens), reimpressao=reimpressao,
-    )]
+    parts = [
+        comanda_cabecalho(
+            mesa_ou_balcao,
+            horario,
+            garcom=garcom,
+            codepage=codepage,
+            kot_numero=kot_numero,
+            estacao=estacao,
+            ticket=ticket,
+            qtd_itens=len(itens),
+            reimpressao=reimpressao,
+        )
+    ]
     for item in itens:
         adicionais = []
         for adv in item.get("adicionais") or []:
@@ -187,20 +211,27 @@ def montar_kot(mesa_ou_balcao: str, horario: str, itens: list[dict],
                 adicionais.append((adv.get("nome", ""), adv.get("preco_centavos", 0)))
             else:
                 adicionais.append((adv[0], adv[1]))
-        parts.append(comanda_item(
-            str(item.get("quantidade", item.get("qtd", 1))),
-            item.get("produto") or item.get("nome", ""),
-            observacao=item.get("observacao") or "",
-            adicionais=adicionais,
-            codepage=codepage,
-        ))
+        parts.append(
+            comanda_item(
+                str(item.get("quantidade", item.get("qtd", 1))),
+                item.get("produto") or item.get("nome", ""),
+                observacao=item.get("observacao") or "",
+                adicionais=adicionais,
+                codepage=codepage,
+            )
+        )
     parts.append(comanda_rodape(codepage))
     return b"".join(parts)
 
 
-def comanda_item(quantidade: str, nome: str, observacao: str = "",
-                 adicionais: list[tuple[str, int]] | None = None,
-                 cancelado: bool = False, codepage: str = "cp860") -> bytes:
+def comanda_item(
+    quantidade: str,
+    nome: str,
+    observacao: str = "",
+    adicionais: list[tuple[str, int]] | None = None,
+    cancelado: bool = False,
+    codepage: str = "cp860",
+) -> bytes:
     """Um item da comanda. Quantidade em fonte grande, adicionais indentados."""
     parts = []
     if cancelado:
@@ -236,8 +267,8 @@ def comanda_rodape(codepage: str = "cp860", reimpressao: int = 0) -> bytes:
 
 # ---------- Relatório X/Z de caixa ----------
 
-def relatorio_x(titulo: str, linhas: list[tuple[str, str]],
-                codepage: str = "cp860") -> bytes:
+
+def relatorio_x(titulo: str, linhas: list[tuple[str, str]], codepage: str = "cp860") -> bytes:
     """Gera relatório X/Z de fechamento de caixa.
 
     `linhas`: lista de tuplas (label, valor) já formatadas.
@@ -254,9 +285,10 @@ def relatorio_x(titulo: str, linhas: list[tuple[str, str]],
 
 # ---------- Fase 1: Salão e Cozinha ----------
 
-def ticket_cancelamento_cozinha(mesa: str, pedido_id: int, item_nome: str,
-                                 quantidade: str, motivo: str, usuario: str,
-                                 codepage: str = "cp860") -> bytes:
+
+def ticket_cancelamento_cozinha(
+    mesa: str, pedido_id: int, item_nome: str, quantidade: str, motivo: str, usuario: str, codepage: str = "cp860"
+) -> bytes:
     """Ticket de cancelamento de item já enviado à cozinha."""
     parts = [inicializar(), codigo_pagina(codepage)]
     parts.append(negrito(True))
@@ -276,8 +308,7 @@ def ticket_cancelamento_cozinha(mesa: str, pedido_id: int, item_nome: str,
     return b"".join(parts)
 
 
-def ticket_transferencia_cozinha(mesa_origem: str, mesa_destino: str,
-                                  pedido_id: int, codepage: str = "cp860") -> bytes:
+def ticket_transferencia_cozinha(mesa_origem: str, mesa_destino: str, pedido_id: int, codepage: str = "cp860") -> bytes:
     """Avisa a cozinha que a mesa foi transferida."""
     parts = [inicializar(), codigo_pagina(codepage)]
     parts.append(negrito(True))
@@ -292,11 +323,18 @@ def ticket_transferencia_cozinha(mesa_origem: str, mesa_destino: str,
     return b"".join(parts)
 
 
-def conferencia_mesa(emitente_nome: str, mesa: str, pedido_id: int,
-                     itens: list[tuple[str, str, str]],
-                     total_sem_taxa: str, total_com_taxa: str,
-                     valor_por_pessoa: str, pessoas: int,
-                     codepage: str = "cp860", reimpressao: int = 0) -> bytes:
+def conferencia_mesa(
+    emitente_nome: str,
+    mesa: str,
+    pedido_id: int,
+    itens: list[tuple[str, str, str]],
+    total_sem_taxa: str,
+    total_com_taxa: str,
+    valor_por_pessoa: str,
+    pessoas: int,
+    codepage: str = "cp860",
+    reimpressao: int = 0,
+) -> bytes:
     """Pré-conta da mesa — NÃO É DOCUMENTO FISCAL."""
     parts = [inicializar(), codigo_pagina(codepage)]
     parts.append(centralizar(emitente_nome, codepage))
@@ -322,12 +360,17 @@ def conferencia_mesa(emitente_nome: str, mesa: str, pedido_id: int,
     return b"".join(parts)
 
 
-def recibo_fechamento(emitente_nome: str, pedido_id: int,
-                      itens: list[tuple[str, str, str]],
-                      pagamentos: list[tuple[str, str]],
-                      troco: str, total: str,
-                      codepage: str = "cp860", reimpressao: int = 0,
-                      ajuste_arredondamento: str = "") -> bytes:
+def recibo_fechamento(
+    emitente_nome: str,
+    pedido_id: int,
+    itens: list[tuple[str, str, str]],
+    pagamentos: list[tuple[str, str]],
+    troco: str,
+    total: str,
+    codepage: str = "cp860",
+    reimpressao: int = 0,
+    ajuste_arredondamento: str = "",
+) -> bytes:
     """Recibo térmico simples do fechamento (V-4) — NÃO É DOCUMENTO FISCAL."""
     parts = [inicializar(), codigo_pagina(codepage)]
     parts.append(centralizar(emitente_nome, codepage))
@@ -358,6 +401,7 @@ def recibo_fechamento(emitente_nome: str, pedido_id: int,
 
 
 # ---------- Fase 2: Relatório X/Z completo ----------
+
 
 def relatorio_turno_xz(
     emitente_nome: str,

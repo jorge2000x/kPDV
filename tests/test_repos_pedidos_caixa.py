@@ -86,7 +86,11 @@ class TestPedidosRepo:
     def test_adicionar_item_com_adicional(self, conn, turno_id, produto_id):
         pid = pedidos_repo.abrir_pedido(conn, "balcao", turno_id)
         pedidos_repo.adicionar_item(
-            conn, pid, produto_id, Decimal(1), 1990,
+            conn,
+            pid,
+            produto_id,
+            Decimal(1),
+            1990,
             adicionais=[{"adicional_id": None, "nome": "Bacon", "preco_centavos": 500}],
         )
         t = pedidos_repo.recalcular(conn, pid)
@@ -103,9 +107,7 @@ class TestPedidosRepo:
         pid = pedidos_repo.abrir_pedido(conn, "salao", turno_id, mesa_id=mesa_id)
         pedidos_repo.adicionar_item(conn, pid, produto_id, Decimal(1), 1990)
         pedidos_repo.recalcular(conn, pid)
-        resultado = pedidos_repo.fechar_pedido(
-            conn, pid, [pgto.Pagamento("dinheiro", 2000)]
-        )
+        resultado = pedidos_repo.fechar_pedido(conn, pid, [pgto.Pagamento("dinheiro", 2000)])
         assert resultado.troco == 10
         p = pedidos_repo.obter_pedido(conn, pid)
         assert p.status == "fechado"
@@ -196,7 +198,10 @@ class TestCaixaRepo:
 
     def test_fechar_turno_diferenca_com_justificativa(self, conn, usuario_id, turno_id):
         resultado = caixa_repo.fechar_turno(
-            conn, turno_id, usuario_id, valor_contado_centavos=9000,
+            conn,
+            turno_id,
+            usuario_id,
+            valor_contado_centavos=9000,
             observacao="falta de R$ 10 no fundo de troco",
         )
         assert resultado["diferenca"] == -1000

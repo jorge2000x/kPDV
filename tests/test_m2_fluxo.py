@@ -40,6 +40,7 @@ def _turno(conn):
 
 # ---------- Máquina de estados: 100% das transições do diagrama ----------
 
+
 def test_transicoes_pedido_validas_do_diagrama():
     pares = [
         (order_state.StatusPedido.ABERTO, order_state.StatusPedido.PARCIAL_ENVIADO),
@@ -89,6 +90,7 @@ def test_transicoes_item_e_derivacao():
     class Item:
         cancelado_em = pronto_em = servido_em = None
         impresso_cozinha = False
+
     item = Item()
     assert order_state.estado_item(item) == S.PENDING
     item.impresso_cozinha = True
@@ -103,6 +105,7 @@ def test_transicoes_item_e_derivacao():
 
 # ---------- Pricing ----------
 
+
 def test_pricing_meio_a_meio_fracao_couvert_divisao():
     assert pricing.preco_meio_a_meio(2990, 3990) == 3990  # maior metade
     assert pricing.valor_fracao(3990, Decimal("0.5")) == 1995
@@ -116,13 +119,12 @@ def test_pricing_meio_a_meio_fracao_couvert_divisao():
 
 # ---------- Fluxo completo (gate): mesa -> itens -> enviar -> pré-conta -> dividir -> pagar -> fechar ----------
 
+
 def test_fluxo_completo_mesa_ate_fechado(conn):
     seed.seed_cardapio_demo(conn)
     uid, turno_id = _turno(conn)
     mesa_id = mesas_repo.criar_mesa(conn, 5, "Mesa 5")
-    pid = pedidos_repo.abrir_pedido(
-        conn, "salao", turno_id, mesa_id=mesa_id, pessoas_qtd=2, garcom_id=uid
-    )
+    pid = pedidos_repo.abrir_pedido(conn, "salao", turno_id, mesa_id=mesa_id, pessoas_qtd=2, garcom_id=uid)
     pedido = pedidos_repo.obter_pedido(conn, pid)
     assert pedido.ticket == "5-01" and pedido.estado == "aberto"
 
@@ -134,7 +136,11 @@ def test_fluxo_completo_mesa_ate_fechado(conn):
     pedidos_repo.adicionar_item(conn, pid, pizza.id, Decimal(1), preco_pizza_m)
     pedidos_repo.adicionar_item(conn, pid, pizza.id, Decimal("0.5"), preco_pizza_m)
     pedidos_repo.adicionar_item(
-        conn, pid, burger.id, Decimal(2), burger.preco_centavos,
+        conn,
+        pid,
+        burger.id,
+        Decimal(2),
+        burger.preco_centavos,
         adicionais=[{"adicional_id": None, "nome": "Queijo extra", "preco_centavos": 300}],
     )
     refri = next(p for p in produtos_repo.listar_produtos(conn) if "Refrigerante" in p.nome)
@@ -167,10 +173,14 @@ def test_fluxo_completo_mesa_ate_fechado(conn):
     # Divisão por item em 2 subcontas e pagamento em dinheiro (2ª com troco)
     pedido = pedidos_repo.obter_pedido(conn, pid)
     itens_calc = [
-        ItemCalc(qtd=i.quantidade, preco_unit=i.preco_unitario_centavos,
-                 desconto=i.desconto_centavos,
-                 adicionais=tuple(a["preco_centavos"] for a in i.adicionais))
-        for i in pedido.itens if not i.cancelado_em
+        ItemCalc(
+            qtd=i.quantidade,
+            preco_unit=i.preco_unitario_centavos,
+            desconto=i.desconto_centavos,
+            adicionais=tuple(a["preco_centavos"] for a in i.adicionais),
+        )
+        for i in pedido.itens
+        if not i.cancelado_em
     ]
     subconta_1 = calcular_divisao_por_itens(itens_calc, {0, 1})
     restante = pedido.total_centavos - subconta_1
@@ -201,9 +211,7 @@ def test_cancelar_item_apos_envio_enfileira_ticket(conn):
     item_id = pedidos_repo.adicionar_item(conn, pid, burger.id, Decimal(1), burger.preco_centavos)
     pedidos_repo.marcar_itens_impressos(conn, [item_id])
     pedidos_repo.cancelar_item(conn, item_id, "cliente desistiu")
-    fila = conn.execute(
-        "SELECT COUNT(*) AS c FROM fila_impressao WHERE destino = 'cozinha'"
-    ).fetchone()["c"]
+    fila = conn.execute("SELECT COUNT(*) AS c FROM fila_impressao WHERE destino = 'cozinha'").fetchone()["c"]
     assert fila >= 1
     pedido = pedidos_repo.obter_pedido(conn, pid)
     assert pedido.itens[0].cancelado_em is not None
@@ -211,12 +219,17 @@ def test_cancelar_item_apos_envio_enfileira_ticket(conn):
 
 # ---------- Comandas múltiplas, layout, couvert/rolha ----------
 
+
 def test_multiplas_comandas_e_layout_persistem(conn, tmp_path):
     _uid, turno_id = _turno(conn)
     mesa_id = mesas_repo.criar_mesa(conn, 9, "Mesa 9")
     p1 = pedidos_repo.abrir_pedido(conn, "salao", turno_id, mesa_id=mesa_id, pessoas_qtd=2)
     p2 = pedidos_repo.abrir_pedido(
-        conn, "salao", turno_id, mesa_id=mesa_id, pessoas_qtd=4,
+        conn,
+        "salao",
+        turno_id,
+        mesa_id=mesa_id,
+        pessoas_qtd=4,
         permitir_mesa_ocupada=True,
     )
     comandas = pedidos_repo.listar_comandas_da_mesa(conn, mesa_id)
@@ -228,8 +241,11 @@ def test_multiplas_comandas_e_layout_persistem(conn, tmp_path):
     conn2 = database.connect(tmp_path / "m2.db")
     mesa = mesas_repo.obter_mesa(conn2, mesa_id)
     assert (mesa.x, mesa.y, mesa.w, mesa.h, mesa.area) == (120.0, 40.0, 180.0, 120.0, "Varanda")
-    detalhes = [m for m in __import__("src.db.repos.mesas_detalhes", fromlist=["x"]).listar_com_pedidos(conn2)
-                if m.mesa_id == mesa_id]
+    detalhes = [
+        m
+        for m in __import__("src.db.repos.mesas_detalhes", fromlist=["x"]).listar_com_pedidos(conn2)
+        if m.mesa_id == mesa_id
+    ]
     assert detalhes[0].comandas_count == 2
     conn2.close()
 
@@ -238,9 +254,7 @@ def test_couvert_e_rolha_entram_no_total(conn):
     seed.seed_cardapio_demo(conn)
     _uid, turno_id = _turno(conn)
     mesa_id = mesas_repo.criar_mesa(conn, 3, "Mesa 3")
-    pid = pedidos_repo.abrir_pedido(
-        conn, "salao", turno_id, mesa_id=mesa_id, pessoas_qtd=2
-    )
+    pid = pedidos_repo.abrir_pedido(conn, "salao", turno_id, mesa_id=mesa_id, pessoas_qtd=2)
     burger = next(p for p in produtos_repo.listar_produtos(conn) if p.nome == "X-Burguer")
     pedidos_repo.adicionar_item(conn, pid, burger.id, Decimal(1), burger.preco_centavos)
     pedidos_repo.recalcular(conn, pid)
@@ -253,31 +267,43 @@ def test_couvert_e_rolha_entram_no_total(conn):
 
 # ---------- Reimpressão numerada ----------
 
+
 def test_reimpressao_numerada_no_rodape():
     conf = lay.conferencia_mesa(
-        "Loja", "5", 42, [("1", "Pizza", "R$ 39,90")], "R$ 39,90", "R$ 43,89",
-        "R$ 43,89", 1, reimpressao=2,
+        "Loja",
+        "5",
+        42,
+        [("1", "Pizza", "R$ 39,90")],
+        "R$ 39,90",
+        "R$ 43,89",
+        "R$ 43,89",
+        1,
+        reimpressao=2,
     )
     assert b"REIMPRESS" in conf and b"N" in conf
     rodape = lay.comanda_rodape(reimpressao=1)
     assert b"REIMPRESS" in rodape
     recibo = lay.recibo_fechamento(
-        "Loja", 42, [("1", "Pizza", "R$ 39,90")], [("dinheiro", "R$ 50,00")],
-        "R$ 6,11", "R$ 43,89", reimpressao=3,
+        "Loja",
+        42,
+        [("1", "Pizza", "R$ 39,90")],
+        [("dinheiro", "R$ 50,00")],
+        "R$ 6,11",
+        "R$ 43,89",
+        reimpressao=3,
     )
     assert b"RECIBO" in recibo and b"REIMPRESS" in recibo
 
 
 # ---------- Regressões de revisão: sync em salto duplo + fechar com parcial ----------
 
+
 def test_envio_total_sync_direto_e_fechar_com_parcial(conn):
     seed.seed_cardapio_demo(conn)
     uid, turno_id = _turno(conn)
     pid = pedidos_repo.abrir_pedido(conn, "balcao", turno_id)
     burger = next(p for p in produtos_repo.listar_produtos(conn) if p.nome == "X-Burguer")
-    item_id = pedidos_repo.adicionar_item(
-        conn, pid, burger.id, Decimal(1), burger.preco_centavos
-    )
+    item_id = pedidos_repo.adicionar_item(conn, pid, burger.id, Decimal(1), burger.preco_centavos)
     pedidos_repo.recalcular(conn, pid)
     pedidos_repo.marcar_itens_impressos(conn, [item_id])
     # Um único sync já sai de aberto direto para aguardando_producao
@@ -290,14 +316,13 @@ def test_envio_total_sync_direto_e_fechar_com_parcial(conn):
     r1 = pedidos_repo.pagar_parcial(conn, pid, Pagamento("dinheiro", metade), uid)
     assert not r1["quitado"]
     # Fechar pelo fluxo completo abatendo o parcial já pago (sem cobrança dupla)
-    resultado = pedidos_repo.fechar_pedido(
-        conn, pid, [Pagamento("dinheiro", total - metade)]
-    )
+    resultado = pedidos_repo.fechar_pedido(conn, pid, [Pagamento("dinheiro", total - metade)])
     assert resultado.quitado
     assert pedidos_repo.obter_pedido(conn, pid).estado == "fechado"
 
 
 # ---------- Performance do toque (V-5): melhor de 5 < 100 ms ----------
+
 
 def test_latencia_lancar_item_e_buscar(conn):
     seed.seed_cardapio_demo(conn)

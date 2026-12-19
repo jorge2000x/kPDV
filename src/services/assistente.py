@@ -102,16 +102,20 @@ class AssistentePrimeiroUso:
 
     def salvar_certificado(self, caminho_pfx: Path, senha: str) -> None:
         from src.services import segredos
+
         if not caminho_pfx.exists():
             raise FileNotFoundError(f"arquivo não encontrado: {caminho_pfx}")
         # Copia para data_dir/certificados/ com 0600
         from src import config
+
         cert_dir = config.data_dir() / "certificados"
         cert_dir.mkdir(parents=True, exist_ok=True)
         destino = cert_dir / caminho_pfx.name
         import shutil
+
         shutil.copy2(caminho_pfx, destino)
         import os
+
         os.chmod(destino, 0o600)
         # Salva senha no keyring
         marcador = segredos.salvar_senha_certificado(senha)

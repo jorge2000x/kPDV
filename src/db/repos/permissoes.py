@@ -46,41 +46,33 @@ def listar_matriz(conn: sqlite3.Connection) -> list[dict]:
 
     matriz: list[dict] = []
     for chave, acao in seg.PERMISSAO_CATALOGO.items():
-        if chave in catalogo_banco:
-            permitidos = atribuidas.get(chave, set())
-        else:
-            permitidos = set(seg.PERMISSOES.get(acao, set()))
-        matriz.append({
-            "chave": chave,
-            "descricao": catalogo_banco.get(chave, chave),
-            "papeis": {papel: papel in permitidos for papel in papeis},
-        })
+        permitidos = atribuidas.get(chave, set()) if chave in catalogo_banco else set(seg.PERMISSOES.get(acao, set()))
+        matriz.append(
+            {
+                "chave": chave,
+                "descricao": catalogo_banco.get(chave, chave),
+                "papeis": {papel: papel in permitidos for papel in papeis},
+            }
+        )
     return matriz
 
 
-def definir_permissao(conn: sqlite3.Connection, chave: str, papel: str,
-                      permitido: bool) -> None:
+def definir_permissao(conn: sqlite3.Connection, chave: str, papel: str, permitido: bool) -> None:
     """Liga/desliga uma permissão do catálogo para um papel (tela de matriz)."""
     if chave not in seg.PERMISSAO_CATALOGO:
         raise ValidationError(f"permissão fora do catálogo: {chave!r}")
     if papel not in listar_papeis(conn):
         raise ValidationError(f"papel inválido: {papel!r}")
     with transaction(conn):
-        row_role = conn.execute(
-            "SELECT id FROM roles WHERE nome = ?", (papel,)
-        ).fetchone()
+        row_role = conn.execute("SELECT id FROM roles WHERE nome = ?", (papel,)).fetchone()
         if row_role is None:
             cur = conn.execute("INSERT INTO roles (nome) VALUES (?)", (papel,))
             role_id = cur.lastrowid
         else:
             role_id = row_role["id"]
-        row_perm = conn.execute(
-            "SELECT id FROM permissions WHERE chave = ?", (chave,)
-        ).fetchone()
+        row_perm = conn.execute("SELECT id FROM permissions WHERE chave = ?", (chave,)).fetchone()
         if row_perm is None:
-            cur = conn.execute(
-                "INSERT INTO permissions (chave, descricao) VALUES (?, ?)", (chave, chave)
-            )
+            cur = conn.execute("INSERT INTO permissions (chave, descricao) VALUES (?, ?)", (chave, chave))
             perm_id = cur.lastrowid
         else:
             perm_id = row_perm["id"]

@@ -28,12 +28,7 @@ class ResumoCaixa:
 
     @property
     def dinheiro_esperado(self) -> int:
-        return (
-            self.valor_inicial
-            + self.vendas_dinheiro_liquido
-            + self.suprimentos
-            - self.sangrias
-        )
+        return self.valor_inicial + self.vendas_dinheiro_liquido + self.suprimentos - self.sangrias
 
     @property
     def total_cartera(self) -> int:

@@ -38,6 +38,7 @@ class _CancelarNotaWorker(QRunnable):
 
     def run(self):
         from src import config
+
         conn = database.connect(self._db_path)
         try:
             nota = notas_repo.obter_nota(conn, self._nota_id)
@@ -47,6 +48,7 @@ class _CancelarNotaWorker(QRunnable):
             from src.domain.contingencia import NotaCancelamentoInfo, pode_cancelar
             from src.domain.erros import ValidationError
             from src.services.fiscal_uf import obter_uf_config
+
             try:
                 janela_min = obter_uf_config(config_repo.obter(conn).uf).janela_cancelamento_min
                 info = NotaCancelamentoInfo(
@@ -62,9 +64,7 @@ class _CancelarNotaWorker(QRunnable):
                 self.signals.erro.emit(f"Erro ao validar cancelamento: {e}")
                 return
 
-            resultado = self._motor.cancelar(
-                nota.chave_acesso or "", nota.protocolo or "", self._justificativa
-            )
+            resultado = self._motor.cancelar(nota.chave_acesso or "", nota.protocolo or "", self._justificativa)
             if resultado.status.value in ("cancelada",):
                 # Salva XML de cancelamento se disponível
                 xml_cancel_path = ""
@@ -81,22 +81,27 @@ class _CancelarNotaWorker(QRunnable):
                     xml_cancel_path = str(xml_dir / nome_cancel)
                     Path(xml_cancel_path).write_text(resultado.xml, encoding="utf-8")
                 notas_repo.cancelar_nota(
-                    conn, self._nota_id, self._justificativa,
-                    resultado.protocolo or "", xml_cancel_path,
+                    conn,
+                    self._nota_id,
+                    self._justificativa,
+                    resultado.protocolo or "",
+                    xml_cancel_path,
                 )
                 # Estorna o estoque do pedido cancelado
                 from src.db.repos import estoque_repo
+
                 try:
                     estoque_repo.estornar_estoque_pedido(conn, nota.pedido_id)
-                except Exception as estorno_err:  # noqa: BLE001
+                except Exception as estorno_err:
                     import logging
+
                     logging.getLogger("kpdv").warning(
                         f"Falha ao estornar estoque do pedido {nota.pedido_id}: {estorno_err}"
                     )
                 self.signals.resultado.emit({"ok": True, "nota_id": self._nota_id})
             else:
                 self.signals.erro.emit(resultado.motivo_sefaz or "Falha no cancelamento")
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.signals.erro.emit(str(e))
         finally:
             conn.close()
@@ -115,21 +120,24 @@ class _InutilizarWorker(QRunnable):
 
     def run(self):
         from src.db.repos import config_emitente as config_repo
+
         conn = database.connect(self._db_path)
         try:
-            resultado = self._motor.inutilizar(
-                self._serie, self._num_ini, self._num_fim, self._justificativa
-            )
+            resultado = self._motor.inutilizar(self._serie, self._num_ini, self._num_fim, self._justificativa)
             if resultado.status.value == "inutilizada":
                 cfg = config_repo.obter(conn)
                 notas_repo.inutilizar_numeracao(
-                    conn, self._serie, self._num_ini, self._num_fim,
-                    cfg.ambiente, self._justificativa,
+                    conn,
+                    self._serie,
+                    self._num_ini,
+                    self._num_fim,
+                    cfg.ambiente,
+                    self._justificativa,
                 )
                 self.signals.resultado.emit({"ok": True})
             else:
                 self.signals.erro.emit(resultado.motivo_sefaz or "Falha na inutilização")
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.signals.erro.emit(str(e))
         finally:
             conn.close()
@@ -145,6 +153,7 @@ class _ReenviarNotaWorker(QRunnable):
 
     def run(self):
         from src.services.fiscal_service import StatusNota
+
         conn = database.connect(self._db_path)
         try:
             nota = notas_repo.obter_nota(conn, self._nota_id)
@@ -162,7 +171,8 @@ class _ReenviarNotaWorker(QRunnable):
                 consulta = self._motor.consultar(nota.chave_acesso or "")
                 if consulta.status == StatusNota.AUTORIZADA:
                     notas_repo.atualizar_autorizada(
-                        conn, self._nota_id,
+                        conn,
+                        self._nota_id,
                         chave_acesso=nota.chave_acesso or "",
                         protocolo=consulta.protocolo or "",
                         url_qrcode=consulta.url_qrcode,
@@ -175,7 +185,8 @@ class _ReenviarNotaWorker(QRunnable):
                 if resultado.xml:
                     xml_path.write_text(resultado.xml, encoding="utf-8")
                 notas_repo.atualizar_autorizada(
-                    conn, self._nota_id,
+                    conn,
+                    self._nota_id,
                     chave_acesso=resultado.chave_acesso or nota.chave_acesso or "",
                     protocolo=resultado.protocolo or "",
                     url_qrcode=resultado.url_qrcode,
@@ -186,7 +197,7 @@ class _ReenviarNotaWorker(QRunnable):
             else:
                 notas_repo.incrementar_tentativa(conn, self._nota_id)
                 self.signals.erro.emit(resultado.motivo_sefaz or "Falha no reenvio")
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.signals.erro.emit(str(e))
         finally:
             conn.close()
@@ -233,10 +244,7 @@ class NotasController(BaseViewModel):
         """
         auth = getattr(self, "_supervisor_auth", None)
         if auth is None or not auth.consumir():
-            raise RegraDeNegocioError(
-                f"{acao} requer authorization de supervisor. "
-                "Peça a um admin para autorizar."
-            )
+            raise RegraDeNegocioError(f"{acao} requer authorization de supervisor. Peça a um admin para autorizar.")
 
     @Slot(int, str)
     def cancelarNota(self, nota_id: int, justificativa: str):
@@ -252,11 +260,14 @@ class NotasController(BaseViewModel):
                 self.erro.emit(f"Nota está {nota.status}, não pode ser cancelada")
                 return
             from src import config
+
             worker = _CancelarNotaWorker(str(config.db_path()), nota_id, self._motor, justificativa)
-            worker.signals.resultado.connect(lambda _: {
-                self.sucesso.emit("NFC-e cancelada"),
-                self.notasAlteradas.emit(),
-            })
+            worker.signals.resultado.connect(
+                lambda _: {
+                    self.sucesso.emit("NFC-e cancelada"),
+                    self.notasAlteradas.emit(),
+                }
+            )
             worker.signals.erro.connect(self.erro.emit)
             self._threadpool.start(worker)
         except RegraDeNegocioError as e:
@@ -271,9 +282,8 @@ class NotasController(BaseViewModel):
             cont.validar_justificativa(justificativa)
             self._verificar("inutilizar")
             from src import config
-            worker = _InutilizarWorker(
-                str(config.db_path()), self._motor, serie, num_ini, num_fim, justificativa
-            )
+
+            worker = _InutilizarWorker(str(config.db_path()), self._motor, serie, num_ini, num_fim, justificativa)
             worker.signals.resultado.connect(lambda _: self.sucesso.emit("Numeração inutilizada"))
             worker.signals.erro.connect(self.erro.emit)
             self._threadpool.start(worker)
@@ -288,7 +298,7 @@ class NotasController(BaseViewModel):
             self._verificar("exportar_relatorios")
             path = exportar_mes(self._conn, ano_mes)
             self.sucesso.emit(f"XMLs exportados para {path}")
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.erro.emit(str(e))
 
     @Slot(int)
@@ -304,11 +314,12 @@ class NotasController(BaseViewModel):
                 self.erro.emit(f"Nota está {nota.status}, não está em contingência")
                 return
             from src import config
+
             worker = _ReenviarNotaWorker(str(config.db_path()), nota_id, self._motor)
             worker.signals.resultado.connect(lambda _: self.sucesso.emit("Nota reenviada"))
             worker.signals.erro.connect(self.erro.emit)
             self._threadpool.start(worker)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.erro.emit(str(e))
 
     @Slot(int)
@@ -336,7 +347,8 @@ class NotasController(BaseViewModel):
                     "valor_unit": f"{it.preco_unitario_centavos / 100:.2f}",
                     "valor_total": f"{(int(it.preco_unitario_centavos * it.quantidade) - it.desconto_centavos) / 100:.2f}",
                 }
-                for it in pedido.itens if not it.cancelado_em
+                for it in pedido.itens
+                if not it.cancelado_em
             ]
 
             rows_pg = self._conn.execute(
@@ -373,8 +385,10 @@ class NotasController(BaseViewModel):
                     "ie": cfg.inscricao_estadual,
                 },
                 nota={
-                    "numero": nota.numero, "serie": nota.serie,
-                    "ambiente": nota.ambiente, "emitida_em": nota.emitida_em or "",
+                    "numero": nota.numero,
+                    "serie": nota.serie,
+                    "ambiente": nota.ambiente,
+                    "emitida_em": nota.emitida_em or "",
                 },
                 itens=itens,
                 pagamentos=pagamentos,
@@ -387,7 +401,7 @@ class NotasController(BaseViewModel):
             )
             fila_repo.enfileirar(self._conn, "caixa", bytes_danfe)
             self.sucesso.emit("DANFE enfileirado para impressão")
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.erro.emit(str(e))
 
     @Slot(int, int, result="QVariant")
@@ -396,6 +410,7 @@ class NotasController(BaseViewModel):
         if self._conn is None:
             return []
         from src.domain.contingencia import detectar_buracos
+
         rows = self._conn.execute(
             "SELECT numero FROM notas_fiscais WHERE serie = ? AND ambiente = ? AND status != 'inutilizada'",
             (serie, ambiente),

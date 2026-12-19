@@ -43,10 +43,20 @@ def setup_base(conn):
     tid = caixa_repo.abrir_turno(conn, uid, valor_inicial_centavos=10000)
     cat = produtos_repo.criar_categoria(conn, "Lanches", setor_impressao="cozinha")
     p1 = produtos_repo.criar_produto(
-        conn, cat, "X-Burguer", 1990, "16810100", "102",
+        conn,
+        cat,
+        "X-Burguer",
+        1990,
+        "16810100",
+        "102",
     )
     p2 = produtos_repo.criar_produto(
-        conn, cat, "Refrigerante", 500, "22029000", "102",
+        conn,
+        cat,
+        "Refrigerante",
+        500,
+        "22029000",
+        "102",
     )
     # Ativa controle de estoque no produto 1
     conn.execute("UPDATE produtos SET controla_estoque = 1 WHERE id = ?", (p1,))
@@ -56,6 +66,7 @@ def setup_base(conn):
 # ─────────────────────────────────────────────────────────────────────────────
 # Fluxo 1: Venda completa em mesa (salao)
 # ─────────────────────────────────────────────────────────────────────────────
+
 
 class TestFluxoVendaMesa:
     def test_venda_completa_com_pagamento_dividido(self, conn, setup_base):
@@ -77,7 +88,8 @@ class TestFluxoVendaMesa:
 
         # Fecha com pagamento dividido: Pix 3000 + dinheiro 1480
         resultado = pedidos_repo.fechar_pedido(
-            conn, pedido_id,
+            conn,
+            pedido_id,
             [pgto.Pagamento("pix", 3000), pgto.Pagamento("dinheiro", 1480)],
         )
         assert resultado.quitado
@@ -107,7 +119,10 @@ class TestFluxoVendaMesa:
 
         # subtotal 1990, desconto 199 (10%), base 1791, taxa 179 (10%), total 1970
         totais = pedidos_repo.recalcular(
-            conn, pedido_id, desconto_total=199, taxa_servico_pct=10,
+            conn,
+            pedido_id,
+            desconto_total=199,
+            taxa_servico_pct=10,
         )
         assert totais.subtotal == 1990
         assert totais.desconto == 199
@@ -123,21 +138,22 @@ class TestFluxoVendaMesa:
 
         # Paga R$ 10,00 (1000 centavos) por R$ 5,00 (500) → troco R$ 5,00 (500)
         resultado = pedidos_repo.fechar_pedido(
-            conn, pedido_id, [pgto.Pagamento("dinheiro", 1000)],
+            conn,
+            pedido_id,
+            [pgto.Pagamento("dinheiro", 1000)],
         )
         assert resultado.quitado
         assert resultado.troco == 500
 
         # Troco gravado na última (e única) parcela em dinheiro
-        row = conn.execute(
-            "SELECT troco_centavos FROM pagamentos WHERE pedido_id = ?", (pedido_id,)
-        ).fetchone()
+        row = conn.execute("SELECT troco_centavos FROM pagamentos WHERE pedido_id = ?", (pedido_id,)).fetchone()
         assert row["troco_centavos"] == 500
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Fluxo 2: Caixa — abertura, sangria, vendas, fechamento
 # ─────────────────────────────────────────────────────────────────────────────
+
 
 class TestFluxoCaixa:
     def test_turno_com_vendas_sangria_e_fechamento(self, conn, setup_base):
@@ -177,7 +193,10 @@ class TestFluxoCaixa:
 
         # Com justificativa, fecha
         resultado = caixa_repo.fechar_turno(
-            conn, tid, uid, valor_contado_centavos=9999,
+            conn,
+            tid,
+            uid,
+            valor_contado_centavos=9999,
             observacao="Diferença de R$ 0,01 na contagem",
         )
         assert resultado["diferenca"] == -1
@@ -190,14 +209,13 @@ class TestFluxoCaixa:
     def test_sangria_nao_pode_exceder_esperado(self, conn, setup_base):
         """Sangria limita ao dinheiro em caixa."""
         with pytest.raises(RegraDeNegocioError, match="excede o dinheiro esperado"):
-            caixa_repo.registrar_movimento(
-                conn, setup_base["tid"], "sangria", 99999, "Tentativa de sangria excesiva"
-            )
+            caixa_repo.registrar_movimento(conn, setup_base["tid"], "sangria", 99999, "Tentativa de sangria excesiva")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Fluxo 3: NFC-e — emissão, autorização, cancelamento
 # ─────────────────────────────────────────────────────────────────────────────
+
 
 class TestFluxoNFCe:
     def test_emissao_e_autorizacao(self, conn, setup_base):
@@ -215,7 +233,8 @@ class TestFluxoNFCe:
 
         # Autoriza
         notas_repo.atualizar_autorizada(
-            conn, nota_id,
+            conn,
+            nota_id,
             chave_acesso="44digitosdakeyacesso1234567890123456789012",
             protocolo="135240001234567",
             url_qrcode="https://sefaz.pb.gov.br/consultar",
@@ -231,7 +250,8 @@ class TestFluxoNFCe:
         # Setup: produto com controle de estoque + insumo + ficha técnica
         insumo = estoque_repo.criar_insumo(conn, "Carne", "KG", estoque_atual=10.0)
         estoque_repo.definir_ficha_tecnica(
-            conn, setup_base["p1"],
+            conn,
+            setup_base["p1"],
             [{"insumo_id": insumo.id, "quantidade": 0.150, "fator_perda_pct": 0}],
         )
 
@@ -249,7 +269,8 @@ class TestFluxoNFCe:
         # Cria e autoriza nota
         nota_id = notas_repo.criar_pendente(conn, pedido_id, serie=1, numero=1, ambiente=2)
         notas_repo.atualizar_autorizada(
-            conn, nota_id,
+            conn,
+            nota_id,
             chave_acesso="44digitosdakeyacesso1234567890123456789012",
             protocolo="135240001234567",
             url_qrcode="https://sefaz.pb.gov.br/consultar",
@@ -258,7 +279,9 @@ class TestFluxoNFCe:
 
         # Cancela a nota (simula o worker)
         notas_repo.cancelar_nota(
-            conn, nota_id, "Cliente desistiu da compra",
+            conn,
+            nota_id,
+            "Cliente desistiu da compra",
             protocolo_cancelamento="135240009999999",
             caminho_xml_cancelamento="/tmp/cancel.xml",
         )
@@ -274,6 +297,7 @@ class TestFluxoNFCe:
 # ─────────────────────────────────────────────────────────────────────────────
 # Fluxo 4: Mesas — transferência e junção
 # ─────────────────────────────────────────────────────────────────────────────
+
 
 class TestFluxoMesas:
     def test_transferir_mesa(self, conn, setup_base):
@@ -325,6 +349,7 @@ class TestFluxoMesas:
 # Fluxo 5: Pagamento dividido complexo
 # ─────────────────────────────────────────────────────────────────────────────
 
+
 class TestPagamentoDividido:
     def test_pagamento_tres_formas_com_troco(self, conn, setup_base):
         """Pix + crédito + dinheiro com troco."""
@@ -335,7 +360,8 @@ class TestPagamentoDividido:
 
         # Pix 1000 + crédito 500 + dinheiro 1000 → troco 510
         resultado = pedidos_repo.fechar_pedido(
-            conn, pedido_id,
+            conn,
+            pedido_id,
             [
                 pgto.Pagamento("pix", 1000),
                 pgto.Pagamento("credito", 500, bandeira="visa"),
@@ -366,7 +392,9 @@ class TestPagamentoDividido:
 
         with pytest.raises(RegraDeNegocioError, match="troco só é possível com dinheiro"):
             pedidos_repo.fechar_pedido(
-                conn, pedido_id, [pgto.Pagamento("credito", 1000)],
+                conn,
+                pedido_id,
+                [pgto.Pagamento("credito", 1000)],
             )
 
     def test_pagamento_insuficiente(self, conn, setup_base):
@@ -378,13 +406,16 @@ class TestPagamentoDividido:
 
         with pytest.raises(RegraDeNegocioError, match="pagamento insuficiente"):
             pedidos_repo.fechar_pedido(
-                conn, pedido_id, [pgto.Pagamento("dinheiro", 1000)],
+                conn,
+                pedido_id,
+                [pgto.Pagamento("dinheiro", 1000)],
             )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Fluxo 6: CPF na nota
 # ─────────────────────────────────────────────────────────────────────────────
+
 
 class TestCpfNota:
     def test_definir_cpf_valido(self, conn, setup_base):
@@ -394,6 +425,7 @@ class TestCpfNota:
 
         # CPF válido: 52998224725
         from src.domain.seguranca import validar_cpf
+
         assert validar_cpf("52998224725")
 
         pedidos_repo.definir_cliente_doc(conn, pedido_id, "52998224725")
@@ -408,16 +440,25 @@ class TestCpfNota:
 
         # Item de R$ 600,00 (sem CPF)
         itens = [ItemCalc(qtd=Decimal(1), preco_unit=60000)]
-        produtos = [{
-            "nome": "Produto Caro", "codigo": "P1", "ean": "SEM GTIN",
-            "ncm": "22029000", "cfop": "5102", "csosn_ou_cst": "102",
-        }]
+        produtos = [
+            {
+                "nome": "Produto Caro",
+                "codigo": "P1",
+                "ean": "SEM GTIN",
+                "ncm": "22029000",
+                "cfop": "5102",
+                "csosn_ou_cst": "102",
+            }
+        ]
 
         with pytest.raises(ValidationError, match="CPF obrigatório"):
             montar_payload(
                 emitente={"razao_social": "Test", "cnpj": "12345678000190"},
-                numero=1, serie=1, ambiente=2,
-                itens_calc=itens, produtos=produtos,
+                numero=1,
+                serie=1,
+                ambiente=2,
+                itens_calc=itens,
+                produtos=produtos,
                 pagamentos=[pgto.Pagamento("pix", 60000)],
                 cpf_cnpj=None,
                 limite_cpf_obrigatorio_centavos=50000,
@@ -426,8 +467,11 @@ class TestCpfNota:
         # Com CPF válido, passa
         payload = montar_payload(
             emitente={"razao_social": "Test", "cnpj": "12345678000190"},
-            numero=1, serie=1, ambiente=2,
-            itens_calc=itens, produtos=produtos,
+            numero=1,
+            serie=1,
+            ambiente=2,
+            itens_calc=itens,
+            produtos=produtos,
             pagamentos=[pgto.Pagamento("pix", 60000)],
             cpf_cnpj="52998224725",
             limite_cpf_obrigatorio_centavos=50000,

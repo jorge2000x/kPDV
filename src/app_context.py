@@ -56,6 +56,7 @@ class AppContext:
         from src.controllers.notas_controller import NotasController
         from src.controllers.pdv_controller import PdvController
         from src.controllers.screen_lock import ScreenLock
+        from src.controllers.setup_controller import SetupController
         from src.controllers.supervisor_auth import SupervisorAuth
         from src.controllers.usuarios_controller import UsuariosController
         from src.models.auditoria_model import AuditoriaModel
@@ -63,8 +64,6 @@ class AppContext:
         from src.models.mesas_model import MesasModel
         from src.models.notas_model import NotasModel
         from src.models.produtos_model import ProdutosModel
-
-        from src.controllers.setup_controller import SetupController
 
         self.auth = AuthController(self.conn)
         self.setup = SetupController(self.conn)
@@ -108,14 +107,16 @@ class AppContext:
         logger = logging.getLogger("kpdv")
         try:
             from src.services.motores.acbr import AcbrMotor
+
             acbr = AcbrMotor()
             if acbr.disponivel:
                 acbr.carregar()
                 self._configurar_motor(acbr)
                 return acbr
-        except Exception as e:  # noqa: BLE001 — lib corrompida/ausente não derruba o app
+        except Exception as e:
             logger.warning(f"Motor fiscal ACBr indisponível ({e}); usando MotorIndisponivel")
         from src.services.motores import MotorIndisponivel
+
         return MotorIndisponivel()
 
     def _configurar_motor(self, motor) -> None:
@@ -133,6 +134,7 @@ class AppContext:
         cfg = config_repo.obter(self.conn)
         # CSC por ambiente (F-059): homologação/produção têm pares próprios
         from src.services.certificate_store import resolver_csc
+
         csc_id, csc_token = resolver_csc(self.conn, cfg.ambiente)
         motor.configurar(
             emitente={
@@ -179,6 +181,7 @@ class AppContext:
         from PySide6.QtCore import QThreadPool
 
         from src.services.fiscal_worker import ReconciliarPendentesWorker
+
         worker = ReconciliarPendentesWorker(str(config.db_path()), self.motor)
         QThreadPool.globalInstance().start(worker)
 
@@ -202,15 +205,13 @@ class AppContext:
                 return None
             info = certificate_store.analisar_certificado(cfg.caminho_certificado_a1)
             alertas = seg.validar_certificado(
-                seg.InfoCertificado(
-                    cnpj=info["cnpj"], validade_ate=info["vencimento"], alias=info["alias"]
-                ),
+                seg.InfoCertificado(cnpj=info["cnpj"], validade_ate=info["vencimento"], alias=info["alias"]),
                 cfg.cnpj,
             )
             for alerta in alertas:
                 logger.warning(f"Certificado A1: {alerta}")
             dias = certificate_store.dias_para_vencer(info["vencimento"])
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             logger.debug(f"Erro na validação de certificado: {e}")
         if hasattr(self.config_ctrl, "set_certificado_dias"):
             self.config_ctrl.set_certificado_dias(dias)
@@ -250,6 +251,7 @@ def criar_contexto() -> AppContext:
     # Logging em arquivo (rotativo, com filtro de segredos) ANTES de qualquer
     # log de startup/migração — sem isto o logger "kpdv" não tem handler.
     from src.services.logging_config import configurar as configurar_logs
+
     configurar_logs()
     conn = database.connect(config.db_path())
     database.migrate(conn)

@@ -42,6 +42,7 @@ def test_contrato_motor_fiscal_exposto(metodo):
 def test_emitir_sem_lib_retorna_rejeitada():
     """Sem a .so, emitir deve retornar REJEITADA com mensagem clara (não NotImplementedError)."""
     from src.services.fiscal_service import StatusNota
+
     motor = AcbrMotor(caminho_lib=None)
     resultado = motor.emitir({})
     assert resultado.status == StatusNota.REJEITADA

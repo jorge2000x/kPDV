@@ -49,9 +49,7 @@ def test_fluxo_completo_venda(conn):
     pedidos_repo.adicionar_item(conn, pedido_id, pid2, Decimal(1), 500)
 
     # 4. Recalcular com desconto e taxa
-    totais = pedidos_repo.recalcular(
-        conn, pedido_id, desconto_total=200, taxa_servico_pct=10
-    )
+    totais = pedidos_repo.recalcular(conn, pedido_id, desconto_total=200, taxa_servico_pct=10)
     # subtotal = 2*1990 + 500 = 4480; desconto 200 → base 4280; taxa 10% = 428; total = 4708
     assert totais.subtotal == 4480
     assert totais.desconto == 200
@@ -60,7 +58,8 @@ def test_fluxo_completo_venda(conn):
 
     # 5. Fechar com pagamento dividido
     resultado = pedidos_repo.fechar_pedido(
-        conn, pedido_id,
+        conn,
+        pedido_id,
         [
             pgto.Pagamento("pix", 3000),
             pgto.Pagamento("dinheiro", 1708),
@@ -81,7 +80,8 @@ def test_fluxo_completo_venda(conn):
 
     # 7. Autorizar nota
     notas_repo.atualizar_autorizada(
-        conn, nota_id,
+        conn,
+        nota_id,
         chave_acesso="12345678901234567890123456789012345678901234",
         protocolo="123456789012345",
         url_qrcode="https://sefaz.pb.gov.br/qrcode",
@@ -98,9 +98,7 @@ def test_fluxo_completo_venda(conn):
     assert resumo.notas_emitidas == 1
 
     # 9. Fechar turno
-    resultado_fechamento = caixa_repo.fechar_turno(
-        conn, tid, uid, valor_contado_centavos=resumo.dinheiro_esperado
-    )
+    resultado_fechamento = caixa_repo.fechar_turno(conn, tid, uid, valor_contado_centavos=resumo.dinheiro_esperado)
     assert resultado_fechamento["diferenca"] == 0
     turno = caixa_repo.obter_turno(conn, tid)
     assert turno.status == "fechado"

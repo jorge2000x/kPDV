@@ -26,9 +26,7 @@ def _aplicar_migracao_ate(conn: sqlite3.Connection, versao_alvo: int):
         versao = int(arq.name.split("_")[0])
         if versao > versao_alvo:
             continue
-        ja = conn.execute(
-            "SELECT 1 FROM schema_migrations WHERE versao = ?", (versao,)
-        ).fetchone()
+        ja = conn.execute("SELECT 1 FROM schema_migrations WHERE versao = ?", (versao,)).fetchone()
         if ja:
             continue
         sql = arq.read_text(encoding="utf-8")
@@ -56,17 +54,13 @@ class TestMigracaoComDados:
             "INSERT INTO caixa_turnos (usuario_abertura_id, valor_inicial_centavos) VALUES (?, 10000)",
             (uid,),
         ).lastrowid
-        cat = conn.execute(
-            "INSERT INTO categorias (nome, setor_impressao) VALUES ('Test', 'cozinha')"
-        ).lastrowid
+        cat = conn.execute("INSERT INTO categorias (nome, setor_impressao) VALUES ('Test', 'cozinha')").lastrowid
         prod = conn.execute(
             """INSERT INTO produtos (categoria_id, nome, preco_centavos, ncm, csosn_ou_cst)
                VALUES (?, 'Produto', 1000, '12345678', '102')""",
             (cat,),
         ).lastrowid
-        mid = conn.execute(
-            "INSERT INTO mesas (numero, identificacao) VALUES (1, 'Mesa 1')"
-        ).lastrowid
+        mid = conn.execute("INSERT INTO mesas (numero, identificacao) VALUES (1, 'Mesa 1')").lastrowid
         pid = conn.execute(
             "INSERT INTO pedidos (tipo, mesa_id, turno_id) VALUES ('salao', ?, ?)",
             (mid, tid),

@@ -40,9 +40,13 @@ def listar_do_dia(conn: sqlite3.Connection) -> list[dict]:
     ).fetchall()
     return [
         {
-            "id": r["id"], "numero": r["numero"], "estacao": r["estacao"],
-            "pedidoId": r["pedido_id"], "reimpressoes": r["reimpressoes"],
-            "criadoEm": r["criado_em"], "ticket": r["ticket"] or "",
+            "id": r["id"],
+            "numero": r["numero"],
+            "estacao": r["estacao"],
+            "pedidoId": r["pedido_id"],
+            "reimpressoes": r["reimpressoes"],
+            "criadoEm": r["criado_em"],
+            "ticket": r["ticket"] or "",
             "mesaId": r["mesa_id"],
         }
         for r in rows
@@ -58,8 +62,11 @@ def obter_kot(conn: sqlite3.Connection, kot_id: int) -> dict:
     if row is None:
         raise ResourceNotFoundError(f"KOT id={kot_id} não encontrado")
     return {
-        "id": row["id"], "numero": row["numero"], "estacao": row["estacao"],
-        "pedidoId": row["pedido_id"], "reimpressoes": row["reimpressoes"],
+        "id": row["id"],
+        "numero": row["numero"],
+        "estacao": row["estacao"],
+        "pedidoId": row["pedido_id"],
+        "reimpressoes": row["reimpressoes"],
         "criadoEm": row["criado_em"],
     }
 
@@ -68,12 +75,8 @@ def registrar_reimpressao(conn: sqlite3.Connection, kot_id: int) -> int:
     """Incrementa o contador e devolve o nº da reimpressão (1, 2, 3…)."""
     obter_kot(conn, kot_id)  # levanta se não existir
     with transaction(conn):
-        conn.execute(
-            "UPDATE kots SET reimpressoes = reimpressoes + 1 WHERE id = ?", (kot_id,)
-        )
-        row = conn.execute(
-            "SELECT reimpressoes FROM kots WHERE id = ?", (kot_id,)
-        ).fetchone()
+        conn.execute("UPDATE kots SET reimpressoes = reimpressoes + 1 WHERE id = ?", (kot_id,))
+        row = conn.execute("SELECT reimpressoes FROM kots WHERE id = ?", (kot_id,)).fetchone()
         return int(row["reimpressoes"])
 
 
@@ -92,9 +95,13 @@ def itens_do_kot(conn: sqlite3.Connection, kot_id: int) -> list[dict]:
             "SELECT nome, preco_centavos FROM itens_pedido_adicionais WHERE item_id = ? ORDER BY id",
             (r["id"],),
         ).fetchall()
-        itens.append({
-            "item_id": r["id"], "produto": r["produto_nome"],
-            "quantidade": r["quantidade"], "observacao": r["observacao"],
-            "adicionais": [{"nome": a["nome"], "preco_centavos": a["preco_centavos"]} for a in advs],
-        })
+        itens.append(
+            {
+                "item_id": r["id"],
+                "produto": r["produto_nome"],
+                "quantidade": r["quantidade"],
+                "observacao": r["observacao"],
+                "adicionais": [{"nome": a["nome"], "preco_centavos": a["preco_centavos"]} for a in advs],
+            }
+        )
     return itens

@@ -29,6 +29,7 @@ def setup_completo(conn):
     pid = produtos_repo.criar_produto(conn, cid, "X-Burguer", 1990, "16810100", "102")
     pedido_id = pedidos_repo.abrir_pedido(conn, "balcao", tid)
     from decimal import Decimal
+
     pedidos_repo.adicionar_item(conn, pedido_id, pid, Decimal(1), 1990)
     pedidos_repo.recalcular(conn, pedido_id)
     return {"pedido_id": pedido_id, "turno_id": tid, "usuario_id": uid}
@@ -36,9 +37,7 @@ def setup_completo(conn):
 
 class TestNotasRepo:
     def test_criar_pendente(self, conn, setup_completo):
-        nid = notas.criar_pendente(
-            conn, setup_completo["pedido_id"], serie=1, numero=1, ambiente=2
-        )
+        nid = notas.criar_pendente(conn, setup_completo["pedido_id"], serie=1, numero=1, ambiente=2)
         nota = notas.obter_nota(conn, nid)
         assert nota.status == "pendente"
         assert nota.serie == 1
@@ -54,8 +53,11 @@ class TestNotasRepo:
     def test_atualizar_autorizada(self, conn, setup_completo):
         nid = notas.criar_pendente(conn, setup_completo["pedido_id"], 1, 1, 2)
         notas.atualizar_autorizada(
-            conn, nid, chave_acesso="12345678901234567890123456789012345678901234",
-            protocolo="123456789012345", url_qrcode="https://sefaz.pb.gov.br/qrcode",
+            conn,
+            nid,
+            chave_acesso="12345678901234567890123456789012345678901234",
+            protocolo="123456789012345",
+            url_qrcode="https://sefaz.pb.gov.br/qrcode",
             caminho_xml="/tmp/nota.xml",
         )
         nota = notas.obter_nota(conn, nid)
@@ -74,9 +76,7 @@ class TestNotasRepo:
 
     def test_atualizar_contingencia(self, conn, setup_completo):
         nid = notas.criar_pendente(conn, setup_completo["pedido_id"], 1, 1, 2)
-        notas.atualizar_contingencia(
-            conn, nid, chave_acesso="contingencia123", caminho_xml="/tmp/cont.xml"
-        )
+        notas.atualizar_contingencia(conn, nid, chave_acesso="contingencia123", caminho_xml="/tmp/cont.xml")
         nota = notas.obter_nota(conn, nid)
         assert nota.status == "contingencia"
         assert nota.tipo_emissao == 9
@@ -106,8 +106,11 @@ class TestNotasRepo:
         nid = notas.criar_pendente(conn, setup_completo["pedido_id"], 1, 1, 2)
         notas.atualizar_autorizada(conn, nid, "chave", "proc", None, "/tmp/xml")
         notas.cancelar_nota(
-            conn, nid, justificativa="Erro na emissão",
-            protocolo_cancelamento="proc_cancel", caminho_xml_cancelamento="/tmp/cancel.xml",
+            conn,
+            nid,
+            justificativa="Erro na emissão",
+            protocolo_cancelamento="proc_cancel",
+            caminho_xml_cancelamento="/tmp/cancel.xml",
         )
         nota = notas.obter_nota(conn, nid)
         assert nota.status == "cancelada"
@@ -117,7 +120,10 @@ class TestNotasRepo:
         nid = notas.criar_pendente(conn, setup_completo["pedido_id"], 1, 1, 2)
         with pytest.raises(StateError):
             notas.cancelar_nota(
-                conn, nid, justificativa="x", protocolo_cancelamento="y",
+                conn,
+                nid,
+                justificativa="x",
+                protocolo_cancelamento="y",
                 caminho_xml_cancelamento="z",
             )
 
@@ -126,7 +132,11 @@ class TestNotasRepo:
         notas.criar_pendente(conn, setup_completo["pedido_id"], 1, 5, 2)
         notas.criar_pendente(conn, setup_completo["pedido_id"], 1, 6, 2)
         iid = notas.inutilizar_numeracao(
-            conn, serie=1, numero_inicial=5, numero_final=6, ambiente=2,
+            conn,
+            serie=1,
+            numero_inicial=5,
+            numero_final=6,
+            ambiente=2,
             justificativa="Numeração pulada",
         )
         assert iid > 0

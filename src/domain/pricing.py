@@ -59,4 +59,5 @@ def dividir_por_valor(saldo_centavos: int, valor_parcial_centavos: int) -> tuple
 def dividir_por_pessoa(total_centavos: int, pessoas: int) -> list[int]:
     """Igualitária com resto de centavos nas primeiras parcelas (ver ``salao``)."""
     from src.domain.salao import calcular_divisao_igual
+
     return calcular_divisao_igual(total_centavos, pessoas)

@@ -134,8 +134,46 @@ class TestContratoQmlPython:
             if prop not in membros_por_property:
                 continue
             membros = membros_por_property[prop]
-            if membro not in membros["slots"] and membro not in membros["properties"] and membro not in membros["signals"]:
-                herdados = {"objectName", "deleteLater", "tr", "rowCount", "data", "roleNames", "index", "parent", "setData", "flags", "columnCount", "hasChildren", "itemData", "match", "sibling", "canFetchMore", "fetchMore", "insertRows", "removeRows", "moveRows", "sort", "setRowCount", "beginInsertRows", "endInsertRows", "beginRemoveRows", "endRemoveRows", "beginResetModel", "endResetModel", "dataChanged", "rowsInserted", "rowsRemoved", "modelReset", "layoutChanged"}
+            if (
+                membro not in membros["slots"]
+                and membro not in membros["properties"]
+                and membro not in membros["signals"]
+            ):
+                herdados = {
+                    "objectName",
+                    "deleteLater",
+                    "tr",
+                    "rowCount",
+                    "data",
+                    "roleNames",
+                    "index",
+                    "parent",
+                    "setData",
+                    "flags",
+                    "columnCount",
+                    "hasChildren",
+                    "itemData",
+                    "match",
+                    "sibling",
+                    "canFetchMore",
+                    "fetchMore",
+                    "insertRows",
+                    "removeRows",
+                    "moveRows",
+                    "sort",
+                    "setRowCount",
+                    "beginInsertRows",
+                    "endInsertRows",
+                    "beginRemoveRows",
+                    "endRemoveRows",
+                    "beginResetModel",
+                    "endResetModel",
+                    "dataChanged",
+                    "rowsInserted",
+                    "rowsRemoved",
+                    "modelReset",
+                    "layoutChanged",
+                }
                 if membro not in herdados:
                     erros.append(f"{arquivo}: {prop}.{membro}() não existe na classe")
         assert not erros, "Slots inexistentes:\n" + "\n".join(erros)
@@ -147,7 +185,11 @@ class TestContratoQmlPython:
             if prop not in membros_por_property:
                 continue
             membros = membros_por_property[prop]
-            if membro not in membros["properties"] and membro not in membros["slots"] and membro not in membros["signals"]:
+            if (
+                membro not in membros["properties"]
+                and membro not in membros["slots"]
+                and membro not in membros["signals"]
+            ):
                 herdados = {"objectName", "toString"}
                 if membro not in herdados:
                     erros.append(f"{arquivo}: {prop}.{membro} não existe na classe")

@@ -172,9 +172,7 @@ class TestLoggingConfig:
 class TestExportacaoXml:
     def test_exportar_mes_cria_zip(self, conn, tmp_path):
         # Insere dados de teste
-        conn.execute(
-            "INSERT INTO pedidos (tipo, total_centavos) VALUES ('balcao', 1990)"
-        )
+        conn.execute("INSERT INTO pedidos (tipo, total_centavos) VALUES ('balcao', 1990)")
         pedido_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
         conn.execute(
             """INSERT INTO notas_fiscais (pedido_id, serie, numero, ambiente, status, emitida_em)
@@ -185,6 +183,7 @@ class TestExportacaoXml:
         assert zip_path.exists()
         assert zip_path.name == "nfce-2026-12.zip"
         import zipfile
+
         with zipfile.ZipFile(zip_path) as zf:
             names = zf.namelist()
             assert "resumo.csv" in names
@@ -194,6 +193,7 @@ class TestExportacaoXml:
         assert zip_path.exists()
         assert zip_path.name.startswith("suporte-")
         import zipfile
+
         with zipfile.ZipFile(zip_path) as zf:
             names = zf.namelist()
             assert "info.txt" in names

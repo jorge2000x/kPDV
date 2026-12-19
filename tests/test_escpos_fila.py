@@ -39,7 +39,7 @@ class TestEscposLayout:
         assert b"Item" in result
         assert b"R$ 10,00" in result
         assert result.endswith(b"\n")
-        #कुल comprimento da linha (sem LF) = 48
+        # कुल comprimento da linha (sem LF) = 48
         assert len(result.rstrip(b"\n")) == 48
 
     def test_codificacao_acentos_cp860(self):
@@ -69,8 +69,7 @@ class TestEscposLayout:
         assert b"Jo" in result  # João em cp860
 
     def test_comanda_item_normal(self):
-        result = lay.comanda_item("2", "X-Burguer", observacao="sem cebola",
-                                   adicionais=[("Bacon", 500)])
+        result = lay.comanda_item("2", "X-Burguer", observacao="sem cebola", adicionais=[("Bacon", 500)])
         assert b"2x" in result
         assert b"X-BURGUER" in result
         assert b"Bacon" in result
@@ -175,6 +174,7 @@ class TestTransportes:
 
     def test_transporte_por_config_tcp(self):
         from src.services.printer_service import transporte_por_config
+
         t = transporte_por_config("tcp", "192.168.1.50:9100")
         assert isinstance(t, TcpTransporte)
         assert t.host == "192.168.1.50"
@@ -182,11 +182,13 @@ class TestTransportes:
 
     def test_transporte_por_config_usb(self):
         from src.services.printer_service import transporte_por_config
+
         t = transporte_por_config("usb", "/dev/usb/lp0")
         assert isinstance(t, UsbTransporte)
         assert t.caminho == "/dev/usb/lp0"
 
     def test_transporte_por_config_invalido(self):
         from src.services.printer_service import transporte_por_config
+
         with pytest.raises(ErroImpressao):
             transporte_por_config("wifi", "qualquer")

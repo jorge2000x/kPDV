@@ -62,19 +62,41 @@ def test_fluxo_completo_usuario_operador(conn):
     cat_bebidas = produtos_repo.criar_categoria(conn, "Bebidas", setor_impressao="bar")
 
     prod_xburg = produtos_repo.criar_produto(
-        conn, cat_lanches, "X-Burguer", 1990, "16810100", "102",
-        codigo_interno="XB01", codigo_barras="7891234567890",
+        conn,
+        cat_lanches,
+        "X-Burguer",
+        1990,
+        "16810100",
+        "102",
+        codigo_interno="XB01",
+        codigo_barras="7891234567890",
     )
     prod_xsalada = produtos_repo.criar_produto(
-        conn, cat_lanches, "X-Salada", 2490, "16810100", "102",
+        conn,
+        cat_lanches,
+        "X-Salada",
+        2490,
+        "16810100",
+        "102",
         codigo_interno="XS01",
     )
     prod_refrig = produtos_repo.criar_produto(
-        conn, cat_bebidas, "Refrigerante Lata", 500, "22029000", "102",
-        codigo_interno="RF01", codigo_barras="7891234567891",
+        conn,
+        cat_bebidas,
+        "Refrigerante Lata",
+        500,
+        "22029000",
+        "102",
+        codigo_interno="RF01",
+        codigo_barras="7891234567891",
     )
     prod_agua = produtos_repo.criar_produto(
-        conn, cat_bebidas, "Água Mineral", 200, "22029000", "102",
+        conn,
+        cat_bebidas,
+        "Água Mineral",
+        200,
+        "22029000",
+        "102",
         codigo_interno="AG01",
     )
 
@@ -115,7 +137,10 @@ def test_fluxo_completo_usuario_operador(conn):
     # taxa 10% = 690
     # total = 6903 + 690 = 7593
     totais = pedidos_repo.recalcular(
-        conn, pedido_id, desconto_total=767, taxa_servico_pct=10,
+        conn,
+        pedido_id,
+        desconto_total=767,
+        taxa_servico_pct=10,
     )
     assert totais.subtotal == 7670
     assert totais.desconto == 767
@@ -131,7 +156,8 @@ def test_fluxo_completo_usuario_operador(conn):
     # Total devido: 7593
     # Troco: 8093 - 7593 = 500 (R$ 5,00)
     resultado = pedidos_repo.fechar_pedido(
-        conn, pedido_id,
+        conn,
+        pedido_id,
         [
             pgto.Pagamento("pix", 3000),
             pgto.Pagamento("credito", 2000, bandeira="mastercard", autorizacao="AUTH123"),
@@ -167,7 +193,8 @@ def test_fluxo_completo_usuario_operador(conn):
 
     # Simula autorização SEFAZ
     notas_repo.atualizar_autorizada(
-        conn, nota_id,
+        conn,
+        nota_id,
         chave_acesso="41240112345678000190650010000000011234567890",
         protocolo="141240001234567",
         url_qrcode="https://sefaz.pb.gov.br/consultar?nfe",
@@ -204,7 +231,10 @@ def test_fluxo_completo_usuario_operador(conn):
     # ─── 13. FECHAR TURNO ───
     # Operador conta R$ 105,93 em dinheiro
     resultado_fech = caixa_repo.fechar_turno(
-        conn, tid, uid, valor_contado_centavos=10593,
+        conn,
+        tid,
+        uid,
+        valor_contado_centavos=10593,
         observacao="Fechamento sem divergências",
     )
     assert resultado_fech["diferenca"] == 0

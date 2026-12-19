@@ -12,6 +12,7 @@ from src.domain.erros import RegraDeNegocioError
 @dataclass(frozen=True)
 class ItemCalc:
     """Item para cálculo. `adicionais` são preços unitários em centavos."""
+
     qtd: Decimal
     preco_unit: int
     desconto: int = 0
@@ -33,16 +34,15 @@ def total_item(item: ItemCalc) -> int:
     return max(0, bruto - item.desconto)
 
 
-def calcular(itens: list[ItemCalc], desconto_total: int = 0,
-             taxa_servico_pct: Decimal | float | str | None = None) -> Totais:
+def calcular(
+    itens: list[ItemCalc], desconto_total: int = 0, taxa_servico_pct: Decimal | float | str | None = None
+) -> Totais:
     """Ordem: subtotal = Σ total_item → − desconto_total → taxa sobre (subtotal − desconto) → total."""
     subtotal = sum(total_item(i) for i in itens)
     if desconto_total < 0:
         raise RegraDeNegocioError("desconto não pode ser negativo")
     if desconto_total > subtotal:
-        raise RegraDeNegocioError(
-            f"desconto ({desconto_total}) maior que o subtotal ({subtotal})"
-        )
+        raise RegraDeNegocioError(f"desconto ({desconto_total}) maior que o subtotal ({subtotal})")
     base = subtotal - desconto_total
     taxa = aplicar_percentual(base, taxa_servico_pct) if taxa_servico_pct else 0
     total = base + taxa

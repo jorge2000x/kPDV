@@ -80,8 +80,19 @@ _FUNCS_ACBR = [
     ("NFE_LimparLista", [], ctypes.c_int),
     ("NFE_CarregarXML", [ctypes.c_char_p], ctypes.c_int),
     ("NFE_Cancelar", [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_int], ctypes.c_int),
-    ("NFE_Inutilizar", [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p,
-                        ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p], ctypes.c_int),
+    (
+        "NFE_Inutilizar",
+        [
+            ctypes.c_char_p,
+            ctypes.c_char_p,
+            ctypes.c_char_p,
+            ctypes.c_char_p,
+            ctypes.c_char_p,
+            ctypes.c_char_p,
+            ctypes.c_char_p,
+        ],
+        ctypes.c_int,
+    ),
     ("NFE_StatusServico", [], ctypes.c_int),
     ("NFE_Consultar", [ctypes.c_char_p], ctypes.c_int),
 ]
@@ -134,8 +145,7 @@ class AcbrMotor:
             return
         if self._caminho is None:
             raise AcbrLibError(
-                "ACBrLibNFe não encontrada. Coloque a .so em libs/ ou defina KPDV_LIBS_DIR "
-                "(veja libs/LEIA-ME.md)."
+                "ACBrLibNFe não encontrada. Coloque a .so em libs/ ou defina KPDV_LIBS_DIR (veja libs/LEIA-ME.md)."
             )
         try:
             self._lib = ctypes.CDLL(str(self._caminho))
@@ -164,12 +174,25 @@ class AcbrMotor:
                 self._lib.NFE_Finalizar()
                 self._inicializado = False
 
-    def configurar(self, emitente: dict, csc_id: str, csc_token: str,
-                    caminho_pfx: str, senha_pfx: str, ambiente: int, uf: str = "PB"):
+    def configurar(
+        self,
+        emitente: dict,
+        csc_id: str,
+        csc_token: str,
+        caminho_pfx: str,
+        senha_pfx: str,
+        ambiente: int,
+        uf: str = "PB",
+    ):
         """Configura a sessão fiscal com os dados do emitente."""
         self._emitente_config = {
-            "emitente": emitente, "csc_id": csc_id, "csc_token": csc_token,
-            "pfx": caminho_pfx, "senha": senha_pfx, "ambiente": ambiente, "uf": uf,
+            "emitente": emitente,
+            "csc_id": csc_id,
+            "csc_token": csc_token,
+            "pfx": caminho_pfx,
+            "senha": senha_pfx,
+            "ambiente": ambiente,
+            "uf": uf,
         }
 
     def _chamar_sem_lock(self, nome_funcao: str, *args) -> int:
@@ -195,7 +218,7 @@ class AcbrMotor:
             tamanho = ctypes.c_int(BUFFER_RETORNO)
             self._lib.NFE_UltimoRetorno(buffer, ctypes.byref(tamanho))
             return (0, buffer.value.decode("utf-8", errors="replace"))
-        except Exception:  # noqa: BLE001 — ctypes pode falhar de várias formas
+        except Exception:
             return (0, "Erro ao ler último retorno")
 
     def _ultimo_retorno(self) -> tuple[int, str]:
@@ -215,6 +238,7 @@ class AcbrMotor:
         # A ACBrLib salva os XMLs no PathSalvar: usar o diretório xml/ do app
         # (respeita KPDV_DATA_DIR), não o /tmp do .ini temporário.
         from src import config
+
         xml_base = config.xml_dir()
         xml_base.mkdir(parents=True, exist_ok=True)
         diretorio = str(xml_base)
@@ -235,15 +259,15 @@ class AcbrMotor:
         for sessao, chave, valor in config_map:
             ret = self._chamar_sem_lock(
                 "NFE_ConfigGravarValor",
-                sessao.encode(), chave.encode(), valor.encode(),
+                sessao.encode(),
+                chave.encode(),
+                valor.encode(),
             )
             if ret != 0:
                 _, msg = self._ultimo_retorno_sem_lock()
                 chave_lower = chave.lower()
                 valor_exibido = "***" if any(k in chave_lower for k in _CHAVES_SENSIVEIS) else valor
-                raise AcbrLibError(
-                    f"Falha ao configurar {sessao}.{chave}={valor_exibido}: {msg}"
-                )
+                raise AcbrLibError(f"Falha ao configurar {sessao}.{chave}={valor_exibido}: {msg}")
 
     def emitir(self, payload: dict, *, contingencia: bool = False) -> ResultadoFiscal:
         """Gera, assina e transmite a NFC-e via ACBrLib."""
@@ -311,7 +335,7 @@ class AcbrMotor:
             )
         except AcbrLibError as e:
             return ResultadoFiscal(status=StatusNota.REJEITADA, motivo_sefaz=str(e))
-        except Exception as e:  # noqa: BLE001 — worker deve capturar qualquer falha
+        except Exception as e:
             return ResultadoFiscal(
                 status=StatusNota.REJEITADA,
                 motivo_sefaz=str(e),
@@ -385,7 +409,7 @@ class AcbrMotor:
             )
         except AcbrLibError as e:
             return ResultadoFiscal(status=StatusNota.REJEITADA, motivo_sefaz=str(e))
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             return ResultadoFiscal(
                 status=StatusNota.REJEITADA,
                 motivo_sefaz=str(e),
@@ -398,6 +422,7 @@ class AcbrMotor:
     def transmitir_contingencia(self, xml: str) -> ResultadoFiscal:
         """Reenvia uma NFC-e em contingência (operação inteira sob lock)."""
         import tempfile
+
         try:
             with tempfile.NamedTemporaryFile(mode="w", suffix=".xml", delete=False) as tmp:
                 tmp.write(xml)
@@ -428,7 +453,7 @@ class AcbrMotor:
                 return ResultadoFiscal(status=StatusNota.REJEITADA, motivo_sefaz=msg)
             finally:
                 Path(tmp_path).unlink(missing_ok=True)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             return ResultadoFiscal(
                 status=StatusNota.REJEITADA,
                 motivo_sefaz=str(e),
@@ -444,7 +469,10 @@ class AcbrMotor:
                 cnpj = self._emitente_config.get("emitente", {}).get("cnpj", "")
                 resultado = self._chamar_sem_lock(
                     "NFE_Cancelar",
-                    chave_acesso.encode(), justificativa.encode(), cnpj.encode(), 1,
+                    chave_acesso.encode(),
+                    justificativa.encode(),
+                    cnpj.encode(),
+                    1,
                 )
                 _, msg = self._ultimo_retorno_sem_lock()
             if resultado == 0 and _CSTAT_CANCELADA.search(msg):
@@ -454,23 +482,28 @@ class AcbrMotor:
                     motivo_sefaz="Cancelamento autorizado",
                 )
             return ResultadoFiscal(status=StatusNota.REJEITADA, motivo_sefaz=msg)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             return ResultadoFiscal(status=StatusNota.REJEITADA, motivo_sefaz=str(e))
 
-    def inutilizar(self, serie: int, numero_inicial: int, numero_final: int,
-                    justificativa: str) -> ResultadoFiscal:
+    def inutilizar(self, serie: int, numero_inicial: int, numero_final: int, justificativa: str) -> ResultadoFiscal:
         """Inutiliza faixa de numeração (operação inteira sob lock)."""
         try:
             with self._lock:
                 self._carregar_sem_lock()
                 self._inicializar_sessao_sem_lock()
                 from datetime import datetime
+
                 ano = datetime.now().strftime("%y")
                 cnpj = self._emitente_config.get("emitente", {}).get("cnpj", "")
                 resultado = self._chamar_sem_lock(
                     "NFE_Inutilizar",
-                    cnpj.encode(), justificativa.encode(), ano.encode(), b"65",
-                    str(serie).encode(), str(numero_inicial).encode(), str(numero_final).encode(),
+                    cnpj.encode(),
+                    justificativa.encode(),
+                    ano.encode(),
+                    b"65",
+                    str(serie).encode(),
+                    str(numero_inicial).encode(),
+                    str(numero_final).encode(),
                 )
                 _, msg = self._ultimo_retorno_sem_lock()
             if resultado == 0 and _CSTAT_INUTILIZADA.search(msg):
@@ -480,7 +513,7 @@ class AcbrMotor:
                     motivo_sefaz="Inutilização autorizada",
                 )
             return ResultadoFiscal(status=StatusNota.REJEITADA, motivo_sefaz=msg)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             return ResultadoFiscal(status=StatusNota.REJEITADA, motivo_sefaz=str(e))
 
     def status_servico(self) -> ResultadoFiscal:
@@ -503,7 +536,7 @@ class AcbrMotor:
                 motivo_sefaz=msg,
                 erro_de_rede=True,
             )
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             return ResultadoFiscal(
                 status=StatusNota.REJEITADA,
                 motivo_sefaz=str(e),
@@ -521,6 +554,7 @@ class AcbrMotor:
             if resultado == 0 and _CSTAT_AUTORIZADA.search(msg):
                 # Extrai protocolo da mensagem se possível
                 import re as _re
+
                 prot_match = _re.search(r"protocolo[=: ]+(\d+)", msg, _re.IGNORECASE)
                 return ResultadoFiscal(
                     status=StatusNota.AUTORIZADA,
@@ -538,7 +572,7 @@ class AcbrMotor:
                 status=StatusNota.REJEITADA,
                 motivo_sefaz=msg,
             )
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             return ResultadoFiscal(
                 status=StatusNota.REJEITADA,
                 motivo_sefaz=str(e),
@@ -548,6 +582,7 @@ class AcbrMotor:
     def _payload_para_ini(self, payload: dict, contingencia: bool) -> str:
         """Converte o payload neutro para o formato INI da ACBrLib."""
         import tempfile
+
         with tempfile.NamedTemporaryFile(mode="w", suffix=".ini", delete=False) as tmp:
             tmp.write("[Geral]\nModelo=65\nVersao=4.00\n")
             tmp.write("[Identificacao]\n")
@@ -590,6 +625,7 @@ class AcbrMotor:
     def _payload_nfe55_para_ini(self, payload: dict, contingencia: bool) -> str:
         """Converte o payload NF-e 55 para o formato INI da ACBrLib."""
         import tempfile
+
         dest = payload["destinatario"]
         with tempfile.NamedTemporaryFile(mode="w", suffix=".ini", delete=False) as tmp:
             tmp.write("[Geral]\nModelo=55\nVersao=4.00\n")
@@ -667,8 +703,10 @@ class AcbrMotor:
         sob ``self._lock``).
         """
         import logging
+
         try:
             from src import config
+
             numero = payload.get("numero", 0)
             serie = payload.get("serie", 0)
             base = config.xml_dir()
@@ -683,7 +721,7 @@ class AcbrMotor:
             recentes = sorted(base.rglob("*.xml"), key=lambda p: p.stat().st_mtime, reverse=True)
             if recentes and numero:
                 return recentes[0].read_text(encoding="utf-8")
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             logging.getLogger("kpdv").debug(f"Falha ao ler XML gerado: {e}")
         return None
 
@@ -691,10 +729,11 @@ class AcbrMotor:
         """XML protocolado mais recente em ``xml/`` (pós-envio de contingência)."""
         try:
             from src import config
+
             base = config.xml_dir()
             recentes = sorted(base.rglob("*.xml"), key=lambda p: p.stat().st_mtime, reverse=True)
             if recentes:
                 return recentes[0].read_text(encoding="utf-8")
-        except Exception:  # noqa: BLE001 — melhor esforço
+        except Exception:
             pass
         return None

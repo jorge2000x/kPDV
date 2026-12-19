@@ -28,8 +28,13 @@ def setup_venda(conn):
     turno_id = caixa_repo.abrir_turno(conn, usuario_id, valor_inicial_centavos=0)
     cat_id = produtos_repo.criar_categoria(conn, nome="Lanches")
     prod_id = produtos_repo.criar_produto(
-        conn, categoria_id=cat_id, nome="Hambúrguer", preco_centavos=2500,
-        ncm="22029000", cfop="5102", csosn_ou_cst="102",
+        conn,
+        categoria_id=cat_id,
+        nome="Hambúrguer",
+        preco_centavos=2500,
+        ncm="22029000",
+        cfop="5102",
+        csosn_ou_cst="102",
     )
     return {"usuario_id": usuario_id, "turno_id": turno_id, "produto_id": prod_id, "cat_id": cat_id}
 
@@ -38,9 +43,11 @@ def setup_venda(conn):
 # CarrinhoModel — roles, propriedades e slots (com mocks Qt)
 # ─────────────────────────────────────────────────────────────────────────────
 
+
 class TestCarrinhoModel:
     def test_roles_disponiveis(self, conn, setup_venda):
         from src.models.carrinho_model import CarrinhoModel, CarrinhoRoles
+
         model = CarrinhoModel(conn)
         model.adicionar(setup_venda["produto_id"], 1)
         idx = model.index(0, 0)
@@ -54,6 +61,7 @@ class TestCarrinhoModel:
 
     def test_propriedades(self, conn, setup_venda):
         from src.models.carrinho_model import CarrinhoModel
+
         model = CarrinhoModel(conn)
         assert model.totalItens == 0
         model.adicionar(setup_venda["produto_id"], 1)
@@ -69,6 +77,7 @@ class TestCarrinhoModel:
 
     def test_slots(self, conn, setup_venda):
         from src.models.carrinho_model import CarrinhoModel
+
         model = CarrinhoModel(conn)
         model.adicionar(setup_venda["produto_id"], 2)
         assert model.quantidadeProduto(setup_venda["produto_id"]) == 2.0
@@ -83,6 +92,7 @@ class TestCarrinhoModel:
 
     def test_adicionais_do_item(self, conn, setup_venda):
         from src.models.carrinho_model import CarrinhoModel
+
         model = CarrinhoModel(conn)
         model.adicionar(setup_venda["produto_id"], 1)
         assert model.adicionaisDoItem(0) == []
@@ -93,9 +103,11 @@ class TestCarrinhoModel:
 # ProdutosModel — countChanged e produtoPorCodigo
 # ─────────────────────────────────────────────────────────────────────────────
 
+
 class TestProdutosModel:
     def test_count_changed(self, conn, setup_venda):
         from src.models.produtos_model import ProdutosModel
+
         model = ProdutosModel(conn)
         emitted = []
         model.countChanged.connect(lambda: emitted.append(True))
@@ -105,6 +117,7 @@ class TestProdutosModel:
 
     def test_produto_por_codigo_exato(self, conn, setup_venda):
         from src.models.produtos_model import ProdutosModel
+
         model = ProdutosModel(conn)
         # Busca por nome parcial com match único
         result = model.produtoPorCodigo("Hamb")
@@ -114,12 +127,14 @@ class TestProdutosModel:
 
     def test_produto_por_codigo_inexistente(self, conn, setup_venda):
         from src.models.produtos_model import ProdutosModel
+
         model = ProdutosModel(conn)
         result = model.produtoPorCodigo("XYZ999")
         assert result is None
 
     def test_produto_por_codigo_ean13_balanca(self, conn, setup_venda):
         from src.models.produtos_model import ProdutosModel
+
         model = ProdutosModel(conn)
         # EAN-13 de balança: 2 + PPPPP (peso em gramas) + PPPPP (preço em centavos) + DV
         # Ex.: 2 00150 002500 X → 0.150 kg a R$ 25,00
@@ -135,6 +150,7 @@ class TestProdutosModel:
 # ─────────────────────────────────────────────────────────────────────────────
 # Pedidos — lógica de negócio
 # ─────────────────────────────────────────────────────────────────────────────
+
 
 class TestPedidosNegocio:
     def test_cancelar_item(self, conn, setup_venda):
@@ -152,9 +168,7 @@ class TestPedidosNegocio:
         pedidos_repo.recalcular(conn, pedido_id, desconto_total=500)
         pedido = pedidos_repo.obter_pedido(conn, pedido_id)
         assert pedido.total_centavos == 4500
-        resultado = pedidos_repo.fechar_pedido(
-            conn, pedido_id, [pgto.Pagamento(forma="dinheiro", valor=4500)]
-        )
+        resultado = pedidos_repo.fechar_pedido(conn, pedido_id, [pgto.Pagamento(forma="dinheiro", valor=4500)])
         assert resultado.quitado
 
     def test_taxa_servico(self, conn, setup_venda):

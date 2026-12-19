@@ -55,8 +55,9 @@ def calcular_divisao_por_itens(
     return subtotal
 
 
-def validar_transferencia(status_origem: str, status_destino_mesa: str | None,
-                           tipo_operacao: str = "transferir") -> None:
+def validar_transferencia(
+    status_origem: str, status_destino_mesa: str | None, tipo_operacao: str = "transferir"
+) -> None:
     """Valida se uma operação de mesa é permitida.
 
     - Origem deve estar 'aberto'
@@ -64,9 +65,7 @@ def validar_transferencia(status_origem: str, status_destino_mesa: str | None,
     - Para 'juntar': destino deve estar 'ocupada'
     """
     if status_origem != "aberto":
-        raise ValidationError(
-            f"Pedido de origem está '{status_origem}', apenas pedidos abertos podem ser operados"
-        )
+        raise ValidationError(f"Pedido de origem está '{status_origem}', apenas pedidos abertos podem ser operados")
     if tipo_operacao == "transferir":
         if status_destino_mesa != "livre":
             raise ValidationError(
@@ -74,9 +73,7 @@ def validar_transferencia(status_origem: str, status_destino_mesa: str | None,
             )
     elif tipo_operacao == "juntar":
         if status_destino_mesa != "ocupada":
-            raise ValidationError(
-                f"Mesa de destino está '{status_destino_mesa}', deve estar 'ocupada' para junção"
-            )
+            raise ValidationError(f"Mesa de destino está '{status_destino_mesa}', deve estar 'ocupada' para junção")
     elif status_destino_mesa == "fechamento":
         raise ValidationError("Mesa de destino está em fechamento")
 

@@ -45,6 +45,7 @@ def setup(conn):
 # Bordas em cálculos monetários
 # ─────────────────────────────────────────────────────────────────────────────
 
+
 class TestBordasMonetarias:
     def test_multiplicacao_com_quantidade_fracionaria(self):
         """Quantidade fracionaria (0.333 kg) com arredondamento comercial."""
@@ -101,6 +102,7 @@ class TestBordasMonetarias:
 # Transições de estado invalidas
 # ─────────────────────────────────────────────────────────────────────────────
 
+
 class TestTransicoesInvalidas:
     def test_abrir_pedido_sem_turno(self, conn, setup):
         """Não pode abrir pedido sem turno aberto."""
@@ -139,8 +141,12 @@ class TestTransicoesInvalidas:
         pedidos_repo.fechar_pedido(conn, pid, [pgto.Pagamento("dinheiro", 1000)])
         nota_id = notas_repo.criar_pendente(conn, pid, serie=1, numero=1, ambiente=2)
         notas_repo.atualizar_autorizada(
-            conn, nota_id, chave_acesso="x" * 44, protocolo="123",
-            url_qrcode=None, caminho_xml="/tmp/x.xml",
+            conn,
+            nota_id,
+            chave_acesso="x" * 44,
+            protocolo="123",
+            url_qrcode=None,
+            caminho_xml="/tmp/x.xml",
         )
         # Pedido já está fechado — erro é sobre status, não sobre nota
         with pytest.raises(StateError, match="já está fechado"):
@@ -157,6 +163,7 @@ class TestTransicoesInvalidas:
 # ─────────────────────────────────────────────────────────────────────────────
 # Pagamentos — casos de borda
 # ─────────────────────────────────────────────────────────────────────────────
+
 
 class TestPagamentosBorda:
     def test_pagamento_valor_zero(self):
@@ -208,6 +215,7 @@ class TestPagamentosBorda:
     def test_dividir_igualmente_com_resto(self):
         """Divisão igualitária com resto distribui nas primeiras."""
         from src.domain.pagamento import dividir_igualmente
+
         partes = dividir_igualmente(100, 3)
         assert sum(partes) == 100
         assert partes == [34, 33, 33]
@@ -215,6 +223,7 @@ class TestPagamentosBorda:
     def test_dividir_igualmente_n_zero(self):
         """Divisão por zero é rejeitada."""
         from src.domain.pagamento import dividir_igualmente
+
         with pytest.raises(RegraDeNegocioError):
             dividir_igualmente(100, 0)
 
@@ -223,10 +232,12 @@ class TestPagamentosBorda:
 # Integridade referencial
 # ─────────────────────────────────────────────────────────────────────────────
 
+
 class TestIntegridadeReferencial:
     def test_adicionar_item_produto_inexistente(self, conn, setup):
         """Não pode adicionar item com produto inexistente."""
         import sqlite3
+
         mid = mesas_repo.criar_mesa(conn, 1, "Mesa 1")
         pid = pedidos_repo.abrir_pedido(conn, "salao", setup["tid"], mesa_id=mid)
         with pytest.raises(sqlite3.IntegrityError):  # FOREIGN KEY constraint
@@ -251,6 +262,7 @@ class TestIntegridadeReferencial:
 # ─────────────────────────────────────────────────────────────────────────────
 # Caixa — casos de borda
 # ─────────────────────────────────────────────────────────────────────────────
+
 
 class TestCaixaBorda:
     def test_sangria_com_motivo_vazio(self, conn, setup):
@@ -280,6 +292,7 @@ class TestCaixaBorda:
 # ─────────────────────────────────────────────────────────────────────────────
 # Totais — casos de borda
 # ─────────────────────────────────────────────────────────────────────────────
+
 
 class TestTotaisBorda:
     def test_calcular_sem_itens(self):

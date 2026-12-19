@@ -21,9 +21,7 @@ def validar_cfop(valor: str, uf_origem: str = "PB", uf_destino: str = "PB") -> s
     if len(digits) != 4:
         raise ValidationError(f"CFOP inválido: {valor!r} (esperados 4 dígitos)")
     if uf_origem == uf_destino and not digits.startswith("5"):
-        raise ValidationError(
-            f"CFOP {digits} inválido para venda interna (deve iniciar com 5)"
-        )
+        raise ValidationError(f"CFOP {digits} inválido para venda interna (deve iniciar com 5)")
     return digits
 
 
@@ -32,14 +30,10 @@ def validar_csosn_cst(valor: str, crt: int) -> str:
     digits = re.sub(r"\D", "", valor or "")
     if crt in (1, 2):
         if len(digits) != 3:
-            raise ValidationError(
-                f"CSOSN inválido para CRT {crt}: {valor!r} (esperados 3 dígitos, ex.: 102)"
-            )
+            raise ValidationError(f"CSOSN inválido para CRT {crt}: {valor!r} (esperados 3 dígitos, ex.: 102)")
     elif crt == 3:
         if len(digits) != 2:
-            raise ValidationError(
-                f"CST inválido para CRT 3: {valor!r} (esperados 2 dígitos, ex.: 00)"
-            )
+            raise ValidationError(f"CST inválido para CRT 3: {valor!r} (esperados 2 dígitos, ex.: 00)")
     else:
         raise ValidationError(f"CRT inválido: {crt}")
     return digits

@@ -82,9 +82,22 @@ class ConfigController(BaseViewModel):
         self.configAlterada.emit()
 
     @Slot(str, str, str, str, int, str, str, str, str, str, str, int, int)
-    def salvarEmitente(self, razao: str, fantasia: str, cnpj: str, ie: str, crt: int,
-                        uf: str, municipio: str, logradouro: str, numero: str,
-                        bairro: str, cep: str, ambiente: int, serie: int):
+    def salvarEmitente(
+        self,
+        razao: str,
+        fantasia: str,
+        cnpj: str,
+        ie: str,
+        crt: int,
+        uf: str,
+        municipio: str,
+        logradouro: str,
+        numero: str,
+        bairro: str,
+        cep: str,
+        ambiente: int,
+        serie: int,
+    ):
         if self._conn is None:
             return
         try:
@@ -107,11 +120,19 @@ class ConfigController(BaseViewModel):
                 raise RegraDeNegocioError("Código IBGE do município deve ter 7 dígitos")
 
             cfg = config_repo.ConfigEmitente(
-                razao_social=razao, nome_fantasia=fantasia, cnpj=cnpj,
-                inscricao_estadual=ie, crt=crt, uf=uf,
-                codigo_municipio_ibge=municipio, logradouro=logradouro,
-                numero=numero, bairro=bairro, cep=cep,
-                ambiente=ambiente, serie_nfce=serie,
+                razao_social=razao,
+                nome_fantasia=fantasia,
+                cnpj=cnpj,
+                inscricao_estadual=ie,
+                crt=crt,
+                uf=uf,
+                codigo_municipio_ibge=municipio,
+                logradouro=logradouro,
+                numero=numero,
+                bairro=bairro,
+                cep=cep,
+                ambiente=ambiente,
+                serie_nfce=serie,
             )
             # Preserva campos que não são editados aqui
             cfg.proximo_numero_nfce = atual.proximo_numero_nfce
@@ -138,6 +159,7 @@ class ConfigController(BaseViewModel):
         try:
             self._exigir_permissao("config_fiscal", "CSC")
             from src.services import segredos
+
             cfg = config_repo.obter(self._conn)
             cfg.csc_id = csc_id
             # Fase 2, passo 10: salva token no keyring/arquivo, marcador no banco
@@ -157,6 +179,7 @@ class ConfigController(BaseViewModel):
         try:
             self._exigir_permissao("config_fiscal", f"CSC ambiente={ambiente}")
             from src.services import segredos
+
             sufixo = "homolog" if ambiente == 2 else "prod"
             parametros_repo.definir(self._conn, f"csc_id_{sufixo}", csc_id)
             marcador = segredos.salvar_csc_token(csc_token)
@@ -174,6 +197,7 @@ class ConfigController(BaseViewModel):
         try:
             self._exigir_permissao("config_fiscal", "importar certificado A1")
             from src.services import certificate_store
+
             caminho = caminho_arquivo.removeprefix("file://")
             destino = certificate_store.importar_certificado_a1(self._conn, caminho, senha)
             info = certificate_store.analisar_certificado(destino, senha)
@@ -182,13 +206,19 @@ class ConfigController(BaseViewModel):
             self.sucesso.emit("Certificado A1 importado")
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
-        except Exception as e:  # noqa: BLE001 — ValidationError/outros viram erro de UI
+        except Exception as e:
             self.erro.emit(str(e))
 
     @Slot(str, str, str, str, str, str)
-    def salvarImpressoras(self, caixa_tipo: str, caixa_destino: str,
-                           cozinha_tipo: str, cozinha_destino: str,
-                           bar_tipo: str = "tcp", bar_destino: str = ""):
+    def salvarImpressoras(
+        self,
+        caixa_tipo: str,
+        caixa_destino: str,
+        cozinha_tipo: str,
+        cozinha_destino: str,
+        bar_tipo: str = "tcp",
+        bar_destino: str = "",
+    ):
         if self._conn is None:
             return
         try:
@@ -245,12 +275,11 @@ class ConfigController(BaseViewModel):
         cfg = config_repo.obter(self._conn)
         try:
             from src.services import printer_service
-            transporte = printer_service.transporte_por_config(
-                cfg.impressora_caixa_tipo, cfg.impressora_caixa_destino
-            )
+
+            transporte = printer_service.transporte_por_config(cfg.impressora_caixa_tipo, cfg.impressora_caixa_destino)
             printer_service.teste_impressao(transporte)
             self.sucesso.emit("Página de teste enviada à impressora")
-        except (OSError, Exception) as e:  # noqa: BLE001 — qualquer falha de impressora deve ser reportada
+        except (OSError, Exception) as e:
             self.erro.emit(f"Falha na impressão: {e}")
 
     @Slot(str)
@@ -261,10 +290,11 @@ class ConfigController(BaseViewModel):
         try:
             self._exigir_permissao("config_impressoras", setor)
             from src.services import printer_service
+
             transporte = printer_service.transporte_por_setor(self._conn, setor)
             printer_service.teste_impressao(transporte)
             self.sucesso.emit(f"Página de teste enviada à impressora {setor}")
-        except Exception as e:  # noqa: BLE001 — qualquer falha deve ser reportada
+        except Exception as e:
             self.erro.emit(f"Falha na impressão ({setor}): {e}")
 
     @Slot(result="QVariant")
@@ -275,6 +305,7 @@ class ConfigController(BaseViewModel):
         try:
             self._exigir_permissao("gerenciar_usuarios", "matriz")
             from src.db.repos import permissoes as permissoes_repo
+
             return permissoes_repo.listar_matriz(self._conn)
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
@@ -289,6 +320,7 @@ class ConfigController(BaseViewModel):
             self._exigir_permissao("gerenciar_usuarios", f"{chave}={papel}:{permitido}")
             from src.db.repos import permissoes as permissoes_repo
             from src.domain.erros import ValidationError
+
             permissoes_repo.definir_permissao(self._conn, chave, papel, permitido)
             self.sucesso.emit(f"Permissão {chave} de {papel} atualizada")
             self.configAlterada.emit()
@@ -343,7 +375,7 @@ class ConfigController(BaseViewModel):
             self.carregar()
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.erro.emit(f"Falha ao restaurar backup: {e}")
 
     @Slot(result="QVariant")
@@ -352,6 +384,7 @@ class ConfigController(BaseViewModel):
         if self._conn is None:
             return []
         from src.services import backup_service
+
         return backup_service.listar_backups()
 
     @Slot(result="QVariant")
@@ -361,6 +394,7 @@ class ConfigController(BaseViewModel):
             return []
         from src.db.repos import relatorios_repo
         from src.domain.dinheiro import formatar_brl
+
         dados = relatorios_repo.faturamento_por_mes(self._conn)
         return [
             {
@@ -379,6 +413,7 @@ class ConfigController(BaseViewModel):
             return []
         from src.db.repos import relatorios_repo
         from src.domain.dinheiro import formatar_brl
+
         dados = relatorios_repo.curva_abc(self._conn, limite=10)
         return [
             {
@@ -396,6 +431,7 @@ class ConfigController(BaseViewModel):
             return []
         from src.db.repos import relatorios_repo
         from src.domain.dinheiro import formatar_brl
+
         dados = relatorios_repo.ticket_medio_por_dia(self._conn, dias=30)
         return [
             {
@@ -416,6 +452,7 @@ class ConfigController(BaseViewModel):
             self._exigir_permissao("exportar_relatorios")
             from src import config
             from src.db.repos import relatorios_repo
+
             caminho = config.data_dir() / "relatorios" / "faturamento.csv"
             caminho.parent.mkdir(parents=True, exist_ok=True)
             relatorios_repo.exportar_csv_faturamento(self._conn, str(caminho))
@@ -432,6 +469,7 @@ class ConfigController(BaseViewModel):
             return {}
         from src.db.repos import relatorios_repo
         from src.domain.dinheiro import formatar_brl
+
         dados = relatorios_repo.vendas_por_periodo(self._conn, dias=dias)
         return {
             "periodo": dados.periodo,
@@ -452,11 +490,10 @@ class ConfigController(BaseViewModel):
 
         from src.db.repos import relatorios_repo
         from src.domain.dinheiro import formatar_brl
+
         data_fim = datetime.now().strftime("%Y-%m-%d")
         data_inicio = (datetime.now() - timedelta(days=dias)).strftime("%Y-%m-%d")
-        dados = relatorios_repo.vendas_por_forma_pagamento(
-            self._conn, data_inicio=data_inicio, data_fim=data_fim
-        )
+        dados = relatorios_repo.vendas_por_forma_pagamento(self._conn, data_inicio=data_inicio, data_fim=data_fim)
         return [
             {
                 "forma": d.forma,
@@ -475,11 +512,10 @@ class ConfigController(BaseViewModel):
 
         from src.db.repos import relatorios_repo
         from src.domain.dinheiro import formatar_brl
+
         data_fim = datetime.now().strftime("%Y-%m-%d")
         data_inicio = (datetime.now() - timedelta(days=dias)).strftime("%Y-%m-%d")
-        dados = relatorios_repo.vendas_por_operador(
-            self._conn, data_inicio=data_inicio, data_fim=data_fim
-        )
+        dados = relatorios_repo.vendas_por_operador(self._conn, data_inicio=data_inicio, data_fim=data_fim)
         return [
             {
                 "operador": d.operador_nome,
@@ -497,6 +533,7 @@ class ConfigController(BaseViewModel):
         from datetime import datetime, timedelta
 
         from src.db.repos import relatorios_repo
+
         data_fim = datetime.now().strftime("%Y-%m-%d")
         data_inicio = (datetime.now() - timedelta(days=dias)).strftime("%Y-%m-%d")
         dados = relatorios_repo.auditoria_cancelamentos_descontos(
@@ -523,13 +560,14 @@ class ConfigController(BaseViewModel):
         try:
             self._exigir_permissao("exportar_relatorios")
             from src.services import exportacao_xml
+
             zip_path = exportacao_xml.fechamento_contador(self._conn, ano_mes)
             self.sucesso.emit(f"Fechamento do contador gerado: {zip_path}")
             return str(zip_path)
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
             return None
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.erro.emit(f"Falha ao gerar fechamento: {e}")
             return None
 
@@ -575,6 +613,7 @@ class ConfigController(BaseViewModel):
     def lerLog(self):
         """Retorna as últimas 200 linhas do log do sistema."""
         from src import config
+
         log_file = config.log_dir() / "kpdv.log"
         if not log_file.exists():
             return []
@@ -587,11 +626,12 @@ class ConfigController(BaseViewModel):
         if self._conn is None:
             return None
         from src.services.exportacao_xml import gerar_pacote_suporte
+
         try:
             path = gerar_pacote_suporte(self._conn)
             self.sucesso.emit(f"Pacote de suporte gerado: {path}")
             return str(path)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.erro.emit(f"Falha ao gerar pacote: {e}")
             return None
 

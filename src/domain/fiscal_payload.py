@@ -40,7 +40,7 @@ def _validar_cnpj(cnpj: str) -> bool:
     if len(cnpj) != 14 or cnpj == cnpj[0] * 14:
         return False
     pesos1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]
-    pesos2 = [6] + pesos1
+    pesos2 = [6, *pesos1]
     for pesos, idx in ((pesos1, 12), (pesos2, 13)):
         soma = sum(int(cnpj[i]) * pesos[i] for i in range(len(pesos)))
         resto = soma % 11
@@ -115,6 +115,7 @@ class PayloadNfce:
     def to_dict(self) -> dict:
         def fmt(d: Decimal) -> str:
             return f"{d:.2f}"
+
         return {
             "numero": self.numero,
             "serie": self.serie,
@@ -138,9 +139,16 @@ class PayloadNfce:
                     "aliquota_icms": i.aliquota_icms,
                     "aliquota_pis": i.aliquota_pis,
                     "aliquota_cofins": i.aliquota_cofins,
-                    **({"cst_ibs_cbs": i.cst_ibs_cbs, "c_class_trib": i.c_class_trib,
-                        "aliquota_ibs": i.aliquota_ibs, "aliquota_cbs": i.aliquota_cbs}
-                       if i.cst_ibs_cbs else {}),
+                    **(
+                        {
+                            "cst_ibs_cbs": i.cst_ibs_cbs,
+                            "c_class_trib": i.c_class_trib,
+                            "aliquota_ibs": i.aliquota_ibs,
+                            "aliquota_cbs": i.aliquota_cbs,
+                        }
+                        if i.cst_ibs_cbs
+                        else {}
+                    ),
                 }
                 for i in self.itens
             ],
@@ -163,7 +171,8 @@ class PayloadNfce:
 
 
 def _montar_pagamentos_fiscais(
-    pagamentos: list[pgto.Pagamento], total: int,
+    pagamentos: list[pgto.Pagamento],
+    total: int,
 ) -> list[PagamentoFiscal]:
     """Monta pagamentos fiscais com troco concentrado na ÚLTIMA parcela em dinheiro.
 
@@ -179,9 +188,7 @@ def _montar_pagamentos_fiscais(
     if resultado_pgto.erros:
         raise ValidationError("; ".join(resultado_pgto.erros))
     if resultado_pgto.restante > 0:
-        raise ValidationError(
-            f"pagamento insuficiente: faltam {resultado_pgto.restante} centavos"
-        )
+        raise ValidationError(f"pagamento insuficiente: faltam {resultado_pgto.restante} centavos")
     ultimo_idx_dinheiro = max(
         (i for i, p in enumerate(pagamentos) if p.forma == "dinheiro"),
         default=-1,
@@ -197,17 +204,19 @@ def _montar_pagamentos_fiscais(
             t_band = pgto.TBAND_POR_NOME.get(p.bandeira.strip().lower())
             if t_band is None and p.bandeira.strip().isdigit():
                 t_band = p.bandeira.strip()
-        resultado.append(PagamentoFiscal(
-            t_pag=pgto.TPAG[p.forma],
-            valor=_reais(p.valor),
-            troco=troco_deste,
-            bandeira=p.bandeira,
-            autorizacao=p.autorizacao,
-            tp_integra=1 if integrado else 2,
-            card_cnpj="".join(c for c in (p.instituicao_cnpj or "") if c.isdigit()) or None,
-            card_autorizacao=p.autorizacao,
-            card_bandeira=t_band,
-        ))
+        resultado.append(
+            PagamentoFiscal(
+                t_pag=pgto.TPAG[p.forma],
+                valor=_reais(p.valor),
+                troco=troco_deste,
+                bandeira=p.bandeira,
+                autorizacao=p.autorizacao,
+                tp_integra=1 if integrado else 2,
+                card_cnpj="".join(c for c in (p.instituicao_cnpj or "") if c.isdigit()) or None,
+                card_autorizacao=p.autorizacao,
+                card_bandeira=t_band,
+            )
+        )
     return resultado
 
 
@@ -232,9 +241,7 @@ def montar_payload(
     if len(produtos) != len(itens_calc):
         raise ValidationError("lista de produtos deve ter o mesmo tamanho dos itens")
 
-    totales: Totais = totais_mod.calcular(
-        itens_calc, desconto_total=desconto_total, taxa_servico_pct=taxa_servico_pct
-    )
+    totales: Totais = totais_mod.calcular(itens_calc, desconto_total=desconto_total, taxa_servico_pct=taxa_servico_pct)
     rateios = ratear_desconto(itens_calc, desconto_total)
 
     itens_fiscais: list[ItemFiscal] = []
@@ -247,28 +254,30 @@ def montar_payload(
         # vDesc nunca maior que o bruto do item (senão vProd < vDesc no XML)
         desc_efetivo = min(desc_total_item, valor_bruto)
         valor_liquido = valor_bruto - desc_efetivo
-        itens_fiscais.append(ItemFiscal(
-            n_item=idx + 1,
-            codigo=prod["codigo"],
-            ean=prod.get("ean", "SEM GTIN"),
-            descricao=prod["nome"],
-            ncm=prod["ncm"],
-            cest=prod.get("cest"),
-            cfop=prod["cfop"],
-            unidade=prod.get("unidade", "UN"),
-            quantidade=item.qtd,
-            valor_unitario=_reais(preco_com_adicionais),
-            valor_total=_reais(valor_liquido),
-            valor_desconto=_reais(desc_efetivo),
-            csosn_ou_cst=prod["csosn_ou_cst"],
-            aliquota_icms=prod.get("aliquota_icms", 0.0),
-            aliquota_pis=prod.get("aliquota_pis", 0.0),
-            aliquota_cofins=prod.get("aliquota_cofins", 0.0),
-            cst_ibs_cbs=prod.get("cst_ibs_cbs"),
-            c_class_trib=prod.get("c_class_trib"),
-            aliquota_ibs=prod.get("aliquota_ibs"),
-            aliquota_cbs=prod.get("aliquota_cbs"),
-        ))
+        itens_fiscais.append(
+            ItemFiscal(
+                n_item=idx + 1,
+                codigo=prod["codigo"],
+                ean=prod.get("ean", "SEM GTIN"),
+                descricao=prod["nome"],
+                ncm=prod["ncm"],
+                cest=prod.get("cest"),
+                cfop=prod["cfop"],
+                unidade=prod.get("unidade", "UN"),
+                quantidade=item.qtd,
+                valor_unitario=_reais(preco_com_adicionais),
+                valor_total=_reais(valor_liquido),
+                valor_desconto=_reais(desc_efetivo),
+                csosn_ou_cst=prod["csosn_ou_cst"],
+                aliquota_icms=prod.get("aliquota_icms", 0.0),
+                aliquota_pis=prod.get("aliquota_pis", 0.0),
+                aliquota_cofins=prod.get("aliquota_cofins", 0.0),
+                cst_ibs_cbs=prod.get("cst_ibs_cbs"),
+                c_class_trib=prod.get("c_class_trib"),
+                aliquota_ibs=prod.get("aliquota_ibs"),
+                aliquota_cbs=prod.get("aliquota_cbs"),
+            )
+        )
 
     total_fiscal = totales.total + taxa_entrega_centavos
     # Pagamentos com troco único (na última parcela em dinheiro)
@@ -285,9 +294,7 @@ def montar_payload(
     digitos = "".join(c for c in (cpf_cnpj or "") if c.isdigit())
     # CPF/CNPJ obrigatório acima do limite MESMO SE NÃO INFORMADO
     if total_fiscal > limite_cpf_obrigatorio_centavos and len(digitos) not in (11, 14):
-        raise ValidationError(
-            f"CPF obrigatório na NFC-e acima de R$ {limite_cpf_obrigatorio_centavos / 100:.2f}"
-        )
+        raise ValidationError(f"CPF obrigatório na NFC-e acima de R$ {limite_cpf_obrigatorio_centavos / 100:.2f}")
 
     consumidor = None
     if digitos:
@@ -316,9 +323,11 @@ def montar_payload(
 # NF-e modelo 55 (para empresas/eventos) — Fase 3
 # ─────────────────────────────────────────────────────────────────────────────
 
+
 @dataclass
 class DestinatarioNfe:
     """Destinatário completo para NF-e modelo 55."""
+
     cpf_cnpj: str
     nome: str
     indicador_ie: int  # 1=Contribuinte, 2=Isento, 9=Não contribuinte
@@ -356,6 +365,7 @@ class DestinatarioNfe:
 @dataclass
 class PayloadNfe55:
     """Payload para NF-e modelo 55."""
+
     numero: int
     serie: int
     ambiente: int
@@ -370,6 +380,7 @@ class PayloadNfe55:
     def to_dict(self) -> dict:
         def fmt(d: Decimal) -> str:
             return f"{d:.2f}"
+
         return {
             "modelo": self.modelo,
             "numero": self.numero,
@@ -395,9 +406,16 @@ class PayloadNfe55:
                     "aliquota_icms": i.aliquota_icms,
                     "aliquota_pis": i.aliquota_pis,
                     "aliquota_cofins": i.aliquota_cofins,
-                    **({"cst_ibs_cbs": i.cst_ibs_cbs, "c_class_trib": i.c_class_trib,
-                        "aliquota_ibs": i.aliquota_ibs, "aliquota_cbs": i.aliquota_cbs}
-                       if i.cst_ibs_cbs else {}),
+                    **(
+                        {
+                            "cst_ibs_cbs": i.cst_ibs_cbs,
+                            "c_class_trib": i.c_class_trib,
+                            "aliquota_ibs": i.aliquota_ibs,
+                            "aliquota_cbs": i.aliquota_cbs,
+                        }
+                        if i.cst_ibs_cbs
+                        else {}
+                    ),
                 }
                 for i in self.itens
             ],
@@ -454,18 +472,14 @@ def montar_payload_nfe55(
 
     # NF-e 55 exige endereço completo
     if destinatario.indicador_ie != 9 and not destinatario.inscricao_estadual:
-        raise ValidationError(
-            "NF-e modelo 55 exige Inscrição Estadual ou indicador IE=9 (não contribuinte)"
-        )
+        raise ValidationError("NF-e modelo 55 exige Inscrição Estadual ou indicador IE=9 (não contribuinte)")
     if not destinatario.logradouro or not destinatario.numero or not destinatario.bairro:
         raise ValidationError("NF-e modelo 55 exige endereço completo do destinatário")
     if not destinatario.municipio or not destinatario.uf:
         raise ValidationError("NF-e modelo 55 exige município e UF do destinatário")
 
     # Reutiliza a lógica de itens e totais do NFC-e
-    totales: Totais = totais_mod.calcular(
-        itens_calc, desconto_total=desconto_total, taxa_servico_pct=taxa_servico_pct
-    )
+    totales: Totais = totais_mod.calcular(itens_calc, desconto_total=desconto_total, taxa_servico_pct=taxa_servico_pct)
     rateios = ratear_desconto(itens_calc, desconto_total)
 
     itens_fiscais: list[ItemFiscal] = []
@@ -477,28 +491,30 @@ def montar_payload_nfe55(
         # vDesc nunca maior que o bruto do item (senão vProd < vDesc no XML)
         desc_efetivo = min(desc_total_item, valor_bruto)
         valor_liquido = valor_bruto - desc_efetivo
-        itens_fiscais.append(ItemFiscal(
-            n_item=idx + 1,
-            codigo=prod["codigo"],
-            ean=prod.get("ean", "SEM GTIN"),
-            descricao=prod["nome"],
-            ncm=prod["ncm"],
-            cest=prod.get("cest"),
-            cfop=prod["cfop"],
-            unidade=prod.get("unidade", "UN"),
-            quantidade=item.qtd,
-            valor_unitario=_reais(preco_com_adicionais),
-            valor_total=_reais(valor_liquido),
-            valor_desconto=_reais(desc_efetivo),
-            csosn_ou_cst=prod["csosn_ou_cst"],
-            aliquota_icms=prod.get("aliquota_icms", 0.0),
-            aliquota_pis=prod.get("aliquota_pis", 0.0),
-            aliquota_cofins=prod.get("aliquota_cofins", 0.0),
-            cst_ibs_cbs=prod.get("cst_ibs_cbs"),
-            c_class_trib=prod.get("c_class_trib"),
-            aliquota_ibs=prod.get("aliquota_ibs"),
-            aliquota_cbs=prod.get("aliquota_cbs"),
-        ))
+        itens_fiscais.append(
+            ItemFiscal(
+                n_item=idx + 1,
+                codigo=prod["codigo"],
+                ean=prod.get("ean", "SEM GTIN"),
+                descricao=prod["nome"],
+                ncm=prod["ncm"],
+                cest=prod.get("cest"),
+                cfop=prod["cfop"],
+                unidade=prod.get("unidade", "UN"),
+                quantidade=item.qtd,
+                valor_unitario=_reais(preco_com_adicionais),
+                valor_total=_reais(valor_liquido),
+                valor_desconto=_reais(desc_efetivo),
+                csosn_ou_cst=prod["csosn_ou_cst"],
+                aliquota_icms=prod.get("aliquota_icms", 0.0),
+                aliquota_pis=prod.get("aliquota_pis", 0.0),
+                aliquota_cofins=prod.get("aliquota_cofins", 0.0),
+                cst_ibs_cbs=prod.get("cst_ibs_cbs"),
+                c_class_trib=prod.get("c_class_trib"),
+                aliquota_ibs=prod.get("aliquota_ibs"),
+                aliquota_cbs=prod.get("aliquota_cbs"),
+            )
+        )
 
     total_fiscal = totales.total + taxa_entrega_centavos
     pagamentos_fiscais = _montar_pagamentos_fiscais(pagamentos or [], total_fiscal)

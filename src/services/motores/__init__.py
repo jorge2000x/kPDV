@@ -38,9 +38,7 @@ class MotorIndisponivel(MotorFiscal):
             erro_de_rede=False,
         )
 
-    def inutilizar(
-        self, serie: int, numero_inicial: int, numero_final: int, justificativa: str
-    ) -> ResultadoFiscal:
+    def inutilizar(self, serie: int, numero_inicial: int, numero_final: int, justificativa: str) -> ResultadoFiscal:
         return ResultadoFiscal(
             status=StatusNota.REJEITADA,
             motivo_sefaz=f"Fiscal indisponível: {self._motivo}",

@@ -111,8 +111,14 @@ class TestCategorias:
 class TestProdutos:
     def test_criar_e_listar(self, conn, categoria_id):
         produtos.criar_produto(
-            conn, categoria_id, "X-Burguer", 1590, "16810100", "102",
-            codigo_interno="XB01", codigo_barras="7891234567894",
+            conn,
+            categoria_id,
+            "X-Burguer",
+            1590,
+            "16810100",
+            "102",
+            codigo_interno="XB01",
+            codigo_barras="7891234567894",
         )
         lista = produtos.listar_produtos(conn)
         assert len(lista) == 1
@@ -142,14 +148,12 @@ class TestProdutos:
         assert resultados[0].nome == "Refrigerante"
 
     def test_busca_por_codigo(self, conn, categoria_id):
-        produtos.criar_produto(conn, categoria_id, "Produto", 100, "16810100", "102",
-                                codigo_interno="COD123")
+        produtos.criar_produto(conn, categoria_id, "Produto", 100, "16810100", "102", codigo_interno="COD123")
         resultados = produtos.buscar_produtos(conn, "COD123")
         assert len(resultados) == 1
 
     def test_por_codigo_barras(self, conn, categoria_id):
-        produtos.criar_produto(conn, categoria_id, "Produto", 100, "16810100", "102",
-                                codigo_barras="7891234567894")
+        produtos.criar_produto(conn, categoria_id, "Produto", 100, "16810100", "102", codigo_barras="7891234567894")
         p = produtos.por_codigo_barras(conn, "7891234567894")
         assert p is not None
         assert p.nome == "Produto"

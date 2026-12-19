@@ -108,9 +108,7 @@ def marcar_impresso(conn: sqlite3.Connection, job_id: int) -> None:
 
 def registrar_erro(conn: sqlite3.Connection, job_id: int, msg: str) -> None:
     """Registra erro e calcula backoff (fase 2, passo 3)."""
-    row = conn.execute(
-        "SELECT tentativas FROM fila_impressao WHERE id = ?", (job_id,)
-    ).fetchone()
+    row = conn.execute("SELECT tentativas FROM fila_impressao WHERE id = ?", (job_id,)).fetchone()
     tentativas = (row["tentativas"] if row else 0) + 1
     if tentativas >= MAX_TENTATIVAS:
         # Esgotou as 3 tentativas: job morto (erro definitivo, sem próxima)
@@ -178,9 +176,11 @@ def contar_mortos(conn: sqlite3.Connection, destino: str | None = None) -> int:
 
 def reenfileirar_mortos(conn: sqlite3.Connection, destino: str | None = None) -> int:
     """Botão 'Reimprimir tudo': devolve os mortos para a fila (tentativas = 0)."""
-    sql = ("UPDATE fila_impressao SET status = 'pendente', tentativas = 0, "
-           "ultimo_erro = NULL, proxima_tentativa_em = NULL, reservado_em = NULL, "
-           "usou_fallback = 0 WHERE status = 'erro' AND tentativas >= ?")
+    sql = (
+        "UPDATE fila_impressao SET status = 'pendente', tentativas = 0, "
+        "ultimo_erro = NULL, proxima_tentativa_em = NULL, reservado_em = NULL, "
+        "usou_fallback = 0 WHERE status = 'erro' AND tentativas >= ?"
+    )
     params: list = [MAX_TENTATIVAS]
     if destino:
         sql += " AND destino = ?"
@@ -191,14 +191,15 @@ def reenfileirar_mortos(conn: sqlite3.Connection, destino: str | None = None) ->
 
 
 def marcar_fallback(conn: sqlite3.Connection, job_id: int) -> None:
-    conn.execute(
-        "UPDATE fila_impressao SET usou_fallback = 1 WHERE id = ?", (job_id,)
-    )
+    conn.execute("UPDATE fila_impressao SET usou_fallback = 1 WHERE id = ?", (job_id,))
 
 
-def processar_job(conn: sqlite3.Connection, job: JobImpressao,
-                  enviar_primario: Callable[[bytes], None],
-                  enviar_fallback: Callable[[bytes], None] | None = None) -> str:
+def processar_job(
+    conn: sqlite3.Connection,
+    job: JobImpressao,
+    enviar_primario: Callable[[bytes], None],
+    enviar_fallback: Callable[[bytes], None] | None = None,
+) -> str:
     """Uma tentativa de impressão com fallback após 3 falhas da principal (K-2).
 
     Retorna ``'impresso'``, ``'fallback'`` ou ``'erro'``. O job já deve estar
@@ -208,11 +209,11 @@ def processar_job(conn: sqlite3.Connection, job: JobImpressao,
         enviar_primario(job.conteudo_escpos)
         marcar_impresso(conn, job.id)
         return "impresso"
-    except Exception as erro_primario:  # noqa: BLE001 — qualquer falha de transporte
+    except Exception as erro_primario:
         if enviar_fallback is not None and job.tentativas >= 2 and not job.usou_fallback:
             try:
                 enviar_fallback(job.conteudo_escpos)
-            except Exception as erro_fallback:  # noqa: BLE001
+            except Exception as erro_fallback:
                 registrar_erro(conn, job.id, f"{erro_primario}; fallback: {erro_fallback}")
                 return "erro"
             marcar_fallback(conn, job.id)
@@ -229,9 +230,11 @@ def processar_job(conn: sqlite3.Connection, job: JobImpressao,
 def _row_para_job(row: sqlite3.Row) -> JobImpressao:
     keys = row.keys()
     return JobImpressao(
-        id=row["id"], destino=row["destino"],
+        id=row["id"],
+        destino=row["destino"],
         conteudo_escpos=bytes(row["conteudo_escpos"]),
-        tentativas=row["tentativas"], status=row["status"],
+        tentativas=row["tentativas"],
+        status=row["status"],
         ultimo_erro=row["ultimo_erro"],
         reservado_em=row["reservado_em"] if "reservado_em" in keys else None,
         proxima_tentativa_em=row["proxima_tentativa_em"] if "proxima_tentativa_em" in keys else None,

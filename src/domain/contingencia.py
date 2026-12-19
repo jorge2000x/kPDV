@@ -9,6 +9,7 @@ from src.domain.erros import ValidationError
 
 # ---------- Validação de justificativa ----------
 
+
 def validar_justificativa(texto: str, min_len: int = 15, max_len: int = 255) -> str:
     """Justificativa de cancelamento/inutilização: 15–255 caracteres."""
     t = (texto or "").strip()
@@ -21,6 +22,7 @@ def validar_justificativa(texto: str, min_len: int = 15, max_len: int = 255) -> 
 
 # ---------- Cancelamento ----------
 
+
 @dataclass(frozen=True)
 class NotaCancelamentoInfo:
     status: str
@@ -28,8 +30,7 @@ class NotaCancelamentoInfo:
     papel: str
 
 
-def pode_cancelar(nota: NotaCancelamentoInfo, agora: datetime,
-                  janela_min: int = 30) -> tuple[bool, str]:
+def pode_cancelar(nota: NotaCancelamentoInfo, agora: datetime, janela_min: int = 30) -> tuple[bool, str]:
     """Verifica se a NFC-e pode ser cancelada.
 
     Retorna (pode, motivo). Regras:
@@ -55,6 +56,7 @@ def pode_cancelar(nota: NotaCancelamentoInfo, agora: datetime,
 
 # ---------- Detecção de buracos de numeração ----------
 
+
 def detectar_buracos(numeros_usados: list[int], _serie: int, _ambiente: int) -> list[tuple[int, int]]:
     """Detecta faixas de números ausentes entre o menor e o maior usado.
 
@@ -74,6 +76,7 @@ def detectar_buracos(numeros_usados: list[int], _serie: int, _ambiente: int) -> 
 
 # ---------- Contingência ----------
 
+
 def entrada_contingencia(justificativa: str | None = None) -> dict:
     """Dados para gerar XML em contingência (tpEmis=9)."""
     just = justificativa or "Falha de comunicação com a SEFAZ"
@@ -85,8 +88,9 @@ def entrada_contingencia(justificativa: str | None = None) -> dict:
     }
 
 
-def prazo_contingencia_vencendo(emitida_em: datetime, agora: datetime,
-                                 prazo_horas: int = 24, alerta_horas: int = 4) -> str | None:
+def prazo_contingencia_vencendo(
+    emitida_em: datetime, agora: datetime, prazo_horas: int = 24, alerta_horas: int = 4
+) -> str | None:
     """Retorna nível de alerta para nota em contingência:
     None = ok, 'alerta' = menos de alerta_horas, 'vencido' = prazo expirado."""
     limite = emitida_em + timedelta(hours=prazo_horas)

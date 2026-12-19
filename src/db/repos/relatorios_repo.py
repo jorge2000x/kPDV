@@ -99,6 +99,7 @@ def ticket_medio_por_dia(conn: sqlite3.Connection, dias: int = 30) -> list[dict]
 def exportar_csv_faturamento(conn: sqlite3.Connection, caminho: str) -> str:
     """Exporta faturamento mensal para CSV (UTF-8 com BOM, separador ; para Excel BR)."""
     import csv
+
     dados = faturamento_por_mes(conn)
     with open(caminho, "w", newline="", encoding="utf-8-sig") as f:
         writer = csv.writer(f, delimiter=";")
@@ -111,6 +112,7 @@ def exportar_csv_faturamento(conn: sqlite3.Connection, caminho: str) -> str:
 # ─────────────────────────────────────────────────────────────────────────────
 # Relatórios completos — Fase 2
 # ─────────────────────────────────────────────────────────────────────────────
+
 
 @dataclass
 class VendasPorPeriodo:

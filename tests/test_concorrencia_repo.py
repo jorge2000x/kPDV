@@ -35,6 +35,7 @@ def test_100_escritas_paralelas(db_path):
 
     def worker(idx: int):
         try:
+
             def inserir(conn, i):
                 cur = conn.execute(
                     "INSERT INTO parametros (chave, valor) VALUES (?, ?)",
@@ -45,7 +46,7 @@ def test_100_escritas_paralelas(db_path):
             rowid = repo.write(inserir, idx)
             with lock:
                 resultados.append(rowid)
-        except Exception as e:  # noqa: BLE001 — captura qualquer erro da thread
+        except Exception as e:
             with lock:
                 erros.append(e)
 
@@ -60,9 +61,7 @@ def test_100_escritas_paralelas(db_path):
 
     # Verifica que todos os registros existem no banco
     conn = db_mod.connect(db_path)
-    count = conn.execute(
-        "SELECT COUNT(*) AS c FROM parametros WHERE chave LIKE 'teste_concorrencia_%'"
-    ).fetchone()["c"]
+    count = conn.execute("SELECT COUNT(*) AS c FROM parametros WHERE chave LIKE 'teste_concorrencia_%'").fetchone()["c"]
     conn.close()
     assert count == 100, f"Esperava 100 registros no banco, encontrou {count}"
 

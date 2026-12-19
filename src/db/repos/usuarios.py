@@ -41,8 +41,11 @@ def autenticar(conn: sqlite3.Connection, login: str, senha: str) -> Usuario | No
     if not seg.verificar_senha(senha, row["senha_hash"]):
         return None
     return Usuario(
-        id=row["id"], nome=row["nome"], login=row["login"],
-        papel=row["papel"], ativo=bool(row["ativo"]),
+        id=row["id"],
+        nome=row["nome"],
+        login=row["login"],
+        papel=row["papel"],
+        ativo=bool(row["ativo"]),
     )
 
 
@@ -57,14 +60,15 @@ def definir_pin(conn: sqlite3.Connection, usuario_id: int, pin: str) -> None:
 
 def autenticar_pin(conn: sqlite3.Connection, pin: str) -> Usuario | None:
     """Autentica pelo PIN pessoal do usuário (``pin_hash``), sem login compartilhado."""
-    rows = conn.execute(
-        "SELECT * FROM usuarios WHERE ativo = 1 AND pin_hash IS NOT NULL"
-    ).fetchall()
+    rows = conn.execute("SELECT * FROM usuarios WHERE ativo = 1 AND pin_hash IS NOT NULL").fetchall()
     for row in rows:
         if seg.verificar_senha(pin, row["pin_hash"]):
             return Usuario(
-                id=row["id"], nome=row["nome"], login=row["login"],
-                papel=row["papel"], ativo=bool(row["ativo"]),
+                id=row["id"],
+                nome=row["nome"],
+                login=row["login"],
+                papel=row["papel"],
+                ativo=bool(row["ativo"]),
             )
     return None
 
@@ -86,12 +90,14 @@ def desativar(conn: sqlite3.Connection, usuario_id: int) -> None:
 
 def reativar(conn: sqlite3.Connection, usuario_id: int) -> None:
     from src.db.database import transaction
+
     with transaction(conn):
         conn.execute("UPDATE usuarios SET ativo = 1 WHERE id = ?", (usuario_id,))
 
 
 def atualizar(conn: sqlite3.Connection, usuario_id: int, nome: str, papel: str) -> None:
     from src.db.database import transaction
+
     if papel not in seg.PAPEIS:
         raise RegraDeNegocioError(f"papel inválido: {papel!r}")
     with transaction(conn):
@@ -106,8 +112,11 @@ def obter_por_id(conn: sqlite3.Connection, usuario_id: int) -> Usuario:
     if row is None:
         raise ResourceNotFoundError(f"usuário id={usuario_id} não encontrado")
     return Usuario(
-        id=row["id"], nome=row["nome"], login=row["login"],
-        papel=row["papel"], ativo=bool(row["ativo"]),
+        id=row["id"],
+        nome=row["nome"],
+        login=row["login"],
+        papel=row["papel"],
+        ativo=bool(row["ativo"]),
     )
 
 

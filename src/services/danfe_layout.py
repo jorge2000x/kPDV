@@ -5,10 +5,19 @@ from __future__ import annotations
 from src.services import escpos_layout as lay
 
 
-def danfe_nfce(emitente: dict, nota: dict, itens: list[dict], pagamentos: list[dict],
-               totais: dict, chave_acesso: str, protocolo: str | None = None,
-               url_qrcode: str | None = None, contingencia: bool = False,
-               consumer_doc: str | None = None, codepage: str = "cp860") -> bytes:
+def danfe_nfce(
+    emitente: dict,
+    nota: dict,
+    itens: list[dict],
+    pagamentos: list[dict],
+    totais: dict,
+    chave_acesso: str,
+    protocolo: str | None = None,
+    url_qrcode: str | None = None,
+    contingencia: bool = False,
+    consumer_doc: str | None = None,
+    codepage: str = "cp860",
+) -> bytes:
     """Monta o DANFE NFC-e em bytes ESC/POS para impressora térmica 80mm.
 
     `nota`: {numero, serie, ambiente, emitida_em}
@@ -59,11 +68,13 @@ def danfe_nfce(emitente: dict, nota: dict, itens: list[dict], pagamentos: list[d
     parts.append(lay.negrito(False))
     for item in itens:
         parts.append(lay.linha_simples(item.get("descricao", "")[:48], codepage))
-        parts.append(lay.linha(
-            f"  {item.get('qtd', '1')} x {item.get('valor_unit', '0.00')}",
-            item.get("valor_total", "0.00"),
-            codepage=codepage,
-        ))
+        parts.append(
+            lay.linha(
+                f"  {item.get('qtd', '1')} x {item.get('valor_unit', '0.00')}",
+                item.get("valor_total", "0.00"),
+                codepage=codepage,
+            )
+        )
     parts.append(lay.separador("-", codepage=codepage))
 
     # Totais
@@ -97,9 +108,9 @@ def danfe_nfce(emitente: dict, nota: dict, itens: list[dict], pagamentos: list[d
     parts.append(lay.linha_simples("CHAVE DE ACESSO:", codepage))
     parts.append(lay.negrito(False))
     chave = (chave_acesso or "").replace(" ", "")
-    grupos = [chave[i:i + 4] for i in range(0, len(chave), 4)]
+    grupos = [chave[i : i + 4] for i in range(0, len(chave), 4)]
     for inicio in range(0, len(grupos), 6):
-        parts.append(lay.linha_simples(" ".join(grupos[inicio:inicio + 6]), codepage))
+        parts.append(lay.linha_simples(" ".join(grupos[inicio : inicio + 6]), codepage))
     if len(chave) == 44:  # Code128 legível da chave (F-7)
         parts.append(lay.codigo_barras(chave))
         parts.append(lay.alimentacao(1))

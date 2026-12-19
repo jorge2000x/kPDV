@@ -31,6 +31,7 @@ class ApplicationTimers:
     def _iniciar_backup(self):
         """Timer de backup diário (24h) — fase 2, passo 9."""
         from PySide6.QtCore import QTimer
+
         self._backup_timer = QTimer()
         self._backup_timer.setInterval(24 * 60 * 60 * 1000)
         self._backup_timer.timeout.connect(self._fazer_backup_diario)
@@ -41,11 +42,13 @@ class ApplicationTimers:
         from PySide6.QtCore import QThreadPool
 
         from src.services.fiscal_worker import BackupWorker
+
         QThreadPool.globalInstance().start(BackupWorker(str(config.db_path())))
 
     def _iniciar_contingencia(self):
         """Timer de reenvio de contingência (5 min) — fase 2, passo 5."""
         from PySide6.QtCore import QTimer
+
         self._contingencia_timer = QTimer()
         self._contingencia_timer.setInterval(5 * 60 * 1000)
         self._contingencia_timer.timeout.connect(self._reenviar_contingencia)
@@ -55,6 +58,7 @@ class ApplicationTimers:
         from PySide6.QtCore import QThreadPool
 
         from src.services.fiscal_worker import ReenviarContingenciaWorker
+
         if self._reenviando_ativo:
             return
         if self._motor is None:
@@ -72,6 +76,7 @@ class ApplicationTimers:
     def _iniciar_impressao(self):
         """Timer de fila de impressão (15s) — fase 2, passos 2 e 4."""
         from PySide6.QtCore import QTimer
+
         self._impressao_timer = QTimer()
         self._impressao_timer.setInterval(15 * 1000)
         self._impressao_timer.timeout.connect(self._processar_fila_impressao)
@@ -81,6 +86,7 @@ class ApplicationTimers:
         from PySide6.QtCore import QThreadPool
 
         from src.services.fiscal_worker import ImpressaoWorkerMulti
+
         try:
             conn = database.connect(config.db_path())
             cfg = config_repo.obter(conn)
@@ -110,7 +116,10 @@ class ApplicationTimers:
                 transporte = printer_service.transporte_por_config(tipo, address)
                 fallback = printer_service.transporte_fallback(cfg, tipo, address)
                 worker = ImpressaoWorkerMulti(
-                    str(config.db_path()), dests, transporte, chave,
+                    str(config.db_path()),
+                    dests,
+                    transporte,
+                    chave,
                     transporte_fallback=fallback,
                 )
 
@@ -120,8 +129,9 @@ class ApplicationTimers:
                 worker.signals.resultado.connect(_on_done)
                 worker.signals.erro.connect(lambda _: _on_done(None))
                 QThreadPool.globalInstance().start(worker)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             import logging
+
             logging.getLogger("kpdv").warning(f"Falha no timer de impressão: {e}")
 
     def parar_todos(self):

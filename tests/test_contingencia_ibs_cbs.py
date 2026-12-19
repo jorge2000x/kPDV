@@ -73,7 +73,9 @@ class TestPodeCancelar:
 
     def test_nao_pode_sem_data_autorizacao(self):
         nota = cont.NotaCancelamentoInfo(
-            status="autorizada", autorizada_em=None, papel="caixa",
+            status="autorizada",
+            autorizada_em=None,
+            papel="caixa",
         )
         pode, motivo = cont.pode_cancelar(nota, NOW)
         assert pode is False
@@ -148,8 +150,10 @@ class TestIbsCbs:
 
     def test_montar_grupo(self):
         item = {
-            "cst_ibs_cbs": "000", "c_class_trib": "000001",
-            "aliquota_ibs": 0.1, "aliquota_cbs": 0.09,
+            "cst_ibs_cbs": "000",
+            "c_class_trib": "000001",
+            "aliquota_ibs": 0.1,
+            "aliquota_cbs": 0.09,
             "valor_base_centavos": 10000,  # R$ 100,00
         }
         grupo = ibs_cbs.montar_grupo(item)

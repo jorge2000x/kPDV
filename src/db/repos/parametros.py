@@ -22,8 +22,7 @@ def obter_float(conn: sqlite3.Connection, chave: str, padrao: float = 0.0) -> fl
 
 def definir(conn: sqlite3.Connection, chave: str, valor: str) -> None:
     conn.execute(
-        "INSERT INTO parametros (chave, valor) VALUES (?, ?) "
-        "ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor",
+        "INSERT INTO parametros (chave, valor) VALUES (?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor",
         (chave, valor),
     )
 

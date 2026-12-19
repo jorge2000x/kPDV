@@ -46,9 +46,13 @@ class Movimentacao:
 
 def _row_para_insumo(row: sqlite3.Row) -> Insumo:
     return Insumo(
-        id=row["id"], nome=row["nome"], unidade=row["unidade"],
-        estoque_atual=row["estoque_atual"], estoque_minimo=row["estoque_minimo"],
-        custo_medio_centavos=row["custo_medio_centavos"], ativo=row["ativo"],
+        id=row["id"],
+        nome=row["nome"],
+        unidade=row["unidade"],
+        estoque_atual=row["estoque_atual"],
+        estoque_minimo=row["estoque_minimo"],
+        custo_medio_centavos=row["custo_medio_centavos"],
+        ativo=row["ativo"],
     )
 
 
@@ -56,9 +60,13 @@ def _row_para_insumo(row: sqlite3.Row) -> Insumo:
 # Insumos
 # ─────────────────────────────────────────────────────────────────────────────
 
+
 def criar_insumo(
-    conn: sqlite3.Connection, nome: str, unidade: str = "UN",
-    estoque_atual: float = 0, estoque_minimo: float = 0,
+    conn: sqlite3.Connection,
+    nome: str,
+    unidade: str = "UN",
+    estoque_atual: float = 0,
+    estoque_minimo: float = 0,
     custo_medio_centavos: int = 0,
 ) -> Insumo:
     if not nome.strip():
@@ -87,7 +95,12 @@ def obter_insumo(conn: sqlite3.Connection, insumo_id: int) -> Insumo | None:
 
 
 _CAMPOS_ATUALIZAVEIS = {
-    "nome", "unidade", "estoque_atual", "estoque_minimo", "custo_medio_centavos", "ativo",
+    "nome",
+    "unidade",
+    "estoque_atual",
+    "estoque_minimo",
+    "custo_medio_centavos",
+    "ativo",
 }
 
 
@@ -98,7 +111,7 @@ def atualizar_insumo(conn: sqlite3.Connection, insumo_id: int, **campos) -> Insu
     if invalidos:
         raise ValidationError(f"campos inválidos para atualizar: {sorted(invalidos)}")
     sets = ", ".join(f"{k} = ?" for k in campos)
-    valores = list(campos.values()) + [insumo_id]
+    valores = [*list(campos.values()), insumo_id]
     conn.execute(f"UPDATE insumos SET {sets} WHERE id = ?", valores)
     row = conn.execute("SELECT * FROM insumos WHERE id = ?", (insumo_id,)).fetchone()
     if row is None:
@@ -117,8 +130,11 @@ def insumos_abaixo_minimo(conn: sqlite3.Connection) -> list[Insumo]:
 # Ficha técnica
 # ─────────────────────────────────────────────────────────────────────────────
 
+
 def definir_ficha_tecnica(
-    conn: sqlite3.Connection, produto_id: int, itens: list[dict],
+    conn: sqlite3.Connection,
+    produto_id: int,
+    itens: list[dict],
 ) -> None:
     """Define a ficha técnica de um produto. `itens`: [{insumo_id, quantidade, fator_perda_pct}]."""
     with transaction(conn):
@@ -133,13 +149,14 @@ def definir_ficha_tecnica(
 
 
 def obter_ficha_tecnica(conn: sqlite3.Connection, produto_id: int) -> list[FichaTecnicaItem]:
-    rows = conn.execute(
-        "SELECT * FROM ficha_tecnica_itens WHERE produto_id = ?", (produto_id,)
-    ).fetchall()
+    rows = conn.execute("SELECT * FROM ficha_tecnica_itens WHERE produto_id = ?", (produto_id,)).fetchall()
     return [
         FichaTecnicaItem(
-            id=r["id"], produto_id=r["produto_id"], insumo_id=r["insumo_id"],
-            quantidade=r["quantidade"], fator_perda_pct=r["fator_perda_pct"],
+            id=r["id"],
+            produto_id=r["produto_id"],
+            insumo_id=r["insumo_id"],
+            quantidade=r["quantidade"],
+            fator_perda_pct=r["fator_perda_pct"],
         )
         for r in rows
     ]
@@ -149,11 +166,17 @@ def obter_ficha_tecnica(conn: sqlite3.Connection, produto_id: int) -> list[Ficha
 # Movimentações
 # ─────────────────────────────────────────────────────────────────────────────
 
+
 def registrar_movimentacao(
-    conn: sqlite3.Connection, insumo_id: int, tipo: str, quantidade: float,
+    conn: sqlite3.Connection,
+    insumo_id: int,
+    tipo: str,
+    quantidade: float,
     custo_unitario_centavos: int | None = None,
-    referencia_tipo: str | None = None, referencia_id: int | None = None,
-    usuario_id: int | None = None, motivo: str | None = None,
+    referencia_tipo: str | None = None,
+    referencia_id: int | None = None,
+    usuario_id: int | None = None,
+    motivo: str | None = None,
 ) -> None:
     """Registra uma movimentação e atualiza o saldo do insumo."""
     if tipo not in ("entrada_compra", "saida_venda", "estorno_cancelamento", "ajuste", "perda"):
@@ -167,16 +190,11 @@ def registrar_movimentacao(
             raise ValidationError(f"insumo {insumo_id} não encontrado")
 
         # Sinal do tipo: entrada/estorno Positive, saída/perda/ajuste negativo
-        if tipo in ("entrada_compra", "estorno_cancelamento"):
-            delta = quantidade
-        else:
-            delta = -quantidade
+        delta = quantidade if tipo in ("entrada_compra", "estorno_cancelamento") else -quantidade
 
         novo_saldo = insumo.estoque_atual + delta
         if novo_saldo < 0 and tipo != "ajuste":
-            raise ValidationError(
-                f"Saldo insuficiente para {insumo.nome}: {insumo.estoque_atual} - {quantidade}"
-            )
+            raise ValidationError(f"Saldo insuficiente para {insumo.nome}: {insumo.estoque_atual} - {quantidade}")
 
         conn.execute(
             "UPDATE insumos SET estoque_atual = ? WHERE id = ?",
@@ -187,13 +205,14 @@ def registrar_movimentacao(
                (insumo_id, tipo, quantidade, custo_unitario_centavos,
                 referencia_tipo, referencia_id, usuario_id, motivo)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-            (insumo_id, tipo, quantidade, custo_unitario_centavos,
-             referencia_tipo, referencia_id, usuario_id, motivo),
+            (insumo_id, tipo, quantidade, custo_unitario_centavos, referencia_tipo, referencia_id, usuario_id, motivo),
         )
 
 
 def listar_movimentacoes(
-    conn: sqlite3.Connection, insumo_id: int | None = None, limite: int = 100,
+    conn: sqlite3.Connection,
+    insumo_id: int | None = None,
+    limite: int = 100,
 ) -> list[Movimentacao]:
     sql = "SELECT * FROM estoque_movimentos"
     params: list = []
@@ -205,10 +224,16 @@ def listar_movimentacoes(
     rows = conn.execute(sql, params).fetchall()
     return [
         Movimentacao(
-            id=r["id"], insumo_id=r["insumo_id"], tipo=r["tipo"],
-            quantidade=r["quantidade"], custo_unitario_centavos=r["custo_unitario_centavos"],
-            referencia_tipo=r["referencia_tipo"], referencia_id=r["referencia_id"],
-            usuario_id=r["usuario_id"], motivo=r["motivo"], criado_em=r["criado_em"],
+            id=r["id"],
+            insumo_id=r["insumo_id"],
+            tipo=r["tipo"],
+            quantidade=r["quantidade"],
+            custo_unitario_centavos=r["custo_unitario_centavos"],
+            referencia_tipo=r["referencia_tipo"],
+            referencia_id=r["referencia_id"],
+            usuario_id=r["usuario_id"],
+            motivo=r["motivo"],
+            criado_em=r["criado_em"],
         )
         for r in rows
     ]
@@ -217,6 +242,7 @@ def listar_movimentacoes(
 # ─────────────────────────────────────────────────────────────────────────────
 # Baixa automática na venda
 # ─────────────────────────────────────────────────────────────────────────────
+
 
 def bajar_estoque_pedido(conn: sqlite3.Connection, pedido_id: int, usuario_id: int | None = None) -> None:
     """Baixa insumos automaticamente ao fechar um pedido.
@@ -238,9 +264,14 @@ def bajar_estoque_pedido(conn: sqlite3.Connection, pedido_id: int, usuario_id: i
         for ft in ficha:
             quantidade_baixa = float(item.quantidade) * ft.quantidade * (1 + ft.fator_perda_pct / 100)
             registrar_movimentacao(
-                conn, ft.insumo_id, "saida_venda", quantidade_baixa,
-                referencia_tipo="pedido", referencia_id=pedido_id,
-                usuario_id=usuario_id, motivo=f"Venda pedido #{pedido_id}",
+                conn,
+                ft.insumo_id,
+                "saida_venda",
+                quantidade_baixa,
+                referencia_tipo="pedido",
+                referencia_id=pedido_id,
+                usuario_id=usuario_id,
+                motivo=f"Venda pedido #{pedido_id}",
             )
 
 
@@ -261,9 +292,14 @@ def estornar_estoque_pedido(conn: sqlite3.Connection, pedido_id: int, usuario_id
         for ft in ficha:
             quantidade_estorno = float(item.quantidade) * ft.quantidade * (1 + ft.fator_perda_pct / 100)
             registrar_movimentacao(
-                conn, ft.insumo_id, "estorno_cancelamento", quantidade_estorno,
-                referencia_tipo="pedido", referencia_id=pedido_id,
-                usuario_id=usuario_id, motivo=f"Estorno pedido #{pedido_id}",
+                conn,
+                ft.insumo_id,
+                "estorno_cancelamento",
+                quantidade_estorno,
+                referencia_tipo="pedido",
+                referencia_id=pedido_id,
+                usuario_id=usuario_id,
+                motivo=f"Estorno pedido #{pedido_id}",
             )
 
 
@@ -271,8 +307,11 @@ def estornar_estoque_pedido(conn: sqlite3.Connection, pedido_id: int, usuario_id
 # Custo médio ponderado (CMP)
 # ─────────────────────────────────────────────────────────────────────────────
 
+
 def atualizar_custo_medio(
-    conn: sqlite3.Connection, insumo_id: int, quantidade_entrada: float,
+    conn: sqlite3.Connection,
+    insumo_id: int,
+    quantidade_entrada: float,
     custo_entrada_centavos: int,
 ) -> int:
     """Atualiza o custo médio ponderado após uma entrada de compra.
@@ -290,9 +329,7 @@ def atualizar_custo_medio(
         valor_total_entrada = Decimal(str(quantidade_entrada)) * custo_entrada_centavos
         novo_saldo = Decimal(str(insumo.estoque_atual)) + Decimal(str(quantidade_entrada))
         novo_custo = int(
-            ((valor_total_atual + valor_total_entrada) / novo_saldo).quantize(
-                Decimal(1), rounding=ROUND_HALF_UP
-            )
+            ((valor_total_atual + valor_total_entrada) / novo_saldo).quantize(Decimal(1), rounding=ROUND_HALF_UP)
         )
 
     conn.execute(

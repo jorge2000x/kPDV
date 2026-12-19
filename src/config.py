@@ -36,7 +36,7 @@ def _ler_toml(caminho: Path) -> dict:
     try:
         with open(caminho, "rb") as f:
             return tomllib.load(f)
-    except Exception:  # noqa: BLE001 — TOML inválido não pode derrubar o app
+    except Exception:
         return {}
 
 

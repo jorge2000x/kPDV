@@ -79,8 +79,7 @@ class TestTotais:
         for _ in range(1000):
             n = rng.randint(1, 5)
             itens = [
-                item(rng.randint(1, 5000), qtd=str(rng.choice(["1", "2", "0.5", "1.5"])),
-                     desconto=rng.randint(0, 200))
+                item(rng.randint(1, 5000), qtd=str(rng.choice(["1", "2", "0.5", "1.5"])), desconto=rng.randint(0, 200))
                 for _ in range(n)
             ]
             subtotal = sum(tot.total_item(i) for i in itens)
@@ -176,8 +175,8 @@ class TestCaixaDomain:
     def test_diferenca(self):
         r = caixa_domain.ResumoCaixa(valor_inicial=10000)
         assert r.diferenca(10000) == 0
-        assert r.diferenca(10500) == 500   # sobra
-        assert r.diferenca(9500) == -500   # falta
+        assert r.diferenca(10500) == 500  # sobra
+        assert r.diferenca(9500) == -500  # falta
 
     def test_resumir_com_dados(self):
         pagamentos = [

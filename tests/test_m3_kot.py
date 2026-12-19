@@ -30,21 +30,35 @@ def _pedido_com_itens(conn):
     cat_cozinha = produtos_repo.criar_categoria(conn, "Chapa", 1, "cozinha")
     cat_bar = produtos_repo.criar_categoria(conn, "Bar", 2, "bar")
     burger = produtos_repo.criar_produto(
-        conn, cat_cozinha, "X-Burguer", 1990, "21069090", "102",
-        codigo_interno="XB-1", estacao="cozinha",
+        conn,
+        cat_cozinha,
+        "X-Burguer",
+        1990,
+        "21069090",
+        "102",
+        codigo_interno="XB-1",
+        estacao="cozinha",
     )
-    suco = produtos_repo.criar_produto(
-        conn, cat_bar, "Suco", 800, "33029000", "102", codigo_interno="SUC-1"
-    )
+    suco = produtos_repo.criar_produto(conn, cat_bar, "Suco", 800, "33029000", "102", codigo_interno="SUC-1")
     # Produto com estação própria vence o setor da categoria (cozinha -> bar)
     shake = produtos_repo.criar_produto(
-        conn, cat_cozinha, "Milkshake", 1490, "21069090", "102",
-        codigo_interno="MIL-1", estacao="bar",
+        conn,
+        cat_cozinha,
+        "Milkshake",
+        1490,
+        "21069090",
+        "102",
+        codigo_interno="MIL-1",
+        estacao="bar",
     )
     pid = pedidos_repo.abrir_pedido(conn, "balcao", turno)
     ids = {}
     ids["burger"] = pedidos_repo.adicionar_item(
-        conn, pid, burger, Decimal(1), 1990,
+        conn,
+        pid,
+        burger,
+        Decimal(1),
+        1990,
         observacao="sem cebola",
         adicionais=[{"adicional_id": None, "nome": "Queijo extra", "preco_centavos": 300}],
     )
@@ -95,23 +109,30 @@ def test_envio_grava_kot_estacao_hora(conn):
 
 # ---------- Snapshot do template (K-1) ----------
 
+
 def test_snapshot_kot_cabecalho_completo():
     b = lay.montar_kot(
-        "5", "12:30",
+        "5",
+        "12:30",
         [
-            {"quantidade": "0.5", "produto": "Pizza Margherita",
-             "observacao": "sem cebola",
-             "adicionais": [{"nome": "Queijo extra", "preco_centavos": 300}]},
-            {"quantidade": "1", "produto": "1/2 Pizza Calabresa + 1/2 Margherita",
-             "observacao": "", "adicionais": []},
+            {
+                "quantidade": "0.5",
+                "produto": "Pizza Margherita",
+                "observacao": "sem cebola",
+                "adicionais": [{"nome": "Queijo extra", "preco_centavos": 300}],
+            },
+            {"quantidade": "1", "produto": "1/2 Pizza Calabresa + 1/2 Margherita", "observacao": "", "adicionais": []},
         ],
-        garcom="Maria", ticket="5-01", kot_numero=7, estacao="cozinha",
+        garcom="Maria",
+        ticket="5-01",
+        kot_numero=7,
+        estacao="cozinha",
     )
     txt = b.decode("cp860")
     assert "COMANDA" in txt
     assert "Mesa: 5" in txt
     assert "Comanda: 5-01" in txt
-    assert "Garçom: Maria" in txt or "Gar" in txt and "Maria" in txt
+    assert "Garçom: Maria" in txt or ("Gar" in txt and "Maria" in txt)
     assert "Hora: 12:30" in txt
     assert "Itens: 2" in txt
     assert "KOT COZINHA Nº 0007" in txt
@@ -127,14 +148,19 @@ def test_snapshot_kot_cabecalho_completo():
 
 def test_snapshot_kot_reimpressao_no_topo():
     b = lay.montar_kot(
-        "5", "12:30", [{"quantidade": "1", "produto": "Pizza", "observacao": "", "adicionais": []}],
-        kot_numero=3, estacao="bar", reimpressao=2,
+        "5",
+        "12:30",
+        [{"quantidade": "1", "produto": "Pizza", "observacao": "", "adicionais": []}],
+        kot_numero=3,
+        estacao="bar",
+        reimpressao=2,
     )
     assert b.index(b"REIMPRESS") < b.index(b"Mesa:")
     assert b"KOT BAR" in b
 
 
 # ---------- Fila: retry 2/10/30, morto e fallback (K-2) ----------
+
 
 def _job(conn, destino="cozinha"):
     jid = fila.enfileirar(conn, destino, b"KOT")
@@ -149,10 +175,12 @@ def test_retry_esgota_e_marca_morto(conn):
         raise ConnectionError("impressora offline")
 
     for tentativa in (1, 2, 3):
-        row = _job(conn) if tentativa == 1 else conn.execute(
-            "SELECT * FROM fila_impressao WHERE destino = 'cozinha'"
-        ).fetchone()
-        job = fila._row_para_job(row)  # noqa: SLF001 — teste interno do repo
+        row = (
+            _job(conn)
+            if tentativa == 1
+            else conn.execute("SELECT * FROM fila_impressao WHERE destino = 'cozinha'").fetchone()
+        )
+        job = fila._row_para_job(row)
         fila.reservar_job(conn, job.id) if tentativa > 1 else None
         resultado = fila.processar_job(conn, job, falhar)
         assert resultado == "erro"
@@ -179,19 +207,17 @@ def test_fallback_aciona_so_na_terceira_falha(conn):
     jid = fila.enfileirar(conn, "cozinha", b"KOT")
     for _ in range(2):
         row = conn.execute("SELECT * FROM fila_impressao WHERE id = ?", (jid,)).fetchone()
-        job = fila._row_para_job(row)  # noqa: SLF001
+        job = fila._row_para_job(row)
         fila.reservar_job(conn, jid)
         assert fila.processar_job(conn, job, primario_falha, fallback_ok) == "erro"
     assert chamadas["fallback"] == 0
 
     # 3ª tentativa (tentativas=2): principal falha -> fallback imprime e registra
     row = conn.execute("SELECT * FROM fila_impressao WHERE id = ?", (jid,)).fetchone()
-    job = fila._row_para_job(row)  # noqa: SLF001
+    job = fila._row_para_job(row)
     assert job.tentativas == 2
     fila.reservar_job(conn, jid)
     assert fila.processar_job(conn, job, primario_falha, fallback_ok) == "fallback"
     assert chamadas["fallback"] == 1
-    row = conn.execute(
-        "SELECT status, usou_fallback FROM fila_impressao WHERE id = ?", (jid,)
-    ).fetchone()
+    row = conn.execute("SELECT status, usou_fallback FROM fila_impressao WHERE id = ?", (jid,)).fetchone()
     assert row["status"] == "impresso" and row["usou_fallback"] == 1

@@ -54,6 +54,7 @@ class SupervisorAuth(BaseViewModel):
         self._tentativas += 1
         if self._tentativas >= 5:
             from datetime import timedelta
+
             self._bloqueado_ate = agora + timedelta(minutes=5)
 
     def _concluir_sucesso(self, user) -> bool:
@@ -63,10 +64,9 @@ class SupervisorAuth(BaseViewModel):
         # Override registrado no audit_log junto do supervisor que autorizou.
         try:
             from src.db.repos import auditoria as auditoria_repo
-            auditoria_repo.registrar(
-                self._conn, user.id, "supervisor_override", f"login={user.login}"
-            )
-        except Exception:  # noqa: BLE001 — auditoria não pode impedir a ação já autorizada
+
+            auditoria_repo.registrar(self._conn, user.id, "supervisor_override", f"login={user.login}")
+        except Exception:
             pass
         self.autorizado.emit(True)
         return True

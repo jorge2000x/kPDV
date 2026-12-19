@@ -47,14 +47,12 @@ class CaixaController(BaseViewModel):
         """
         auth = getattr(self, "_supervisor_auth", None)
         if auth is None or not auth.consumir():
-            raise RegraDeNegocioError(
-                f"{acao} requer authorization de supervisor. "
-                "Peça a um admin para autorizar."
-            )
+            raise RegraDeNegocioError(f"{acao} requer authorization de supervisor. Peça a um admin para autorizar.")
 
     def _verificar(self, acao: str):
         from src.db.repos import auditoria as auditoria_repo
         from src.domain import seguranca as seg
+
         seg.exigir_papel(acao, self._papel_atual, self._conn)
         if self._conn is not None and self._usuario_atual_id is not None:
             auditoria_repo.registrar(self._conn, self._usuario_atual_id, acao)
@@ -74,6 +72,7 @@ class CaixaController(BaseViewModel):
         if self._conn is None:
             return
         from src.db.repos import parametros as param_repo
+
         self._caixa_cego_ativo = param_repo.obter_int(self._conn, "caixa_cego_ativo", 1) == 1
 
     def _carregar_turno_atual(self):
@@ -170,9 +169,7 @@ class CaixaController(BaseViewModel):
             return
         try:
             self._verificar("fechar_caixa")
-            caixa_repo.fechar_turno(
-                self._conn, turno_id, self._usuario_atual_id, valor_contado, observacao or None
-            )
+            caixa_repo.fechar_turno(self._conn, turno_id, self._usuario_atual_id, valor_contado, observacao or None)
             self._turno_atual_id = None
             self._resumo = {}
             self.turnoAlterado.emit()
@@ -231,12 +228,10 @@ class CaixaController(BaseViewModel):
                 if esperado > 0 and forma not in formas_vistas:
                     # Normaliza nomes equivalentes
                     equivalents = {"cartao": {"credito", "debito"}, "va": {"vr"}}
-                    tem_equivalente = any(
-                        eq in formas_vistas for eq in equivalents.get(forma, set())
-                    )
+                    tem_equivalente = any(eq in formas_vistas for eq in equivalents.get(forma, set()))
                     if not tem_equivalente:
                         self.erro.emit(
-                            f"Forma '{forma}' com valor esperado de R$ {esperado/100:.2f} não foi informada"
+                            f"Forma '{forma}' com valor esperado de R$ {esperado / 100:.2f} não foi informada"
                         )
                         return
 
@@ -254,9 +249,7 @@ class CaixaController(BaseViewModel):
                     )
                 # Valor contado total (soma das formas em dinheiro)
                 valor_contado = sum(f["informado"] for f in formas if f["forma"] == "dinheiro")
-                caixa_repo.fechar_turno(
-                    self._conn, turno_id, self._usuario_atual_id, valor_contado, observacao or None
-                )
+                caixa_repo.fechar_turno(self._conn, turno_id, self._usuario_atual_id, valor_contado, observacao or None)
             self._turno_atual_id = None
             self._resumo = {}
             self.turnoAlterado.emit()
@@ -289,8 +282,10 @@ class CaixaController(BaseViewModel):
                 ("VR", formatar_brl(resumo.vendas_vr)),
             ]
             diferencas = [
-                (r["forma"].upper(),
-                 f"{formatar_brl(r['informado_centavos'])} ({'+' if r['diferenca_centavos'] >= 0 else ''}{formatar_brl(r['diferenca_centavos'])})")
+                (
+                    r["forma"].upper(),
+                    f"{formatar_brl(r['informado_centavos'])} ({'+' if r['diferenca_centavos'] >= 0 else ''}{formatar_brl(r['diferenca_centavos'])})",
+                )
                 for r in formas_rows
             ]
             bytes_rel = lay.relatorio_turno_xz(
@@ -314,6 +309,7 @@ class CaixaController(BaseViewModel):
             self._disparar_impressao("caixa")
         except Exception:
             import logging
+
             logging.getLogger("kpdv").warning("Falha ao emitir relatório Z automático", exc_info=True)
 
     @Slot()
@@ -385,8 +381,10 @@ class CaixaController(BaseViewModel):
                 ("VR", formatar_brl(resumo.vendas_vr)),
             ]
             diferencas = [
-                (r["forma"].upper(),
-                 f"{formatar_brl(r['informado_centavos'])} ({'+' if r['diferenca_centavos'] >= 0 else ''}{formatar_brl(r['diferenca_centavos'])})")
+                (
+                    r["forma"].upper(),
+                    f"{formatar_brl(r['informado_centavos'])} ({'+' if r['diferenca_centavos'] >= 0 else ''}{formatar_brl(r['diferenca_centavos'])})",
+                )
                 for r in formas_rows
             ]
             bytes_rel = lay.relatorio_turno_xz(
@@ -423,9 +421,11 @@ class CaixaController(BaseViewModel):
 
             from src import config
             from src.services.fiscal_worker import BackupWorker
+
             QThreadPool.globalInstance().start(BackupWorker(str(config.db_path())))
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             import logging
+
             logging.getLogger("kpdv").warning(f"Falha ao agendar backup automático: {e}")
 
     def _disparar_impressao(self, destino: str):
@@ -434,6 +434,7 @@ class CaixaController(BaseViewModel):
         from src.db.repos import config_emitente as config_repo
         from src.services import printer_service
         from src.services.fiscal_worker import ImpressaoWorker
+
         try:
             cfg = config_repo.obter(self._conn)
             if destino == "caixa":
@@ -446,10 +447,12 @@ class CaixaController(BaseViewModel):
                 return
             transporte = printer_service.transporte_por_config(tipo, address)
             from PySide6.QtCore import QThreadPool
+
             worker = ImpressaoWorker(str(config.db_path()), destino, transporte)
             QThreadPool.globalInstance().start(worker)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             import logging
+
             logging.getLogger("kpdv").warning(f"Falha ao iniciar worker: {e}")
 
     @Slot(int)
@@ -465,21 +468,25 @@ class CaixaController(BaseViewModel):
         despesas = caixa_repo.listar_despesas_turno(self._conn, turno_id)
         items = []
         for m in movs:
-            items.append({
-                "tipo": m["tipo"],
-                "descricao": m["motivo"],
-                "valor": m["valor_centavos"],
-                "data": m["criado_em"],
-                "sinal": "+" if m["tipo"] == "suprimento" else "-",
-            })
+            items.append(
+                {
+                    "tipo": m["tipo"],
+                    "descricao": m["motivo"],
+                    "valor": m["valor_centavos"],
+                    "data": m["criado_em"],
+                    "sinal": "+" if m["tipo"] == "suprimento" else "-",
+                }
+            )
         for d in despesas:
-            items.append({
-                "tipo": "despesa",
-                "descricao": f"[{d['categoria']}] {d['descricao']}",
-                "valor": d["valor_centavos"],
-                "data": d["pago_em"],
-                "sinal": "-",
-            })
+            items.append(
+                {
+                    "tipo": "despesa",
+                    "descricao": f"[{d['categoria']}] {d['descricao']}",
+                    "valor": d["valor_centavos"],
+                    "data": d["pago_em"],
+                    "sinal": "-",
+                }
+            )
         # Ordena por data
         items.sort(key=lambda x: x["data"])
         return items

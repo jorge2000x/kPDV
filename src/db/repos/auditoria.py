@@ -23,8 +23,9 @@ def registrar(conn: sqlite3.Connection, usuario_id: int | None, acao: str, detal
     return cur.lastrowid
 
 
-def listar(conn: sqlite3.Connection, usuario_id: int | None = None,
-            acao: str | None = None, limite: int = 100) -> list[RegistroAuditoria]:
+def listar(
+    conn: sqlite3.Connection, usuario_id: int | None = None, acao: str | None = None, limite: int = 100
+) -> list[RegistroAuditoria]:
     sql = "SELECT * FROM auditoria WHERE 1=1"
     params: list = []
     if usuario_id is not None:
@@ -37,8 +38,11 @@ def listar(conn: sqlite3.Connection, usuario_id: int | None = None,
     params.append(limite)
     return [
         RegistroAuditoria(
-            id=r["id"], usuario_id=r["usuario_id"], acao=r["acao"],
-            detalhe=r["detalhe"], criado_em=r["criado_em"],
+            id=r["id"],
+            usuario_id=r["usuario_id"],
+            acao=r["acao"],
+            detalhe=r["detalhe"],
+            criado_em=r["criado_em"],
         )
         for r in conn.execute(sql, params)
     ]

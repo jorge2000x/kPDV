@@ -75,3 +75,23 @@ module = [
 disallow_untyped_defs = false
 check_untyped_defs = false
 ignore_errors = true
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+# Escopo da checagem: código, testes, scripts e empacotamento
+extend-exclude = ["build", "dist", "**/__pycache__"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "S"]
+ignore = [
+    # Texto PT-BR tem travessões e acentos em docstrings/comentários: não é erro
+    "RUF001", "RUF002", "RUF003",
+    # 'assert' é o mecanismo dos testes; em src/ o uso é revisado caso a caso
+    "S101",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S105", "S106", "S108", "S311", "S603", "S607", "S608", "S110", "B905", "RUF012", "RUF043"]
+"scripts/**" = ["S603", "S607"]
+"packaging/**" = ["S603", "S607"]

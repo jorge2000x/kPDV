@@ -20,7 +20,8 @@ from src.domain import validacao_fiscal
 from src.domain.contingencia import NotaCancelamentoInfo, pode_cancelar
 from src.domain.pagamento import Pagamento
 from src.domain.rejeicoes import enriquecer_motivo, traduzir_rejeicao
-from src.services import certificate_store, danfe_layout, escpos_layout as lay
+from src.services import certificate_store, danfe_layout
+from src.services import escpos_layout as lay
 from src.services.fiscal_uf import UFS, endpoint_autorizador, obter_uf_config
 from src.services.fiscal_worker import montar_url_qr_contingencia
 
@@ -35,6 +36,7 @@ def conn(tmp_path, monkeypatch):
 
 
 # ---------- UF config (SP referência + PE/PB) ----------
+
 
 def test_ufs_sp_pe_pb_configuradas():
     assert set(UFS) == {"SP", "PE", "PB"}
@@ -72,12 +74,13 @@ def test_janela_cancelamento_por_uf():
 
 # ---------- Rejeições ----------
 
+
 def test_rejeicoes_traduzidas_para_acao():
     texto = traduzir_rejeicao("236", "Rejeicao: divergencia de vProd")
     assert "236" in texto or "divergencia" in texto.lower()
     assert "ação:" in texto and "preços" in texto
     assert enriquecer_motivo("9999", "Erro qualquer") == "Erro qualquer"
-    assert enriquecer_motivo("204", "") .startswith("Duplicidade")
+    assert enriquecer_motivo("204", "").startswith("Duplicidade")
 
 
 def test_sugerir_tributacao_por_regime():
@@ -90,6 +93,7 @@ def test_sugerir_tributacao_por_regime():
 
 
 # ---------- CSC por ambiente ----------
+
 
 def test_csc_por_ambiente_com_fallback_legado(conn):
     cfg = config_repo.obter(conn)
@@ -106,6 +110,7 @@ def test_csc_por_ambiente_com_fallback_legado(conn):
 
 
 # ---------- Certificado ----------
+
 
 def test_importar_certificado_a1(conn, tmp_path):
     origem = tmp_path / "cert-teste.pfx"
@@ -133,11 +138,21 @@ def _danfe(ambiente=1, contingencia=False, url_qr=None):
     return danfe_layout.danfe_nfce(
         emitente={"razao_social": "Loja Teste", "cnpj": "12345678000190", "ie": "123"},
         nota={"numero": 123, "serie": 1, "ambiente": ambiente, "emitida_em": "19/12/2026 12:00"},
-        itens=[{"codigo": "1", "descricao": "Pizza", "qtd": "1", "unidade": "UN",
-                "valor_unit": "39.90", "valor_total": "39.90"}],
+        itens=[
+            {
+                "codigo": "1",
+                "descricao": "Pizza",
+                "qtd": "1",
+                "unidade": "UN",
+                "valor_unit": "39.90",
+                "valor_total": "39.90",
+            }
+        ],
         pagamentos=[{"forma": "dinheiro", "valor": "39.90", "troco": "0.00"}],
         totais={"vProd": "39.90", "vDesc": "0.00", "vOutro": "0.00", "vNF": "39.90"},
-        chave_acesso=_CHAVE, protocolo="135260000000001", url_qrcode=url_qr,
+        chave_acesso=_CHAVE,
+        protocolo="135260000000001",
+        url_qrcode=url_qr,
         contingencia=contingencia,
     )
 
@@ -172,16 +187,11 @@ _XML_ASSINADO = (
 @pytest.mark.parametrize("uf", ["SP", "PE", "PB"])
 def test_qr_contingencia_por_uf(uf):
     payload = {"ambiente": 2, "totais": {"vNF": "39.90"}}
-    url = montar_url_qr_contingencia(
-        _XML_ASSINADO, payload, "000002", "token-secreto", obter_uf_config(uf)
-    )
-    esperado_hash = hashlib.sha1(
-        f"{_CHAVE}000002token-secreto".encode()
-    ).hexdigest().upper()
+    url = montar_url_qr_contingencia(_XML_ASSINADO, payload, "000002", "token-secreto", obter_uf_config(uf))
+    esperado_hash = hashlib.sha1(f"{_CHAVE}000002token-secreto".encode()).hexdigest().upper()
     # Formato pipe NT 2025.001: ?p=chave|2|tpAmb|idCSC|hash|dhEmi|vNF|vICMS|digVal
     esperado = (
-        f"{obter_uf_config(uf).url_qr(2)}?p={_CHAVE}|2|2|000002|{esperado_hash}"
-        f"|20261219120000|39.90|0.00|abcDEF123+/"
+        f"{obter_uf_config(uf).url_qr(2)}?p={_CHAVE}|2|2|000002|{esperado_hash}|20261219120000|39.90|0.00|abcDEF123+/"
     )
     assert url == esperado
 
@@ -189,25 +199,52 @@ def test_qr_contingencia_por_uf(uf):
 def test_pagamento_card_grupo_e_pix_estatico():
     from src.domain.fiscal_payload import montar_payload
     from src.domain.totais import ItemCalc
-    emitente = {"razao_social": "Loja", "cnpj": "12345678000190", "ie": "1",
-                "crt": 1, "uf": "PE", "codigo_municipio": "2611606"}
-    produto = {"nome": "Pizza", "codigo": "1", "ean": "SEM GTIN", "ncm": "21069090",
-               "cfop": "5102", "unidade": "UN", "csosn_ou_cst": "102"}
+
+    emitente = {
+        "razao_social": "Loja",
+        "cnpj": "12345678000190",
+        "ie": "1",
+        "crt": 1,
+        "uf": "PE",
+        "codigo_municipio": "2611606",
+    }
+    produto = {
+        "nome": "Pizza",
+        "codigo": "1",
+        "ean": "SEM GTIN",
+        "ncm": "21069090",
+        "cfop": "5102",
+        "unidade": "UN",
+        "csosn_ou_cst": "102",
+    }
     payload = montar_payload(
-        emitente=emitente, numero=1, serie=1, ambiente=2,
-        itens_calc=[ItemCalc(qtd=Decimal(1), preco_unit=3990)], produtos=[produto],
-        pagamentos=[Pagamento("credito", 3990, bandeira="Visa", autorizacao="AUTH9",
-                              parcelas=2, instituicao_cnpj="12.345.678/0001-90")],
+        emitente=emitente,
+        numero=1,
+        serie=1,
+        ambiente=2,
+        itens_calc=[ItemCalc(qtd=Decimal(1), preco_unit=3990)],
+        produtos=[produto],
+        pagamentos=[
+            Pagamento(
+                "credito", 3990, bandeira="Visa", autorizacao="AUTH9", parcelas=2, instituicao_cnpj="12.345.678/0001-90"
+            )
+        ],
     )
     d = payload.to_dict()
     assert d["pagamentos"][0]["tpIntegra"] == 1
     assert d["pagamentos"][0]["card"] == {
-        "CNPJ": "12345678000190", "tBand": "01", "cAut": "AUTH9",
+        "CNPJ": "12345678000190",
+        "tBand": "01",
+        "cAut": "AUTH9",
     }
 
     payload_pix = montar_payload(
-        emitente=emitente, numero=2, serie=1, ambiente=2,
-        itens_calc=[ItemCalc(qtd=Decimal(1), preco_unit=3990)], produtos=[produto],
+        emitente=emitente,
+        numero=2,
+        serie=1,
+        ambiente=2,
+        itens_calc=[ItemCalc(qtd=Decimal(1), preco_unit=3990)],
+        produtos=[produto],
         pagamentos=[Pagamento("pix_estatico", 3990)],
     )
     d2 = payload_pix.to_dict()
@@ -224,13 +261,12 @@ def test_codigo_barras_code128():
 
 # ---------- Fechamento sem espera de rede (P-4/M5): < 3 s local ----------
 
+
 def test_fechamento_local_sem_esperar_rede(conn):
     uid = usuarios_repo.criar(conn, "Caixa", "caixa1", "senha-caixa", "caixa")
     turno = caixa_repo.abrir_turno(conn, uid, 0)
     cat = produtos_repo.criar_categoria(conn, "Pizzas", 1, "cozinha")
-    pid_prod = produtos_repo.criar_produto(
-        conn, cat, "Pizza M5", 3990, "21069090", "102", codigo_interno="M5-1"
-    )
+    pid_prod = produtos_repo.criar_produto(conn, cat, "Pizza M5", 3990, "21069090", "102", codigo_interno="M5-1")
     pid = pedidos_repo.abrir_pedido(conn, "balcao", turno)
     pedidos_repo.adicionar_item(conn, pid, pid_prod, Decimal(1), 3990)
     pedidos_repo.recalcular(conn, pid)

@@ -90,9 +90,24 @@ def criar(
             inscricao_estadual, telefone, email, cep, logradouro, numero,
             complemento, bairro, municipio, codigo_municipio_ibge, uf)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        (tipo, doc, nome_razao_social.strip(), nome_fantasia, indicador_ie,
-         inscricao_estadual, telefone, email, cep, logradouro, numero,
-         complemento, bairro, municipio, codigo_municipio_ibge, uf),
+        (
+            tipo,
+            doc,
+            nome_razao_social.strip(),
+            nome_fantasia,
+            indicador_ie,
+            inscricao_estadual,
+            telefone,
+            email,
+            cep,
+            logradouro,
+            numero,
+            complemento,
+            bairro,
+            municipio,
+            codigo_municipio_ibge,
+            uf,
+        ),
     )
     row = conn.execute("SELECT * FROM clientes WHERE id = ?", (cursor.lastrowid,)).fetchone()
     return _row_para_cliente(row)
@@ -105,9 +120,7 @@ def buscar_por_documento(conn: sqlite3.Connection, cpf_cnpj: str) -> Cliente | N
 
 
 def listar(conn: sqlite3.Connection, limite: int = 100) -> list[Cliente]:
-    rows = conn.execute(
-        "SELECT * FROM clientes ORDER BY nome_razao_social LIMIT ?", (limite,)
-    ).fetchall()
+    rows = conn.execute("SELECT * FROM clientes ORDER BY nome_razao_social LIMIT ?", (limite,)).fetchall()
     return [_row_para_cliente(r) for r in rows]
 
 
@@ -120,9 +133,22 @@ def buscar_por_nome(conn: sqlite3.Connection, termo: str, limite: int = 20) -> l
 
 
 _CAMPOS_ATUALIZAVEIS = {
-    "tipo", "cpf_cnpj", "nome_razao_social", "nome_fantasia", "indicador_ie",
-    "inscricao_estadual", "telefone", "email", "cep", "logradouro", "numero",
-    "complemento", "bairro", "municipio", "codigo_municipio_ibge", "uf",
+    "tipo",
+    "cpf_cnpj",
+    "nome_razao_social",
+    "nome_fantasia",
+    "indicador_ie",
+    "inscricao_estadual",
+    "telefone",
+    "email",
+    "cep",
+    "logradouro",
+    "numero",
+    "complemento",
+    "bairro",
+    "municipio",
+    "codigo_municipio_ibge",
+    "uf",
 }
 
 
@@ -137,7 +163,7 @@ def atualizar(
     if invalidos:
         raise ValidationError(f"campos inválidos para atualizar: {sorted(invalidos)}")
     sets = ", ".join(f"{k} = ?" for k in campos)
-    valores = list(campos.values()) + [cliente_id]
+    valores = [*list(campos.values()), cliente_id]
     conn.execute(f"UPDATE clientes SET {sets} WHERE id = ?", valores)
     row = conn.execute("SELECT * FROM clientes WHERE id = ?", (cliente_id,)).fetchone()
     if row is None:

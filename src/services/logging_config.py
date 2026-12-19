@@ -12,10 +12,13 @@ from pathlib import Path
 from src import config
 
 _Padroes = [
-    (re.compile(
-        r"(senha\w*|password\w*|pwd|token\w*|csc[_-]?(?:token|id)|secret\w*)([\"\s:=]+)([^\s,\"}\]]+)",
-        re.IGNORECASE,
-    ), r"\1\2***MASKED***"),
+    (
+        re.compile(
+            r"(senha\w*|password\w*|pwd|token\w*|csc[_-]?(?:token|id)|secret\w*)([\"\s:=]+)([^\s,\"}\]]+)",
+            re.IGNORECASE,
+        ),
+        r"\1\2***MASKED***",
+    ),
     (re.compile(r"([A-Fa-f0-9]{40,})"), "***CHAVE***"),  # chaves de acesso NF-e
     (re.compile(r"\.pfx\b"), "***.pfx***"),
 ]
@@ -38,12 +41,7 @@ def configurar(diretorio_log: Path | None = None, nivel: str | None = None) -> l
     diretorio_log = diretorio_log or config.log_dir()
     diretorio_log.mkdir(parents=True, exist_ok=True)
     # Precedência: argumento > variável de ambiente > TOML [log] nivel > INFO.
-    nivel = (
-        nivel
-        or __import__("os").environ.get("KPDV_LOG_LEVEL")
-        or config.obter_config("log.nivel")
-        or "INFO"
-    )
+    nivel = nivel or __import__("os").environ.get("KPDV_LOG_LEVEL") or config.obter_config("log.nivel") or "INFO"
 
     logger = logging.getLogger("kpdv")
     logger.setLevel(getattr(logging, nivel.upper(), logging.INFO))
@@ -53,12 +51,12 @@ def configurar(diretorio_log: Path | None = None, nivel: str | None = None) -> l
         return logger
 
     handler = logging.handlers.RotatingFileHandler(
-        diretorio_log / "kpdv.log", maxBytes=5 * 1024 * 1024, backupCount=5,
+        diretorio_log / "kpdv.log",
+        maxBytes=5 * 1024 * 1024,
+        backupCount=5,
         encoding="utf-8",
     )
-    formatter = logging.Formatter(
-        "%(asctime)s %(levelname)s %(name)s: %(message)s"
-    )
+    formatter = logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
     handler.setFormatter(formatter)
     handler.addFilter(FiltroSegredos())
     logger.addHandler(handler)
@@ -74,8 +72,9 @@ def configurar(diretorio_log: Path | None = None, nivel: str | None = None) -> l
     def _notificar_ui(type_, value, tb):
         try:
             from src.controllers.erro_global import notificar_excecao
+
             notificar_excecao(type_, value, tb)
-        except Exception:  # noqa: BLE001 — hook de erro nunca pode explodir
+        except Exception:
             pass
 
     def excepthook(type_, value, traceback):
@@ -85,8 +84,7 @@ def configurar(diretorio_log: Path | None = None, nivel: str | None = None) -> l
     sys.excepthook = excepthook
 
     def thread_excepthook(args):
-        logger.critical("Exceção não tratada em thread",
-                        exc_info=(args.exc_type, args.exc_value, args.exc_traceback))
+        logger.critical("Exceção não tratada em thread", exc_info=(args.exc_type, args.exc_value, args.exc_traceback))
         _notificar_ui(args.exc_type, args.exc_value, args.exc_traceback)
 
     threading.excepthook = thread_excepthook

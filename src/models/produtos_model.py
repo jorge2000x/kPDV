@@ -222,8 +222,14 @@ class ProdutosModel(QAbstractListModel):
         # 1. Busca exata por codigo_barras ou codigo_interno
         p = produtos_repo.por_codigo_barras(self._conn, codigo_limpo or codigo)
         if p is not None:
-            return {"produtoId": p.id, "nome": p.nome, "precoCentavos": p.preco_centavos,
-                    "unidade": p.unidade, "qtd": 1, "categoriaId": p.categoria_id}
+            return {
+                "produtoId": p.id,
+                "nome": p.nome,
+                "precoCentavos": p.preco_centavos,
+                "unidade": p.unidade,
+                "qtd": 1,
+                "categoriaId": p.categoria_id,
+            }
 
         # 2. EAN-13 de balança (inicia com '2', 13 dígitos)
         if len(codigo_limpo) == 13 and codigo_limpo.startswith("2"):
@@ -237,8 +243,11 @@ class ProdutosModel(QAbstractListModel):
                 if produtos:
                     prod = produtos[0]
                     return {
-                        "produtoId": prod.id, "nome": prod.nome,
-                        "precoCentavos": preco_total, "unidade": "KG", "qtd": peso,
+                        "produtoId": prod.id,
+                        "nome": prod.nome,
+                        "precoCentavos": preco_total,
+                        "unidade": "KG",
+                        "qtd": peso,
                         "categoriaId": prod.categoria_id,
                     }
             except (ValueError, IndexError):
@@ -249,18 +258,26 @@ class ProdutosModel(QAbstractListModel):
             resultados = produtos_repo.buscar_produtos(self._conn, codigo, limite=2)
             if len(resultados) == 1:
                 prod = resultados[0]
-                return {"produtoId": prod.id, "nome": prod.nome,
-                        "precoCentavos": prod.preco_centavos,
-                        "unidade": prod.unidade, "qtd": 1,
-                        "categoriaId": prod.categoria_id}
+                return {
+                    "produtoId": prod.id,
+                    "nome": prod.nome,
+                    "precoCentavos": prod.preco_centavos,
+                    "unidade": prod.unidade,
+                    "qtd": 1,
+                    "categoriaId": prod.categoria_id,
+                }
 
         # 4. Fallback: busca nos itens atualmente filtrados
         for item in self._itens:
             if item.codigo_interno == codigo:
-                return {"produtoId": item.id, "nome": item.nome,
-                        "precoCentavos": item.preco_centavos,
-                        "unidade": item.unidade, "qtd": 1,
-                        "categoriaId": item.categoria_id}
+                return {
+                    "produtoId": item.id,
+                    "nome": item.nome,
+                    "precoCentavos": item.preco_centavos,
+                    "unidade": item.unidade,
+                    "qtd": 1,
+                    "categoriaId": item.categoria_id,
+                }
         return None
 
     @Slot(result="QVariant")
@@ -268,9 +285,7 @@ class ProdutosModel(QAbstractListModel):
         """Retorna lista de categorias para filtro na tela de venda."""
         if not self._conn:
             return []
-        rows = self._conn.execute(
-            "SELECT id, nome FROM categorias ORDER BY ordem, nome"
-        ).fetchall()
+        rows = self._conn.execute("SELECT id, nome FROM categorias ORDER BY ordem, nome").fetchall()
         cats = [{"id": 0, "nome": "Todas"}]
         for r in rows:
             cats.append({"id": r["id"], "nome": r["nome"]})
@@ -292,7 +307,8 @@ class ProdutosModel(QAbstractListModel):
         self.beginResetModel()
         if self._busca:
             self._itens = produtos_repo.buscar_produtos(
-                self._conn, self._busca,
+                self._conn,
+                self._busca,
                 categoria_id=self._categoria_id or None,
             )
         else:

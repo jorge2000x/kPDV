@@ -35,8 +35,9 @@ class NotaFiscal:
     ultima_tentativa_em: str | None = None
 
 
-def criar_pendente(conn: sqlite3.Connection, pedido_id: int, serie: int, numero: int,
-                   ambiente: int, tipo_emissao: int = 1) -> int:
+def criar_pendente(
+    conn: sqlite3.Connection, pedido_id: int, serie: int, numero: int, ambiente: int, tipo_emissao: int = 1
+) -> int:
     """Cria registro de nota pendente (transação A do plano 08).
 
     O número é reservado ANTES da chamada de rede — a nota existe antes de emitir.
@@ -65,8 +66,7 @@ def obter_nota_por_pedido(conn: sqlite3.Connection, pedido_id: int) -> NotaFisca
     return _row_para_nota(row) if row else None
 
 
-def listar_notas(conn: sqlite3.Connection, status: str | None = None,
-                  limite: int = 100) -> list[NotaFiscal]:
+def listar_notas(conn: sqlite3.Connection, status: str | None = None, limite: int = 100) -> list[NotaFiscal]:
     sql = "SELECT * FROM notas_fiscais"
     params: list = []
     if status:
@@ -77,9 +77,15 @@ def listar_notas(conn: sqlite3.Connection, status: str | None = None,
     return [_row_para_nota(r) for r in conn.execute(sql, params)]
 
 
-def atualizar_autorizada(conn: sqlite3.Connection, nota_id: int, chave_acesso: str,
-                          protocolo: str, url_qrcode: str | None, caminho_xml: str,
-                          autorizada_em: str | None = None) -> None:
+def atualizar_autorizada(
+    conn: sqlite3.Connection,
+    nota_id: int,
+    chave_acesso: str,
+    protocolo: str,
+    url_qrcode: str | None,
+    caminho_xml: str,
+    autorizada_em: str | None = None,
+) -> None:
     with transaction(conn):
         conn.execute(
             """UPDATE notas_fiscais SET status = 'autorizada', chave_acesso = ?,
@@ -108,8 +114,7 @@ def atualizar_rejeitada(conn: sqlite3.Connection, nota_id: int, cstat: str, moti
         )
 
 
-def atualizar_contingencia(conn: sqlite3.Connection, nota_id: int, chave_acesso: str,
-                            caminho_xml: str) -> None:
+def atualizar_contingencia(conn: sqlite3.Connection, nota_id: int, chave_acesso: str, caminho_xml: str) -> None:
     with transaction(conn):
         conn.execute(
             """UPDATE notas_fiscais SET status = 'contingencia', chave_acesso = ?,
@@ -132,21 +137,22 @@ def incrementar_tentativa(conn: sqlite3.Connection, nota_id: int) -> None:
 def notas_pendentes_reconciliar(conn: sqlite3.Connection) -> list[NotaFiscal]:
     """Notas 'pendente' que podem ter sido autorizadas antes de um crash.
     Devem ser consultadas na SEFAZ antes de reenviar (idempotência)."""
-    rows = conn.execute(
-        "SELECT * FROM notas_fiscais WHERE status = 'pendente' ORDER BY id"
-    ).fetchall()
+    rows = conn.execute("SELECT * FROM notas_fiscais WHERE status = 'pendente' ORDER BY id").fetchall()
     return [_row_para_nota(r) for r in rows]
 
 
 def notas_contingencia_para_reenviar(conn: sqlite3.Connection) -> list[NotaFiscal]:
-    rows = conn.execute(
-        "SELECT * FROM notas_fiscais WHERE status = 'contingencia' ORDER BY id"
-    ).fetchall()
+    rows = conn.execute("SELECT * FROM notas_fiscais WHERE status = 'contingencia' ORDER BY id").fetchall()
     return [_row_para_nota(r) for r in rows]
 
 
-def cancelar_nota(conn: sqlite3.Connection, nota_id: int, justificativa: str,
-                   protocolo_cancelamento: str, caminho_xml_cancelamento: str) -> None:
+def cancelar_nota(
+    conn: sqlite3.Connection,
+    nota_id: int,
+    justificativa: str,
+    protocolo_cancelamento: str,
+    caminho_xml_cancelamento: str,
+) -> None:
     nota = obter_nota(conn, nota_id)
     if nota.status not in ("autorizada", "contingencia"):
         raise StateError(f"nota está {nota.status}, não pode ser cancelada")
@@ -159,13 +165,18 @@ def cancelar_nota(conn: sqlite3.Connection, nota_id: int, justificativa: str,
         )
 
 
-def inutilizar_numeracao(conn: sqlite3.Connection, serie: int, numero_inicial: int,
-                          numero_final: int, ambiente: int, justificativa: str,
-                          protocolo: str | None = None, caminho_xml: str | None = None) -> int:
+def inutilizar_numeracao(
+    conn: sqlite3.Connection,
+    serie: int,
+    numero_inicial: int,
+    numero_final: int,
+    ambiente: int,
+    justificativa: str,
+    protocolo: str | None = None,
+    caminho_xml: str | None = None,
+) -> int:
     if numero_inicial < 1 or numero_final < numero_inicial:
-        raise RegraDeNegocioError(
-            f"faixa de inutilização inválida: {numero_inicial}–{numero_final}"
-        )
+        raise RegraDeNegocioError(f"faixa de inutilização inválida: {numero_inicial}–{numero_final}")
     with transaction(conn):
         sobreposta = conn.execute(
             """SELECT 1 FROM inutilizacoes
@@ -174,9 +185,7 @@ def inutilizar_numeracao(conn: sqlite3.Connection, serie: int, numero_inicial: i
             (serie, ambiente, numero_final, numero_inicial),
         ).fetchone()
         if sobreposta is not None:
-            raise RegraDeNegocioError(
-                f"faixa {numero_inicial}–{numero_final} já inutilizada (série {serie})"
-            )
+            raise RegraDeNegocioError(f"faixa {numero_inicial}–{numero_final} já inutilizada (série {serie})")
         cur = conn.execute(
             """INSERT INTO inutilizacoes (serie, numero_inicial, numero_final, ambiente,
                justificativa, protocolo, caminho_xml) VALUES (?, ?, ?, ?, ?, ?, ?)""",
@@ -195,12 +204,20 @@ def inutilizar_numeracao(conn: sqlite3.Connection, serie: int, numero_inicial: i
 def _row_para_nota(row: sqlite3.Row) -> NotaFiscal:
     keys = row.keys()
     return NotaFiscal(
-        id=row["id"], pedido_id=row["pedido_id"], modelo=row["modelo"],
-        serie=row["serie"], numero=row["numero"], ambiente=row["ambiente"],
-        tipo_emissao=row["tipo_emissao"], status=row["status"],
-        chave_acesso=row["chave_acesso"], protocolo=row["protocolo"],
-        codigo_status_sefaz=row["codigo_status_sefaz"], motivo_sefaz=row["motivo_sefaz"],
-        url_qrcode=row["url_qrcode"], caminho_xml=row["caminho_xml"],
+        id=row["id"],
+        pedido_id=row["pedido_id"],
+        modelo=row["modelo"],
+        serie=row["serie"],
+        numero=row["numero"],
+        ambiente=row["ambiente"],
+        tipo_emissao=row["tipo_emissao"],
+        status=row["status"],
+        chave_acesso=row["chave_acesso"],
+        protocolo=row["protocolo"],
+        codigo_status_sefaz=row["codigo_status_sefaz"],
+        motivo_sefaz=row["motivo_sefaz"],
+        url_qrcode=row["url_qrcode"],
+        caminho_xml=row["caminho_xml"],
         emitida_em=row["emitida_em"],
         autorizada_em=row["autorizada_em"] if "autorizada_em" in keys else None,
         cancelada_em=row["cancelada_em"] if "cancelada_em" in keys else None,
