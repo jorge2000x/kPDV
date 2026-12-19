@@ -83,8 +83,8 @@ jobs:
           chmod +x kPDV-x86_64.AppImage
           export QT_QPA_PLATFORM=offscreen APPIMAGE_EXTRACT_AND_RUN=1
           export KPDV_DATA_DIR="$PWD/dados-teste"
-          timeout 40 ./kPDV-x86_64.AppImage > log.txt 2>&1
-          rc=$?
+          rc=0
+          timeout 40 ./kPDV-x86_64.AppImage > log.txt 2>&1 || rc=$?
           tail -40 log.txt
           if grep -qE "is not installed|failed to load component|cannot be loaded" log.txt; then
             echo "FALHA: erro de QML/módulo no AppImage"
