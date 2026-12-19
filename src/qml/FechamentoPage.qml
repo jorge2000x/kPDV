@@ -9,10 +9,6 @@ Kirigami.ScrollablePage {
     id: page
     title: "Fechamento"
 
-    property var carrinhoModel: null
-    property var pdvController: null
-    property var configController: null
-
     property var pagamentos: []
 
     // Parser monetário brasileiro (suporta múltiplos pontos de milhar)
@@ -23,8 +19,7 @@ Kirigami.ScrollablePage {
     }
 
     function fecharEEmitir() {
-        if (!page.carrinhoModel) return
-        var total = page.carrinhoModel.totalCentavos
+        var total = carrinhoModel.totalCentavos
         var somado = 0
         for (var i = 0; i < page.pagamentos.length; i++) {
             somado += page.pagamentos[i].valor
@@ -35,14 +30,7 @@ Kirigami.ScrollablePage {
             return
         }
         erroMsg.visible = false
-        if (page.pdvController) page.pdvController.fecharEEmitir(page.pagamentos)
-    }
-
-    // Reset ao abrir nova venda
-    onPedidosChanged: {
-        if (page.carrinhoModel && page.carrinhoModel.pedidoId !== undefined) {
-            // Limpa estado quando muda de pedido
-        }
+        pdvController.fecharEEmitir(page.pagamentos)
     }
 
     Component.onCompleted: {
@@ -73,7 +61,7 @@ Kirigami.ScrollablePage {
                     Layout.alignment: Qt.AlignHCenter
                 }
                 QQC2.Label {
-                    text: page.carrinhoModel ? page.carrinhoModel.totalTexto : "R$ 0,00"
+                    text: carrinhoModel.totalTexto
                     font.bold: true
                     font.pixelSize: Kirigami.Units.gridUnit * 2.5
                     color: Kirigami.Theme.highlightColor
@@ -89,10 +77,8 @@ Kirigami.ScrollablePage {
 
             FormCard.FormSwitchDelegate {
                 text: "Taxa de serviço (10%)"
-                checked: page.carrinhoModel && page.carrinhoModel.taxaServicoCentavos > 0
-                onToggled: {
-                    if (page.carrinhoModel) page.carrinhoModel.alternarTaxaServico(checked)
-                }
+                checked: carrinhoModel.taxaServicoCentavos > 0
+                onToggled: carrinhoModel.alternarTaxaServico(checked)
             }
 
             FormCard.FormTextFieldDelegate {
@@ -102,7 +88,7 @@ Kirigami.ScrollablePage {
                 inputMethodHints: Qt.ImhFormattedNumbersOnly
                 onAccepted: {
                     var valor = page.parseCentavos(text)
-                    if (page.carrinhoModel) page.carrinhoModel.definirDescontoTotal(valor)
+                    carrinhoModel.definirDescontoTotal(valor)
                 }
             }
         }
@@ -117,9 +103,7 @@ Kirigami.ScrollablePage {
                 label: "CPF/CNPJ na nota"
                 placeholderText: "Opcional (obrigatório acima de R$ 500)"
                 inputMethodHints: Qt.ImhDigitsOnly
-                onAccepted: {
-                    if (page.pdvController) page.pdvController.definirCpf(text)
-                }
+                onAccepted: pdvController.definirCpf(text)
             }
         }
 
@@ -182,8 +166,7 @@ Kirigami.ScrollablePage {
                     text: "Calcular"
                     icon.name: "view-list-text"
                     onClicked: {
-                        if (!page.carrinhoModel) return
-                        var total = page.carrinhoModel.totalCentavos
+                        var total = carrinhoModel.totalCentavos
                         var n = pessoasSpin.value
                         var base = Math.floor(total / n)
                         var resto = total % n

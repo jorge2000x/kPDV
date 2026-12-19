@@ -8,9 +8,6 @@ Kirigami.ScrollablePage {
     id: page
     title: "Mesas"
 
-    property var mesasModel: null
-    property var pdvController: null
-
     Kirigami.InlineMessage {
         id: erroMsg
         visible: false
@@ -26,7 +23,7 @@ Kirigami.ScrollablePage {
         anchors.margins: Kirigami.Units.largeSpacing
         cellWidth: width / 4
         cellHeight: Kirigami.Units.gridUnit * 8
-        model: page.mesasModel
+        model: mesasModel
         cacheBuffer: 200
 
         delegate: Kirigami.Card {
@@ -85,10 +82,8 @@ Kirigami.ScrollablePage {
 
             onClicked: {
                 if (model.status === "livre" || model.status === "ocupada") {
-                    if (page.pdvController) {
-                        page.pdvController.abrirMesa(model.mesaId)
-                        applicationWindow().irPara("VendaPage.qml")
-                    }
+                    pdvController.abrirMesa(model.mesaId)
+                    applicationWindow().irPara("VendaPage.qml")
                 }
             }
         }
@@ -100,10 +95,8 @@ Kirigami.ScrollablePage {
             text: "Venda rápida (F2)"
             icon.name: "shoppingcart"
             onTriggered: {
-                if (page.pdvController) {
-                    page.pdvController.novaVendaBalcao()
-                    applicationWindow().irPara("VendaPage.qml")
-                }
+                pdvController.novaVendaBalcao()
+                applicationWindow().irPara("VendaPage.qml")
             }
         }
     ]

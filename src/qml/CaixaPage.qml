@@ -9,8 +9,6 @@ Kirigami.ScrollablePage {
     id: page
     title: "Caixa"
 
-    property var caixaController: null
-
     Kirigami.InlineMessage {
         id: erroMsg
         visible: false
@@ -28,7 +26,7 @@ Kirigami.ScrollablePage {
         // Blocco de abertura de turno (visível quando caixa fechado)
         Kirigami.Card {
             Layout.fillWidth: true
-            visible: !(page.caixaController && page.caixaController.turnoAberto)
+            visible: !caixaController.turnoAberto
             contentItem: ColumnLayout {
                 QQC2.Label {
                     text: "Abrir turno de caixa"
@@ -50,9 +48,7 @@ Kirigami.ScrollablePage {
                     onClicked: {
                         var texto = fundoInicialField.text.replace(/\./g, "").replace(",", ".")
                         var valor = Math.round(parseFloat(texto || "0") * 100)
-                        if (page.caixaController) {
-                            page.caixaController.abrirTurno(0, valor)
-                        }
+                        caixaController.abrirTurno(0, valor)
                     }
                 }
             }
@@ -63,17 +59,17 @@ Kirigami.ScrollablePage {
             Layout.fillWidth: true
             contentItem: ColumnLayout {
                 QQC2.Label {
-                    text: page.caixaController && page.caixaController.turnoAberto ? "Turno ABERTO" : "Turno FECHADO"
+                    text: caixaController.turnoAberto ? "Turno ABERTO" : "Turno FECHADO"
                     font.bold: true
                     font.pixelSize: Kirigami.Units.gridUnit * 1.5
-                    color: page.caixaController && page.caixaController.turnoAberto
+                    color: caixaController.turnoAberto
                         ? Kirigami.Theme.positiveTextColor : Kirigami.Theme.negativeTextColor
                     Layout.alignment: Qt.AlignHCenter
                 }
 
                 QQC2.Label {
-                    visible: page.caixaController && page.caixaController.turnoAberto
-                    text: "Dinheiro esperado: " + (page.caixaController ? page.caixaController.dinheiroEsperadoTexto : "R$ 0,00")
+                    visible: caixaController.turnoAberto
+                    text: "Dinheiro esperado: " + caixaController.dinheiroEsperadoTexto
                     font.pixelSize: Kirigami.Units.gridUnit * 1.2
                     Layout.alignment: Qt.AlignHCenter
                 }
@@ -83,13 +79,13 @@ Kirigami.ScrollablePage {
         // Resumo do turno
         FormCard.FormCard {
             Layout.fillWidth: true
-            visible: page.caixaController && page.caixaController.turnoAberto
+            visible: caixaController.turnoAberto
             title: "Resumo do turno"
 
-            FormCard.FormTextDelegate { text: "Vendas em dinheiro"; description: page.caixaController ? page.caixaController.vendasDinheiroTexto : "" }
-            FormCard.FormTextDelegate { text: "Vendas em cartão"; description: page.caixaController ? page.caixaController.vendasCartaoTexto : "" }
-            FormCard.FormTextDelegate { text: "Vendas em Pix"; description: page.caixaController ? page.caixaController.vendasPixTexto : "" }
-            FormCard.FormTextDelegate { text: "Dinheiro esperado em caixa"; description: page.caixaController ? page.caixaController.dinheiroEsperadoTexto : "" }
+            FormCard.FormTextDelegate { text: "Vendas em dinheiro"; description: caixaController.vendasDinheiroTexto }
+            FormCard.FormTextDelegate { text: "Vendas em cartão"; description: caixaController.vendasCartaoTexto }
+            FormCard.FormTextDelegate { text: "Vendas em Pix"; description: caixaController.vendasPixTexto }
+            FormCard.FormTextDelegate { text: "Dinheiro esperado em caixa"; description: caixaController.dinheiroEsperadoTexto }
         }
 
         // Ações de turno
@@ -105,7 +101,7 @@ Kirigami.ScrollablePage {
                     text: "Sangria"
                     icon.name: "list-remove"
                     Layout.fillWidth: true
-                    enabled: page.caixaController && page.caixaController.turnoAberto
+                    enabled: caixaController.turnoAberto
                     onClicked: sangriaDialog.open()
                 }
 
@@ -113,7 +109,7 @@ Kirigami.ScrollablePage {
                     text: "Suprimento"
                     icon.name: "list-add"
                     Layout.fillWidth: true
-                    enabled: page.caixaController && page.caixaController.turnoAberto
+                    enabled: caixaController.turnoAberto
                     onClicked: suprimentoDialog.open()
                 }
             }
@@ -123,7 +119,7 @@ Kirigami.ScrollablePage {
         FormCard.FormCard {
             Layout.fillWidth: true
             title: "Fechamento"
-            visible: page.caixaController && page.caixaController.turnoAberto
+            visible: caixaController.turnoAberto
 
             FormCard.FormTextFieldDelegate {
                 id: contadosField
@@ -146,9 +142,9 @@ Kirigami.ScrollablePage {
                 onClicked: {
                     var texto = contadosField.text.replace(".", "").replace(",", ".")
                     var valor = Math.round(parseFloat(texto || "0") * 100)
-                    if (page.caixaController && page.caixaController.turnoAtualId) {
-                        page.caixaController.fecharTurno(
-                            page.caixaController.turnoAtualId, 1, valor, obsField.text
+                    if (caixaController.turnoAtualId) {
+                        caixaController.fecharTurno(
+                            caixaController.turnoAtualId, 1, valor, obsField.text
                         )
                     }
                 }
@@ -166,9 +162,9 @@ Kirigami.ScrollablePage {
         onAccepted: {
             var texto = valorSangria.text.replace(".", "").replace(",", ".")
             var valor = Math.round(parseFloat(texto || "0") * 100)
-            if (page.caixaController && page.caixaController.turnoAtualId && valor > 0) {
-                page.caixaController.registrarSangria(
-                    page.caixaController.turnoAtualId, valor, motivoSangria.text
+            if (caixaController.turnoAtualId && valor > 0) {
+                caixaController.registrarSangria(
+                    caixaController.turnoAtualId, valor, motivoSangria.text
                 )
             }
         }
@@ -189,9 +185,9 @@ Kirigami.ScrollablePage {
         onAccepted: {
             var texto = valorSuprimento.text.replace(".", "").replace(",", ".")
             var valor = Math.round(parseFloat(texto || "0") * 100)
-            if (page.caixaController && page.caixaController.turnoAtualId && valor > 0) {
-                page.caixaController.registrarSuprimento(
-                    page.caixaController.turnoAtualId, valor, motivoSuprimento.text
+            if (caixaController.turnoAtualId && valor > 0) {
+                caixaController.registrarSuprimento(
+                    caixaController.turnoAtualId, valor, motivoSuprimento.text
                 )
             }
         }

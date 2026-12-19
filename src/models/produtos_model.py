@@ -132,6 +132,19 @@ class ProdutosModel(QAbstractListModel):
                         "precoCentavos": item.preco_centavos}
         return None
 
+    @Slot(result="QVariant")
+    def listarCategorias(self):
+        """Retorna lista de categorias para filtro na tela de venda."""
+        if not self._conn:
+            return []
+        rows = self._conn.execute(
+            "SELECT id, nome FROM categorias ORDER BY ordem, nome"
+        ).fetchall()
+        cats = [{"id": 0, "nome": "Todas"}]
+        for r in rows:
+            cats.append({"id": r["id"], "nome": r["nome"]})
+        return cats
+
     @Slot()
     def refresh(self):
         self._recarregar()

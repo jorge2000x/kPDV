@@ -9,11 +9,6 @@ Kirigami.ScrollablePage {
     id: page
     title: "Venda"
 
-    property var produtosModel: null
-    property var carrinhoModel: null
-    property var pdvController: null
-    property var conn: null
-
     property var categorias: []
     property int categoriaSelecionada: 0  // 0 = todas
 
@@ -21,20 +16,9 @@ Kirigami.ScrollablePage {
         searchField.forceActiveFocus()
     }
 
-    function carregarCategorias() {
-        // Carrega categorias do banco
-        if (page.conn) {
-            var stmt = page.conn.prepare("SELECT id, nome FROM categorias ORDER BY ordem, nome")
-            var cats = [{ id: 0, nome: "Todas" }]
-            for (var row = stmt.execute(); row; row = stmt.execute()) {
-                cats.push({ id: row.values[0], nome: row.values[1] })
-            }
-            stmt.finish()
-            page.categorias = cats
-        }
+    Component.onCompleted: {
+        categorias = produtosModel.listarCategorias()
     }
-
-    Component.onCompleted: page.carregarCategorias()
 
     Kirigami.InlineMessage {
         id: erroMsg
@@ -60,16 +44,14 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 placeholderText: "Buscar produto (F4)..."
                 onTextChanged: {
-                    if (page.produtosModel) {
-                        page.produtosModel.busca = text
-                        page.produtosModel.categoriaId = page.categoriaSelecionada
-                    }
+                    produtosModel.busca = text
+                    produtosModel.categoriaId = page.categoriaSelecionada
                 }
                 Keys.onReturnPressed: {
-                    if (page.pdvController && text.length > 0 && page.produtosModel) {
-                        var result = page.produtosModel.produtoPorCodigo(text)
-                        if (result && page.carrinhoModel) {
-                            page.carrinhoModel.adicionar(result.produtoId, 1)
+                    if (text.length > 0) {
+                        var result = produtosModel.produtoPorCodigo(text)
+                        if (result) {
+                            carrinhoModel.adicionar(result.produtoId, 1)
                             text = ""
                         }
                     }
@@ -89,7 +71,7 @@ Kirigami.ScrollablePage {
                     checked: page.categoriaSelecionada === modelData.id
                     onClicked: {
                         page.categoriaSelecionada = modelData.id
-                        if (page.produtosModel) page.produtosModel.categoriaId = modelData.id
+                        produtosModel.categoriaId = modelData.id
                     }
                 }
             }
@@ -107,7 +89,7 @@ Kirigami.ScrollablePage {
                 Layout.fillHeight: true
                 cellWidth: width / 3
                 cellHeight: Kirigami.Units.gridUnit * 6
-                model: page.produtosModel
+                model: produtosModel
                 cacheBuffer: 200
                 reuseItems: true
 
@@ -130,9 +112,7 @@ Kirigami.ScrollablePage {
                     }
 
                     onClicked: {
-                        if (page.carrinhoModel) {
-                            page.carrinhoModel.adicionar(model.produtoId, 1)
-                        }
+                        carrinhoModel.adicionar(model.produtoId, 1)
                     }
                 }
             }
@@ -153,7 +133,7 @@ Kirigami.ScrollablePage {
                     id: cartList
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    model: page.carrinhoModel
+                    model: carrinhoModel
                     clip: true
                     reuseItems: true
 
@@ -197,14 +177,14 @@ Kirigami.ScrollablePage {
                                     icon.name: "list-remove"
                                     onClicked: {
                                         var novaQtd = model.qtd - 1
-                                        if (novaQtd <= 0) page.carrinhoModel.remover(index)
-                                        else page.carrinhoModel.alterarQuantidade(index, novaQtd)
+                                        if (novaQtd <= 0) carrinhoModel.remover(index)
+                                        else carrinhoModel.alterarQuantidade(index, novaQtd)
                                     }
                                 }
                                 QQC2.Label { text: model.qtd; Layout.alignment: Qt.AlignHCenter }
                                 QQC2.ToolButton {
                                     icon.name: "list-add"
-                                    onClicked: page.carrinhoModel.alterarQuantidade(index, model.qtd + 1)
+                                    onClicked: carrinhoModel.alterarQuantidade(index, model.qtd + 1)
                                 }
                                 Item { Layout.fillWidth: true }
                                 QQC2.ToolButton {
@@ -217,7 +197,7 @@ Kirigami.ScrollablePage {
                                 }
                                 QQC2.ToolButton {
                                     icon.name: "edit-delete"
-                                    onClicked: page.carrinhoModel.remover(index)
+                                    onClicked: carrinhoModel.remover(index)
                                 }
                             }
                         }
@@ -231,19 +211,19 @@ Kirigami.ScrollablePage {
                     columnSpacing: Kirigami.Units.largeSpacing
 
                     QQC2.Label { text: "Subtotal:" }
-                    QQC2.Label { text: page.carrinhoModel ? page.carrinhoModel.subtotalTexto : "R$ 0,00"; font.bold: true }
+                    QQC2.Label { text: carrinhoModel.subtotalTexto; font.bold: true }
 
                     QQC2.Label { text: "Desconto:" }
-                    QQC2.Label { text: page.carrinhoModel ? page.carrinhoModel.descontoTexto : "R$ 0,00" }
+                    QQC2.Label { text: carrinhoModel.descontoTexto }
 
                     QQC2.Label { text: "Taxa de serviço:" }
-                    QQC2.Label { text: page.carrinhoModel ? page.carrinhoModel.taxaServicoTexto : "R$ 0,00" }
+                    QQC2.Label { text: carrinhoModel.taxaServicoTexto }
 
                     Kirigami.Separator { Layout.columnSpan: 2; Layout.fillWidth: true }
 
                     QQC2.Label { text: "TOTAL:"; font.bold: true; font.pixelSize: Kirigami.Units.gridUnit * 1.2 }
                     QQC2.Label {
-                        text: page.carrinhoModel ? page.carrinhoModel.totalTexto : "R$ 0,00"
+                        text: carrinhoModel.totalTexto
                         font.bold: true
                         font.pixelSize: Kirigami.Units.gridUnit * 1.2
                         color: Kirigami.Theme.highlightColor
@@ -259,9 +239,7 @@ Kirigami.ScrollablePage {
                         text: "Enviar cozinha"
                         icon.name: "document-send"
                         Layout.fillWidth: true
-                        onClicked: {
-                            if (page.pdvController) page.pdvController.enviarParaCozinha()
-                        }
+                        onClicked: pdvController.enviarParaCozinha()
                     }
 
                     QQC2.Button {
@@ -285,14 +263,14 @@ Kirigami.ScrollablePage {
         width: Kirigami.Units.gridUnit * 18
 
         onOpened: {
-            if (page.carrinhoModel && itemIndex >= 0) {
-                obsField.text = page.carrinhoModel.data(page.carrinhoModel.index(itemIndex, 0), 8) || ""
+            if (itemIndex >= 0) {
+                obsField.text = carrinhoModel.data(carrinhoModel.index(itemIndex, 0), 8) || ""
             }
         }
 
         onAccepted: {
-            if (page.carrinhoModel && itemIndex >= 0) {
-                page.carrinhoModel.definirObservacao(itemIndex, obsField.text)
+            if (itemIndex >= 0) {
+                carrinhoModel.definirObservacao(itemIndex, obsField.text)
             }
         }
 
@@ -307,7 +285,7 @@ Kirigami.ScrollablePage {
             }
 
             QQC2.Label { text: "Adicionais:"; font.bold: true; Layout.topMargin: Kirigami.Units.smallSpacing }
-            // Lista de adicionais disponíveis (carregada do banco)
+            // Lista de adicionais (TODO: carregar do banco via controller)
             ListView {
                 id: advList
                 Layout.fillWidth: true
@@ -319,9 +297,8 @@ Kirigami.ScrollablePage {
                 delegate: QQC2.CheckBox {
                     text: model.nome + " (R$ " + (model.preco/100).toFixed(2) + ")"
                     onToggled: {
-                        // Adiciona/remove adicional no item
-                        if (page.carrinhoModel && itemIndex >= 0) {
-                            if (checked) page.carrinhoModel.adicionarAdicional(itemIndex, model.preco)
+                        if (checked && itemIndex >= 0) {
+                            carrinhoModel.adicionarAdicional(itemIndex, model.preco)
                         }
                     }
                 }
