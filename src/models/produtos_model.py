@@ -30,6 +30,10 @@ class ProdutosRoles:
     PrecoTexto = Qt.ItemDataRole.UserRole + 5
     CategoriaId = Qt.ItemDataRole.UserRole + 6
     Unidade = Qt.ItemDataRole.UserRole + 7
+    CustoCentavos = Qt.ItemDataRole.UserRole + 8
+    CustoTexto = Qt.ItemDataRole.UserRole + 9
+    MargemPercentual = Qt.ItemDataRole.UserRole + 10
+    ControlaEstoque = Qt.ItemDataRole.UserRole + 11
 
 
 @QmlElement
@@ -101,6 +105,16 @@ class ProdutosModel(QAbstractListModel):
             return item.categoria_id
         if role == ProdutosRoles.Unidade:
             return item.unidade
+        if role == ProdutosRoles.CustoCentavos:
+            return item.custo_centavos
+        if role == ProdutosRoles.CustoTexto:
+            return formatar_brl(item.custo_centavos)
+        if role == ProdutosRoles.MargemPercentual:
+            if item.preco_centavos > 0 and item.custo_centavos > 0:
+                return round((item.preco_centavos - item.custo_centavos) / item.preco_centavos * 100, 1)
+            return 0.0
+        if role == ProdutosRoles.ControlaEstoque:
+            return item.controla_estoque
         if role == Qt.ItemDataRole.DisplayRole:
             return item.nome
         return None
@@ -114,6 +128,10 @@ class ProdutosModel(QAbstractListModel):
             ProdutosRoles.PrecoTexto: b"precoTexto",
             ProdutosRoles.CategoriaId: b"categoriaId",
             ProdutosRoles.Unidade: b"unidade",
+            ProdutosRoles.CustoCentavos: b"custoCentavos",
+            ProdutosRoles.CustoTexto: b"custoTexto",
+            ProdutosRoles.MargemPercentual: b"margemPercentual",
+            ProdutosRoles.ControlaEstoque: b"controlaEstoque",
         }
 
     # ---------- Slots QML ----------

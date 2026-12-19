@@ -120,3 +120,52 @@ class EstoqueController(QObject):
              "criado_em": m.criado_em}
             for m in movs
         ]
+
+    @Slot(str, int, result="QVariant")
+    def importarXmlCompra(self, caminho_xml: str, usuario_id: int):
+        """Importa XML de NF-e de compra e dá entrada no estoque."""
+        if self._conn is None:
+            return None
+        try:
+            from pathlib import Path
+
+            from src.services import importador_nfe_compra
+            xml_path = Path(caminho_xml)
+            if not xml_path.exists():
+                self.erro.emit(f"Arquivo não encontrado: {caminho_xml}")
+                return None
+            # Carega mapeamentos do fornecedor após parse
+            dados = importador_nfe_compra.parse_xml_nfe(xml_path)
+            mapeamentos = importador_nfe_compra.listar_mapeamentos(
+                self._conn, dados.fornecedor_cnpj
+            )
+            compra_id = importador_nfe_compra.importar_compra(
+                self._conn, xml_path, usuario_id, mapeamentos
+            )
+            self.estoqueAlterado.emit()
+            self.sucesso.emit(f"Compra importada (ID {compra_id})")
+            return {"compra_id": compra_id, "chave": dados.chave_nfe,
+                    "fornecedor": dados.fornecedor_nome,
+                    "valor_total": dados.valor_total_centavos / 100}
+        except (ValidationError, RegraDeNegocioError) as e:
+            self.erro.emit(str(e))
+            return None
+        except Exception as e:  # noqa: BLE001
+            self.erro.emit(f"Falha ao importar XML: {e}")
+            return None
+
+    @Slot(str, str, int, float)
+    def salvarMapeamento(self, fornecedor_cnpj: str, codigo_fornecedor: str,
+                         insumo_id: int, fator_conversao: float):
+        """Salva mapeamento fornecedor_cnpj + cProd -> insumo_id + fator."""
+        if self._conn is None:
+            return
+        try:
+            from src.services import importador_nfe_compra
+            importador_nfe_compra.salvar_mapeamento(
+                self._conn, fornecedor_cnpj, codigo_fornecedor,
+                insumo_id, fator_conversao,
+            )
+            self.sucesso.emit("Mapeamento salvo")
+        except Exception as e:  # noqa: BLE001
+            self.erro.emit(f"Falha ao salvar mapeamento: {e}")

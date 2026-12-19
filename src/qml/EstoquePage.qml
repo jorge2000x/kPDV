@@ -105,10 +105,56 @@ Kirigami.ScrollablePage {
                 onClicked: novoInsumoDialog.open()
             }
             QQC2.Button {
+                text: "Importar XML"
+                icon.name: "document-import"
+                Layout.fillWidth: true
+                onClicked: importarXmlDialog.open()
+            }
+            QQC2.Button {
                 text: "Atualizar"
                 icon.name: "view-refresh"
                 Layout.fillWidth: true
                 onClicked: page.carregar()
+            }
+        }
+    }
+
+    // Diálogo de importar XML de compra
+    QQC2.Dialog {
+        id: importarXmlDialog
+        title: "Importar XML de NF-e de Compra"
+        standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
+        width: Kirigami.Units.gridUnit * 18
+
+        onAccepted: {
+            var resultado = estoqueController.importarXmlCompra(
+                caminhoXmlField.text, 1 // usuario_id —TODO: pegar do contexto
+            )
+            if (resultado) {
+                sucessoMsg.text = "Compra importada: " + resultado.fornecedor
+                sucessoMsg.visible = true
+                page.carregar()
+            }
+        }
+
+        ColumnLayout {
+            QQC2.Label {
+                text: "Selecione o arquivo XML da NF-e de fornecedor"
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+            QQC2.TextField {
+                id: caminhoXmlField
+                placeholderText: "/caminho/para/nfe.xml"
+                Layout.fillWidth: true
+            }
+            QQC2.Button {
+                text: "Procurar..."
+                icon.name: "document-open"
+                onClicked: {
+                    // TODO: abrir file dialog nativo
+                    caminhoXmlField.text = "/caminho/exemplo.xml"
+                }
             }
         }
     }

@@ -80,6 +80,26 @@ Kirigami.ScrollablePage {
                                 Layout.fillWidth: true
                                 QQC2.Label { text: model.nome; font.bold: true }
                                 QQC2.Label { text: model.precoTexto + "  |  " + model.codigoInterno }
+                                RowLayout {
+                                    QQC2.Label {
+                                        text: "Custo: " + model.custoTexto
+                                        visible: model.custoCentavos > 0
+                                        font.pixelSize: Kirigami.Units.gridUnit * 0.9
+                                    }
+                                    QQC2.Label {
+                                        text: "Margem: " + model.margemPercentual + "%"
+                                        visible: model.margemPercentual > 0
+                                        font.pixelSize: Kirigami.Units.gridUnit * 0.9
+                                        color: model.margemPercentual < 30
+                                            ? Kirigami.Theme.negativeTextColor
+                                            : Kirigami.Theme.positiveTextColor
+                                    }
+                                    QQC2.Label {
+                                        text: "📦 Estoque"
+                                        visible: model.controlaEstoque
+                                        font.pixelSize: Kirigami.Units.gridUnit * 0.9
+                                    }
+                                }
                             }
                             QQC2.ToolButton {
                                 icon.name: "edit-delete"
