@@ -78,147 +78,151 @@ class EmitirNfceWorker(QRunnable):
     def run(self):
         conn = database.connect(self._db_path)
         try:
-            from src.db.repos import config_emitente as config_repo
-            from src.db.repos import pedidos as pedidos_repo
-            from src.db.repos import produtos as produtos_repo
-            from src.domain import fiscal_payload as fp
-            from src.domain import pagamento as pgto
-            from src.domain.totais import ItemCalc
-
-            cfg = config_repo.obter(conn)
-            pedido = pedidos_repo.obter_pedido(conn, self._pedido_id)
-
-            # Transação A: reserva número + cria nota pendente
-            serie, numero = config_repo.reservar_proximo_numero_nfce(conn)
-            self._nota_id = notas_repo.criar_pendente(
-                conn, self._pedido_id, serie, numero, cfg.ambiente
-            )
-
-            # 1. Buscar pagamentos gravados no pedido fechado
-            rows_pg = conn.execute(
-                "SELECT forma, valor_centavos, bandeira, codigo_autorizacao FROM pagamentos "
-                "WHERE pedido_id = ? ORDER BY id",
-                (self._pedido_id,),
-            ).fetchall()
-            pagamentos = [
-                pgto.Pagamento(
-                    forma=r["forma"], valor=r["valor_centavos"],
-                    bandeira=r["bandeira"], autorizacao=r["codigo_autorizacao"],
-                )
-                for r in rows_pg
-            ]
-
-            # 2. Montar itens e metadados fiscais REAIS a partir do cadastro
-            itens_calc = []
-            produtos = []
-            for item in pedido.itens:
-                if item.cancelado_em:
-                    continue
-                prod = produtos_repo.obter_produto(conn, item.produto_id)
-                itens_calc.append(ItemCalc(
-                    qtd=item.quantidade,
-                    preco_unit=item.preco_unitario_centavos,
-                    desconto=item.desconto_centavos,
-                    adicionais=tuple(a["preco_centavos"] for a in item.adicionais),
-                ))
-                produtos.append({
-                    "nome": prod.nome,
-                    "codigo": prod.codigo_interno or str(prod.id),
-                    "ean": prod.codigo_barras or "SEM GTIN",
-                    "ncm": prod.ncm,
-                    "cest": prod.cest,
-                    "cfop": prod.cfop,
-                    "unidade": prod.unidade,
-                    "origem": prod.origem,
-                    "csosn_ou_cst": prod.csosn_ou_cst,
-                    "aliquota_icms": prod.aliquota_icms,
-                    "aliquota_pis": prod.aliquota_pis,
-                    "aliquota_cofins": prod.aliquota_cofins,
-                    "cst_ibs_cbs": prod.cst_ibs_cbs,
-                    "c_class_trib": prod.c_class_trib,
-                    "aliquota_ibs": prod.aliquota_ibs,
-                    "aliquota_cbs": prod.aliquota_cbs,
-                })
-
-            # 3. Buscar taxa_servico_pct real do pedido
-            row_pedido = conn.execute(
-                "SELECT taxa_servico_pct FROM pedidos WHERE id = ?", (self._pedido_id,)
-            ).fetchone()
-            taxa_pct = float(row_pedido["taxa_servico_pct"] or 0) if row_pedido else None
-            if taxa_pct == 0:
-                taxa_pct = None
-
-            payload = fp.montar_payload(
-                emitente={
-                    "razao_social": cfg.razao_social,
-                    "nome_fantasia": cfg.nome_fantasia,
-                    "cnpj": cfg.cnpj,
-                    "ie": cfg.inscricao_estadual,
-                    "crt": cfg.crt,
-                    "uf": cfg.uf,
-                    "municipio": cfg.municipio,
-                    "codigo_municipio": cfg.codigo_municipio_ibge,
-                    "logradouro": cfg.logradouro,
-                    "numero": cfg.numero,
-                    "bairro": cfg.bairro,
-                    "cep": cfg.cep,
-                },
-                numero=numero, serie=serie, ambiente=cfg.ambiente,
-                itens_calc=itens_calc, produtos=produtos,
-                desconto_total=pedido.desconto_centavos,
-                taxa_servico_pct=taxa_pct,
-                pagamentos=pagamentos,
-                cpf_cnpj=pedido.cliente_cpf_cnpj,
-            )
-
-            # Chama o motor (bloqueante — já em worker)
-            resultado: ResultadoFiscal = self._motor.emitir(payload.to_dict())
-
-            # Transação B: grava resultado
-            if resultado.status == StatusNota.AUTORIZADA:
-                xml_path = self._salvar_xml(resultado.xml, numero, serie)
-                notas_repo.atualizar_autorizada(
-                    conn, self._nota_id,
-                    chave_acesso=resultado.chave_acesso or "",
-                    protocolo=resultado.protocolo or "",
-                    url_qrcode=resultado.url_qrcode,
-                    caminho_xml=str(xml_path) if xml_path else None,
-                )
-                # Dispara impressão do DANFE
-                self._enfileirar_danfe(conn, resultado, payload, pedido)
-            elif resultado.status == StatusNota.CONTINGENCIA or resultado.erro_de_rede:
-                xml_path = self._salvar_xml(resultado.xml, numero, serie)
-                notas_repo.atualizar_contingencia(
-                    conn, self._nota_id,
-                    chave_acesso=resultado.chave_acesso or f"CONT-{numero}",
-                    caminho_xml=str(xml_path) if xml_path else None,
-                )
-                self._enfileirar_danfe(conn, resultado, payload, pedido)
-            else:
-                notas_repo.atualizar_rejeitada(
-                    conn, self._nota_id,
-                    cstat=resultado.codigo_status_sefaz or "",
-                    motivo=resultado.motivo_sefaz or "Erro desconhecido",
-                )
-
+            cfg, pedido, serie, numero = self._preparar(conn)
+            payload = self._montar_payload(conn, cfg, pedido, serie, numero)
+            resultado = self._motor.emitir(payload.to_dict())
+            self._gravar_resultado(conn, resultado, payload, pedido, serie, numero)
             self.signals.resultado.emit({
                 "nota_id": self._nota_id, "status": resultado.status.value,
                 "pedido_id": self._pedido_id,
             })
-
         except Exception as e:
             logger.exception("Erro no worker de emissão")
-            # NUNCA deixa nota pendente em limbo
-            if self._nota_id is not None:
-                try:
-                    notas_repo.atualizar_rejeitada(
-                        conn, self._nota_id, cstat="LOCAL", motivo=str(e)
-                    )
-                except Exception as e:  # noqa: BLE001 — worker não pode crashar
-                    logger.warning(f"Falha ao marcar nota como rejeitada: {e}")
+            self._marcar_como_rejeitada(conn, str(e))
             self.signals.erro.emit(str(e))
         finally:
             conn.close()
+
+    def _preparar(self, conn):
+        """Reserva número, cria nota pendente e carrega dados base."""
+        from src.db.repos import config_emitente as config_repo
+        from src.db.repos import pedidos as pedidos_repo
+
+        cfg = config_repo.obter(conn)
+        pedido = pedidos_repo.obter_pedido(conn, self._pedido_id)
+        serie, numero = config_repo.reservar_proximo_numero_nfce(conn)
+        self._nota_id = notas_repo.criar_pendente(
+            conn, self._pedido_id, serie, numero, cfg.ambiente
+        )
+        return cfg, pedido, serie, numero
+
+    def _montar_payload(self, conn, cfg, pedido, serie, numero):
+        """Monta o payload fiscal com dados reais do banco."""
+        from src.db.repos import produtos as produtos_repo
+        from src.domain import fiscal_payload as fp
+        from src.domain import pagamento as pgto
+        from src.domain.totais import ItemCalc
+
+        rows_pg = conn.execute(
+            "SELECT forma, valor_centavos, bandeira, codigo_autorizacao FROM pagamentos "
+            "WHERE pedido_id = ? ORDER BY id",
+            (self._pedido_id,),
+        ).fetchall()
+        pagamentos = [
+            pgto.Pagamento(
+                forma=r["forma"], valor=r["valor_centavos"],
+                bandeira=r["bandeira"], autorizacao=r["codigo_autorizacao"],
+            )
+            for r in rows_pg
+        ]
+
+        itens_calc = []
+        produtos = []
+        for item in pedido.itens:
+            if item.cancelado_em:
+                continue
+            prod = produtos_repo.obter_produto(conn, item.produto_id)
+            itens_calc.append(ItemCalc(
+                qtd=item.quantidade,
+                preco_unit=item.preco_unitario_centavos,
+                desconto=item.desconto_centavos,
+                adicionais=tuple(a["preco_centavos"] for a in item.adicionais),
+            ))
+            produtos.append({
+                "nome": prod.nome,
+                "codigo": prod.codigo_interno or str(prod.id),
+                "ean": prod.codigo_barras or "SEM GTIN",
+                "ncm": prod.ncm,
+                "cest": prod.cest,
+                "cfop": prod.cfop,
+                "unidade": prod.unidade,
+                "origem": prod.origem,
+                "csosn_ou_cst": prod.csosn_ou_cst,
+                "aliquota_icms": prod.aliquota_icms,
+                "aliquota_pis": prod.aliquota_pis,
+                "aliquota_cofins": prod.aliquota_cofins,
+                "cst_ibs_cbs": prod.cst_ibs_cbs,
+                "c_class_trib": prod.c_class_trib,
+                "aliquota_ibs": prod.aliquota_ibs,
+                "aliquota_cbs": prod.aliquota_cbs,
+            })
+
+        row_pedido = conn.execute(
+            "SELECT taxa_servico_pct FROM pedidos WHERE id = ?", (self._pedido_id,)
+        ).fetchone()
+        taxa_pct = float(row_pedido["taxa_servico_pct"] or 0) if row_pedido else None
+        if taxa_pct == 0:
+            taxa_pct = None
+
+        return fp.montar_payload(
+            emitente={
+                "razao_social": cfg.razao_social,
+                "nome_fantasia": cfg.nome_fantasia,
+                "cnpj": cfg.cnpj,
+                "ie": cfg.inscricao_estadual,
+                "crt": cfg.crt,
+                "uf": cfg.uf,
+                "municipio": cfg.municipio,
+                "codigo_municipio": cfg.codigo_municipio_ibge,
+                "logradouro": cfg.logradouro,
+                "numero": cfg.numero,
+                "bairro": cfg.bairro,
+                "cep": cfg.cep,
+            },
+            numero=numero, serie=serie, ambiente=cfg.ambiente,
+            itens_calc=itens_calc, produtos=produtos,
+            desconto_total=pedido.desconto_centavos,
+            taxa_servico_pct=taxa_pct,
+            pagamentos=pagamentos,
+            cpf_cnpj=pedido.cliente_cpf_cnpj,
+        )
+
+    def _gravar_resultado(self, conn, resultado, payload, pedido, serie, numero):
+        """Grava o resultado da emissão no banco."""
+        if resultado.status == StatusNota.AUTORIZADA:
+            xml_path = self._salvar_xml(resultado.xml, numero, serie)
+            notas_repo.atualizar_autorizada(
+                conn, self._nota_id,
+                chave_acesso=resultado.chave_acesso or "",
+                protocolo=resultado.protocolo or "",
+                url_qrcode=resultado.url_qrcode,
+                caminho_xml=str(xml_path) if xml_path else None,
+            )
+            self._enfileirar_danfe(conn, resultado, payload, pedido)
+        elif resultado.status == StatusNota.CONTINGENCIA or resultado.erro_de_rede:
+            xml_path = self._salvar_xml(resultado.xml, numero, serie)
+            notas_repo.atualizar_contingencia(
+                conn, self._nota_id,
+                chave_acesso=resultado.chave_acesso or f"CONT-{numero}",
+                caminho_xml=str(xml_path) if xml_path else None,
+            )
+            self._enfileirar_danfe(conn, resultado, payload, pedido)
+        else:
+            notas_repo.atualizar_rejeitada(
+                conn, self._nota_id,
+                cstat=resultado.codigo_status_sefaz or "",
+                motivo=resultado.motivo_sefaz or "Erro desconhecido",
+            )
+
+    def _marcar_como_rejeitada(self, conn, motivo: str):
+        """Garante que nota pendente nunca fica em limbo."""
+        if self._nota_id is not None:
+            try:
+                notas_repo.atualizar_rejeitada(
+                    conn, self._nota_id, cstat="LOCAL", motivo=motivo
+                )
+            except Exception as e:  # noqa: BLE001 — worker não pode crashar
+                logger.warning(f"Falha ao marcar nota como rejeitada: {e}")
 
     def _salvar_xml(self, xml: str | None, numero: int, serie: int) -> Path | None:
         if not xml:
