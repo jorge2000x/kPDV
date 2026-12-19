@@ -26,14 +26,14 @@ Kirigami.ApplicationWindow {
             Kirigami.Action { text: qsTr("Fechamento"); icon.name: "payment-wallet"; onTriggered: root.irPara("FechamentoPage.qml") },
             Kirigami.Action { text: qsTr("Caixa"); icon.name: "office-chart-bar"; onTriggered: root.irPara("CaixaPage.qml") },
             Kirigami.Action { text: qsTr("Notas fiscais"); icon.name: "document-edit-sign"; onTriggered: root.irPara("NotasPage.qml") },
-            Kirigami.Separator { },
+            Kirigami.Action { separator: true },
             Kirigami.Action { text: qsTr("Cadastros"); icon.name: "view-list-textfiles"; onTriggered: root.irPara("CadastrosPage.qml") },
             Kirigami.Action { text: qsTr("Usuários"); icon.name: "contact-new"; onTriggered: root.irPara("UsuariosPage.qml") },
             Kirigami.Action { text: qsTr("Permissões"); icon.name: "system-lock-screen"; onTriggered: root.irPara("PermissoesPage.qml") },
             Kirigami.Action { text: qsTr("Auditoria"); icon.name: "document-page-preview"; onTriggered: root.irPara("AuditoriaPage.qml") },
             Kirigami.Action { text: qsTr("Relatórios"); icon.name: "office-chart-bar"; onTriggered: root.irPara("RelatoriosPage.qml") },
             Kirigami.Action { text: qsTr("Diagnóstico"); icon.name: "help-about"; onTriggered: root.irPara("DiagnosticoPage.qml") },
-            Kirigami.Separator { },
+            Kirigami.Action { separator: true },
             Kirigami.Action { text: qsTr("Configurações"); icon.name: "configure"; onTriggered: root.irPara("ConfigPage.qml") }
         ]
     }

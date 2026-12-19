@@ -93,10 +93,16 @@ def main() -> int:
 
     # Quando login bem-sucedido, carrega Main.qml
     def on_login_sucesso():
-        # Fecha a janela de login antes de abrir a principal
-        for raiz in engine.rootObjects():
-            raiz.close()
+        # Carrega a principal ANTES de fechar o login: se ela falhar, a janela de
+        # login continua aberta em vez de o app ficar sem nenhuma janela.
+        antigas = list(engine.rootObjects())
         engine.load(QUrl.fromLocalFile(str(QML_DIR / "Main.qml")))
+        if len(engine.rootObjects()) <= len(antigas):
+            import logging
+            logging.getLogger("kpdv").critical("Falha ao carregar Main.qml após login")
+            return
+        for raiz in antigas:
+            raiz.close()
 
     ctx.auth.sucesso.connect(on_login_sucesso)
 
