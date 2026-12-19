@@ -25,3 +25,11 @@ class ValidationError(RegraDeNegocioError):
 
 class StateError(RegraDeNegocioError):
     """Operação inválida para o estado atual (caixa fechado, nota autorizada, etc.)."""
+
+
+class InvalidTransitionError(StateError):
+    """Transição de estado inválida na máquina de estados do pedido/item (M2/V-1)."""
+
+
+# Nome curto usado na especificação (§8.3 V-1).
+InvalidTransition = InvalidTransitionError

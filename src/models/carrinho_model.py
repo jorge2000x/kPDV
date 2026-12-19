@@ -67,6 +67,7 @@ class CarrinhoModel(QAbstractListModel):
         self._conn = conn
         self._itens: list[CarrinhoItem] = []
         self._pedido_id: int | None = None
+        self._toques = 0  # instrumentação V-5: contador de toques por pedido (debug)
         self._desconto_total = 0
         self._taxa_servico_pct = None
         self._totais = totais_mod.Totais(subtotal=0, desconto=0, taxa_servico=0, total=0)
@@ -199,6 +200,7 @@ class CarrinhoModel(QAbstractListModel):
     def adicionar(self, produto_id: int, qtd: float = 1.0):
         if self._conn is None:
             return
+        self._registrar_toque()
         from src.db.repos import produtos as produtos_repo
         p = produtos_repo.obter_produto(self._conn, produto_id)
         # Se já existe item com mesmo produto/preço, obs vazia e não enviado, incrementa
@@ -215,6 +217,38 @@ class CarrinhoModel(QAbstractListModel):
         self.beginInsertRows(QModelIndex(), len(self._itens), len(self._itens))
         self._itens.append(novo)
         self.endInsertRows()
+        self._recalcular_e_persistir()
+
+    def _registrar_toque(self):
+        self._toques += 1
+        import logging
+        logging.getLogger("kpdv").debug(
+            f"toque de venda #{self._toques} (pedido={self._pedido_id})"
+        )
+
+    @Slot(int, int, str)
+    def adicionarMeioAMeio(self, produto_a: int, produto_b: int, chave: str = ""):
+        """Pizza meio a meio: preço = maior metade (grade), item único ½+½."""
+        if self._conn is None:
+            return
+        from src.db.repos import produtos as produtos_repo
+        from src.domain.pricing import preco_meio_a_meio
+        pa = produtos_repo.obter_produto(self._conn, produto_a)
+        pb = produtos_repo.obter_produto(self._conn, produto_b)
+        preco = preco_meio_a_meio(
+            produtos_repo.preco_da_grade(pa, chave or None),
+            produtos_repo.preco_da_grade(pb, chave or None),
+        )
+        novo = CarrinhoItem(
+            produto_id=pa.id,
+            nome=f"1/2 {pa.nome} + 1/2 {pb.nome}",
+            qtd=Decimal(1),
+            preco_unit_centavos=preco,
+        )
+        self.beginInsertRows(QModelIndex(), len(self._itens), len(self._itens))
+        self._itens.append(novo)
+        self.endInsertRows()
+        self._registrar_toque()
         self._recalcular_e_persistir()
 
     @Slot(int, float, str)
@@ -234,6 +268,7 @@ class CarrinhoModel(QAbstractListModel):
         self.beginInsertRows(QModelIndex(), len(self._itens), len(self._itens))
         self._itens.append(novo)
         self.endInsertRows()
+        self._registrar_toque()
         self._recalcular_e_persistir()
 
     @Slot(int)

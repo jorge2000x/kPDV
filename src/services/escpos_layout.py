@@ -169,8 +169,13 @@ def comanda_item(quantidade: str, nome: str, observacao: str = "",
     return b"".join(parts)
 
 
-def comanda_rodape(codepage: str = "cp860") -> bytes:
-    return separador("=", codepage=codepage) + corte_parcial() + alimentacao(2)
+def comanda_rodape(codepage: str = "cp860", reimpressao: int = 0) -> bytes:
+    parts = [separador("=", codepage=codepage)]
+    if reimpressao > 0:
+        parts.append(centralizar(f"REIMPRESSÃO Nº {reimpressao}", codepage))
+    parts.append(corte_parcial())
+    parts.append(alimentacao(2))
+    return b"".join(parts)
 
 
 # ---------- Relatório X/Z de caixa ----------
@@ -235,7 +240,7 @@ def conferencia_mesa(emitente_nome: str, mesa: str, pedido_id: int,
                      itens: list[tuple[str, str, str]],
                      total_sem_taxa: str, total_com_taxa: str,
                      valor_por_pessoa: str, pessoas: int,
-                     codepage: str = "cp860") -> bytes:
+                     codepage: str = "cp860", reimpressao: int = 0) -> bytes:
     """Pré-conta da mesa — NÃO É DOCUMENTO FISCAL."""
     parts = [inicializar(), codigo_pagina(codepage)]
     parts.append(centralizar(emitente_nome, codepage))
@@ -254,6 +259,40 @@ def conferencia_mesa(emitente_nome: str, mesa: str, pedido_id: int,
     parts.append(linha_simples(f"Total (com 10%): {total_com_taxa}", codepage))
     if pessoas > 1:
         parts.append(linha_simples(f"Por pessoa ({pessoas}x): {valor_por_pessoa}", codepage))
+    if reimpressao > 0:
+        parts.append(centralizar(f"REIMPRESSÃO Nº {reimpressao}", codepage))
+    parts.append(separador("=", codepage=codepage))
+    parts.append(alimentacao(2))
+    return b"".join(parts)
+
+
+def recibo_fechamento(emitente_nome: str, pedido_id: int,
+                      itens: list[tuple[str, str, str]],
+                      pagamentos: list[tuple[str, str]],
+                      troco: str, total: str,
+                      codepage: str = "cp860", reimpressao: int = 0) -> bytes:
+    """Recibo térmico simples do fechamento (V-4) — NÃO É DOCUMENTO FISCAL."""
+    parts = [inicializar(), codigo_pagina(codepage)]
+    parts.append(centralizar(emitente_nome, codepage))
+    parts.append(centralizar("RECIBO", codepage))
+    parts.append(negrito(True))
+    parts.append(centralizar("NAO E DOCUMENTO FISCAL", codepage))
+    parts.append(negrito(False))
+    parts.append(separador("=", codepage=codepage))
+    parts.append(linha_simples(f"Pedido: #{pedido_id}", codepage))
+    parts.append(separador("-", codepage=codepage))
+    for qtd, nome, valor in itens:
+        parts.append(linha_simples(f"{qtd}x {nome}", codepage))
+        parts.append(linha_simples(f"    {valor}", codepage))
+    parts.append(separador("-", codepage=codepage))
+    for forma, valor in pagamentos:
+        parts.append(linha(f"Pagto {forma}", valor, codepage=codepage))
+    parts.append(linha_simples(f"Troco: {troco}", codepage))
+    parts.append(negrito(True))
+    parts.append(linha_simples(f"TOTAL: {total}", codepage))
+    parts.append(negrito(False))
+    if reimpressao > 0:
+        parts.append(centralizar(f"REIMPRESSÃO Nº {reimpressao}", codepage))
     parts.append(separador("=", codepage=codepage))
     parts.append(alimentacao(2))
     return b"".join(parts)

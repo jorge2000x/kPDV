@@ -191,13 +191,19 @@ class EmitirNfceWorker(QRunnable):
             })
 
         row_pedido = conn.execute(
-            "SELECT taxa_servico_pct, taxa_entrega_centavos FROM pedidos WHERE id = ?",
+            """SELECT taxa_servico_pct, taxa_entrega_centavos,
+                      couvert_centavos, rolha_centavos FROM pedidos WHERE id = ?""",
             (self._pedido_id,),
         ).fetchone()
         taxa_pct = float(row_pedido["taxa_servico_pct"] or 0) if row_pedido else None
         if taxa_pct == 0:
             taxa_pct = None
-        taxa_entrega = int(row_pedido["taxa_entrega_centavos"] or 0) if row_pedido else 0
+        # Acréscimos fixos compõem o vOutro fiscal junto da taxa de serviço
+        taxa_entrega = (
+            int(row_pedido["taxa_entrega_centavos"] or 0)
+            + int(row_pedido["couvert_centavos"] or 0)
+            + int(row_pedido["rolha_centavos"] or 0)
+        ) if row_pedido else 0
 
         return fp.montar_payload(
             emitente={
@@ -546,13 +552,19 @@ class EmitirNfe55Worker(QRunnable):
             })
 
         row_pedido = conn.execute(
-            "SELECT taxa_servico_pct, taxa_entrega_centavos FROM pedidos WHERE id = ?",
+            """SELECT taxa_servico_pct, taxa_entrega_centavos,
+                      couvert_centavos, rolha_centavos FROM pedidos WHERE id = ?""",
             (self._pedido_id,),
         ).fetchone()
         taxa_pct = float(row_pedido["taxa_servico_pct"] or 0) if row_pedido else None
         if taxa_pct == 0:
             taxa_pct = None
-        taxa_entrega = int(row_pedido["taxa_entrega_centavos"] or 0) if row_pedido else 0
+        # Acréscimos fixos compõem o vOutro fiscal junto da taxa de serviço
+        taxa_entrega = (
+            int(row_pedido["taxa_entrega_centavos"] or 0)
+            + int(row_pedido["couvert_centavos"] or 0)
+            + int(row_pedido["rolha_centavos"] or 0)
+        ) if row_pedido else 0
 
         destinatario = fp.DestinatarioNfe(
             cpf_cnpj=cliente.cpf_cnpj,

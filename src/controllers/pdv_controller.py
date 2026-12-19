@@ -17,7 +17,11 @@ from src.db.repos import produtos as produtos_repo
 from src.domain import pagamento as pgto
 from src.domain import seguranca as seg
 from src.domain.dinheiro import aplicar_percentual, multiplicar_centavos
-from src.domain.erros import RegraDeNegocioError, ResourceNotFoundError
+from src.domain.erros import (
+    InvalidTransitionError,
+    RegraDeNegocioError,
+    ResourceNotFoundError,
+)
 from src.services.fiscal_worker import EmitirNfceWorker, EmitirNfe55Worker
 from src.ui.viewmodels.base import BaseViewModel
 
@@ -48,6 +52,14 @@ class PdvController(BaseViewModel):
         self._threadpool = QThreadPool.globalInstance()
         self._motor_fiscal = None  # injetado via set_motor
         self._supervisor_auth = None  # injetado via set_supervisor_auth
+        self._reimpressoes: dict[tuple[str, int], int] = {}
+
+    def _contar_reimpressao(self, tipo: str, pedido_id: int) -> int:
+        """0 na 1ª emissão; reimpressões numeradas 1, 2, 3… no rodapé."""
+        chave = (tipo, pedido_id)
+        n = self._reimpressoes.get(chave, 0)
+        self._reimpressoes[chave] = n + 1
+        return n
 
     def set_connection(self, conn: sqlite3.Connection):
         self._conn = conn
@@ -252,41 +264,42 @@ class PdvController(BaseViewModel):
         try:
             self._verificar("imprimir_conferencia")
             pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
-            from src.db.repos import config_emitente as config_repo
-            from src.db.repos import fila_impressao as fila_repo
-            from src.domain.dinheiro import formatar_brl
-            from src.services import escpos_layout as lay
-
-            cfg = config_repo.obter(self._conn)
-            itens = [
-                (str(it.quantidade), it.nome_produto,
-                 formatar_brl(int(it.preco_unitario_centavos * it.quantidade) - it.desconto_centavos))
-                for it in pedido.itens if not it.cancelado_em
-            ]
-            total_sem = formatar_brl(pedido.subtotal_centavos)
-            total_com = formatar_brl(pedido.total_centavos)
-            pessoas = max(1, getattr(pedido, "pessoas_qtd", 1) or 1)
-            valor_pp = formatar_brl(pedido.total_centavos // pessoas)
-            mesa_num = "Balcão"
-            if pedido.mesa_id:
-                from src.db.repos import mesas as mesas_repo
-                mesa = mesas_repo.obter_mesa(self._conn, pedido.mesa_id)
-                mesa_num = str(mesa.numero)
-            bytes_conf = lay.conferencia_mesa(
-                emitente_nome=cfg.nome_fantasia or cfg.razao_social,
-                mesa=mesa_num,
-                pedido_id=pedido.id,
-                itens=itens,
-                total_sem_taxa=total_sem,
-                total_com_taxa=total_com,
-                valor_por_pessoa=valor_pp,
-                pessoas=pessoas,
-            )
-            fila_repo.enfileirar(self._conn, "caixa", bytes_conf)
-            self._disparar_impressao("caixa")
+            n = self._contar_reimpressao("preconta", pedido.id)
+            self._enfileirar_pre_conta(pedido, reimpressao=n)
             self.sucesso.emit("Pré-conta enfileirada")
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
+
+    def _enfileirar_pre_conta(self, pedido, reimpressao: int = 0):
+        from src.db.repos import config_emitente as config_repo
+        from src.db.repos import fila_impressao as fila_repo
+        from src.domain.dinheiro import formatar_brl
+        from src.services import escpos_layout as lay
+
+        cfg = config_repo.obter(self._conn)
+        itens = [
+            (str(it.quantidade), it.nome_produto,
+             formatar_brl(int(it.preco_unitario_centavos * it.quantidade) - it.desconto_centavos))
+            for it in pedido.itens if not it.cancelado_em
+        ]
+        total_sem = formatar_brl(pedido.subtotal_centavos)
+        total_com = formatar_brl(pedido.total_centavos)
+        pessoas = max(1, getattr(pedido, "pessoas_qtd", 1) or 1)
+        valor_pp = formatar_brl(pedido.total_centavos // pessoas)
+        mesa_num = self._identificacao_mesa(pedido)
+        bytes_conf = lay.conferencia_mesa(
+            emitente_nome=cfg.nome_fantasia or cfg.razao_social,
+            mesa=mesa_num,
+            pedido_id=pedido.id,
+            itens=itens,
+            total_sem_taxa=total_sem,
+            total_com_taxa=total_com,
+            valor_por_pessoa=valor_pp,
+            pessoas=pessoas,
+            reimpressao=reimpressao,
+        )
+        fila_repo.enfileirar(self._conn, "caixa", bytes_conf)
+        self._disparar_impressao("caixa")
 
     @Slot(int, int, str)
     def transferirMesa(self, pedido_id: int, nova_mesa_id: int, motivo: str = ""):
@@ -473,6 +486,9 @@ class PdvController(BaseViewModel):
                         bytes_comanda += lay.comanda_rodape()
                         fila_repo.enfileirar(self._conn, g["setor"], bytes_comanda)
                     pedidos_repo.marcar_itens_impressos(self._conn, item_ids)
+
+                # Máquina de estados: aberto -> parcial_enviado/aguardando_producao
+                pedidos_repo.sincronizar_estado_envio(self._conn, self._pedido_atual_id)
 
                 # Dispara ImpressaoWorker para cada setor
                 for g in grupos:
@@ -672,6 +688,203 @@ class PdvController(BaseViewModel):
         self.pedidoAlterado.emit()
         self.sucesso.emit(f"Status de entrega: {status}")
 
+    @Slot(int, int, int, str)
+    def abrirComandaMesa(self, mesa_id: int, pessoas: int, garcom_id: int, ticket: str = ""):
+        """Abre comanda adicional na mesa (F-018); garcom_id 0 = operador atual."""
+        if self._conn is None:
+            return
+        try:
+            self._verificar("lancar_item")
+            turno = caixa_repo.turno_aberto(self._conn)
+            if turno is None:
+                self.erro.emit("Não há turno de caixa aberto. Abra o caixa primeiro.")
+                return
+            pid = pedidos_repo.abrir_pedido(
+                self._conn, "salao", turno.id, mesa_id=mesa_id,
+                pessoas_qtd=pessoas,
+                garcom_id=garcom_id or self._usuario_atual_id or None,
+                ticket=ticket or None,
+                permitir_mesa_ocupada=True,
+            )
+            self._pedido_atual_id = pid
+            self._mesa_atual_id = mesa_id
+            self.pedidoAlterado.emit()
+            self.mesaAlterada.emit()
+            self.sucesso.emit("Comanda aberta")
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    @Slot(int, result="QVariant")
+    def listarComandasMesa(self, mesa_id: int):
+        if self._conn is None:
+            return []
+        return [
+            {"id": p.id, "ticket": p.ticket or "", "totalCentavos": p.total_centavos,
+             "pessoas": p.pessoas_qtd, "estado": p.estado}
+            for p in pedidos_repo.listar_comandas_da_mesa(self._conn, mesa_id)
+        ]
+
+    @Slot()
+    def solicitarPreConta(self):
+        """entregue -> pre_conta (V-4); inválida levanta erro traduzido."""
+        if self._conn is None or self._pedido_atual_id is None:
+            return
+        try:
+            self._verificar("solicitar_pre_conta")
+            pedidos_repo.solicitar_pre_conta(
+                self._conn, self._pedido_atual_id, self._usuario_atual_id
+            )
+            self.pedidoAlterado.emit()
+            self.sucesso.emit("Pré-conta solicitada")
+        except (RegraDeNegocioError, InvalidTransitionError) as e:
+            self.erro.emit(str(e))
+
+    @Slot()
+    def voltarPreConta(self):
+        """pre_conta -> aberto (voltar ao consumo exige supervisor)."""
+        if self._conn is None or self._pedido_atual_id is None:
+            return
+        try:
+            self._verificar("solicitar_pre_conta")
+            self._exigir_supervisor("Voltar da pré-conta ao consumo")
+            pedidos_repo.voltar_pre_conta(
+                self._conn, self._pedido_atual_id, self._usuario_atual_id
+            )
+            self.pedidoAlterado.emit()
+            self.sucesso.emit("Pedido voltou ao consumo")
+        except (RegraDeNegocioError, InvalidTransitionError) as e:
+            self.erro.emit(str(e))
+
+    @Slot(int)
+    def definirCouvertPorPessoa(self, centavos_por_pessoa: int):
+        if self._conn is None or self._pedido_atual_id is None:
+            return
+        try:
+            self._verificar("lancar_item")
+            pedidos_repo.definir_couvert_por_pessoa(
+                self._conn, self._pedido_atual_id, centavos_por_pessoa
+            )
+            self.pedidoAlterado.emit()
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    @Slot(int)
+    def definirRolha(self, centavos: int):
+        if self._conn is None or self._pedido_atual_id is None:
+            return
+        try:
+            self._verificar("lancar_item")
+            pedidos_repo.definir_rolha(self._conn, self._pedido_atual_id, centavos)
+            self.pedidoAlterado.emit()
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    def _identificacao_mesa(self, pedido) -> str:
+        if not pedido.mesa_id:
+            return "Balcão"
+        from src.db.repos import mesas as mesas_repo
+        return str(mesas_repo.obter_mesa(self._conn, pedido.mesa_id).numero)
+
+    @Slot()
+    def reimprimirComanda(self):
+        """Reimprime a comanda dos itens já enviados, com nº no rodapé (F-011)."""
+        if self._conn is None or self._pedido_atual_id is None:
+            return
+        try:
+            self._verificar("imprimir_conferencia")
+            from src.db.repos import fila_impressao as fila_repo
+            from src.services import escpos_layout as lay
+            pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
+            grupos = pedidos_repo.listar_itens_por_envio(
+                self._conn, self._pedido_atual_id, impressos=True
+            )
+            if not grupos:
+                self.erro.emit("Nenhum item enviado para reimprimir")
+                return
+            n = self._contar_reimpressao("comanda", pedido.id)
+            for g in grupos:
+                if g["setor"] == "nenhum":
+                    continue
+                b = lay.comanda_cabecalho(
+                    f"Pedido #{pedido.id}", datetime.now().strftime("%H:%M")
+                )
+                for it in g["itens"]:
+                    b += lay.comanda_item(
+                        str(it["quantidade"]), it["produto"],
+                        observacao=it["observacao"] or "",
+                        adicionais=[(a["nome"], a["preco_centavos"]) for a in it["adicionais"]],
+                    )
+                b += lay.comanda_rodape(reimpressao=n)
+                fila_repo.enfileirar(self._conn, g["setor"], b)
+                self._disparar_impressao_setor(g["setor"])
+            self.sucesso.emit("Comanda reenviada para impressão")
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    @Slot()
+    def reimprimirPreConta(self):
+        """Reimprime a pré-conta do pedido atual com nº de reimpressão no rodapé."""
+        if self._conn is None or self._pedido_atual_id is None:
+            return
+        try:
+            self._verificar("imprimir_conferencia")
+            pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
+            n = self._contar_reimpressao("preconta", pedido.id)
+            self._enfileirar_pre_conta(pedido, reimpressao=n)
+            self.sucesso.emit("Pré-conta reenviada para impressão")
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    @Slot(int)
+    def reimprimirRecibo(self, pedido_id: int):
+        """Reimprime o recibo de um pedido fechado, com nº no rodapé (F-011)."""
+        if self._conn is None:
+            return
+        try:
+            self._verificar("imprimir_conferencia")
+            pedido = pedidos_repo.obter_pedido(self._conn, pedido_id)
+            rows_pg = self._conn.execute(
+                "SELECT forma, valor_centavos, troco_centavos FROM pagamentos "
+                "WHERE pedido_id = ? ORDER BY id",
+                (pedido_id,),
+            ).fetchall()
+            pagamentos = [
+                (r["forma"], r["valor_centavos"]) for r in rows_pg
+            ]
+            troco = sum(r["troco_centavos"] or 0 for r in rows_pg)
+            n = self._contar_reimpressao("recibo", pedido_id)
+            self._enfileirar_recibo(pedido, pagamentos, troco, reimpressao=n)
+            self.sucesso.emit("Recibo reenviado para impressão")
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    def _enfileirar_recibo(self, pedido, pagamentos, troco_centavos: int,
+                           reimpressao: int = 0):
+        from src.db.repos import config_emitente as config_repo
+        from src.db.repos import fila_impressao as fila_repo
+        from src.domain.dinheiro import formatar_brl
+        from src.services import escpos_layout as lay
+
+        cfg = config_repo.obter(self._conn)
+        itens = [
+            (str(it.quantidade), it.nome_produto,
+             formatar_brl(
+                 int(it.preco_unitario_centavos * it.quantidade) - it.desconto_centavos
+             ))
+            for it in pedido.itens if not it.cancelado_em
+        ]
+        b = lay.recibo_fechamento(
+            emitente_nome=cfg.nome_fantasia or cfg.razao_social,
+            pedido_id=pedido.id,
+            itens=itens,
+            pagamentos=[(f, formatar_brl(v)) for f, v in pagamentos],
+            troco=formatar_brl(troco_centavos),
+            total=formatar_brl(pedido.total_centavos),
+            reimpressao=reimpressao,
+        )
+        fila_repo.enfileirar(self._conn, "caixa", b)
+        self._disparar_impressao("caixa")
+
     @Slot(list)
     def fecharEEmitir(self, pagamentos: list):
         """Fecha o pedido com pagamentos e dispara emissão NFC-e.
@@ -704,6 +917,19 @@ class PdvController(BaseViewModel):
                 self.pagamentoInsuficiente.emit(resultado.restante)
                 self.erro.emit("Pagamento insuficiente")
                 return
+
+            # Recibo térmico simples do fechamento (V-4; reimpressão numerada)
+            try:
+                n_recibo = self._contar_reimpressao("recibo", pedido.id)
+                self._enfileirar_recibo(
+                    pedido,
+                    [(p.forma, p.valor) for p in pgtos],
+                    resultado.troco,
+                    reimpressao=n_recibo,
+                )
+            except Exception as e:  # noqa: BLE001 — recibo não desfaz o fechamento
+                import logging
+                logging.getLogger("kpdv").warning(f"Falha ao enfileirar recibo: {e}")
 
             # Emissão automática NFC-e (parâmetro emitir_nfce_automatico)
             from src.db.repos import parametros as params_repo

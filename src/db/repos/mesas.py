@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from dataclasses import dataclass
 
-from src.domain.erros import RegraDeNegocioError, ResourceNotFoundError
+from src.domain.erros import RegraDeNegocioError, ResourceNotFoundError, ValidationError
 
 
 @dataclass
@@ -14,6 +14,11 @@ class Mesa:
     numero: int
     identificacao: str
     status: str  # 'livre' | 'ocupada' | 'fechamento'
+    x: float = 0.0
+    y: float = 0.0
+    w: float = 0.0
+    h: float = 0.0
+    area: str = "Salão"
 
 
 def criar_mesa(conn: sqlite3.Connection, numero: int, identificacao: str) -> int:
@@ -34,17 +39,47 @@ def listar_mesas(conn: sqlite3.Connection, status: str | None = None) -> list[Me
         sql += " WHERE status = ?"
         params.append(status)
     sql += " ORDER BY numero"
-    return [
-        Mesa(id=r["id"], numero=r["numero"], identificacao=r["identificacao"], status=r["status"])
-        for r in conn.execute(sql, params)
-    ]
+    return [_row_para_mesa(r) for r in conn.execute(sql, params)]
+
+
+def _row_para_mesa(row: sqlite3.Row) -> Mesa:
+    chaves = row.keys()
+    return Mesa(
+        id=row["id"], numero=row["numero"], identificacao=row["identificacao"],
+        status=row["status"],
+        x=float(row["x"] or 0) if "x" in chaves else 0.0,
+        y=float(row["y"] or 0) if "y" in chaves else 0.0,
+        w=float(row["w"] or 0) if "w" in chaves else 0.0,
+        h=float(row["h"] or 0) if "h" in chaves else 0.0,
+        area=row["area"] if "area" in chaves and row["area"] else "Salão",
+    )
 
 
 def obter_mesa(conn: sqlite3.Connection, mesa_id: int) -> Mesa:
     row = conn.execute("SELECT * FROM mesas WHERE id = ?", (mesa_id,)).fetchone()
     if row is None:
         raise ResourceNotFoundError(f"mesa id={mesa_id} não encontrada")
-    return Mesa(id=row["id"], numero=row["numero"], identificacao=row["identificacao"], status=row["status"])
+    return _row_para_mesa(row)
+
+
+def atualizar_layout(conn: sqlite3.Connection, mesa_id: int, x: float, y: float,
+                     w: float, h: float, area: str | None = None) -> None:
+    """Persiste posição/tamanho/setor da mesa no mapa editável (V-3)."""
+    obter_mesa(conn, mesa_id)  # levanta se não existir
+    if x < 0 or y < 0 or w < 0 or h < 0:
+        raise ValidationError("coordenadas/dimensões da mesa não podem ser negativas")
+    if area is not None and not area.strip():
+        raise ValidationError("setor (area) não pode ser vazio")
+    if area is None:
+        conn.execute(
+            "UPDATE mesas SET x = ?, y = ?, w = ?, h = ? WHERE id = ?",
+            (x, y, w, h, mesa_id),
+        )
+    else:
+        conn.execute(
+            "UPDATE mesas SET x = ?, y = ?, w = ?, h = ?, area = ? WHERE id = ?",
+            (x, y, w, h, area.strip(), mesa_id),
+        )
 
 
 def atualizar_status(conn: sqlite3.Connection, mesa_id: int, status: str) -> None:

@@ -15,6 +15,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtQml import QmlElement
 
+from src.db.repos import mesas as mesas_repo
 from src.db.repos import mesas_detalhes
 from src.domain.dinheiro import formatar_brl
 
@@ -31,11 +32,18 @@ class MesasRoles:
     TotalTexto = Qt.ItemDataRole.UserRole + 6
     AbertaDesde = Qt.ItemDataRole.UserRole + 7
     Itens = Qt.ItemDataRole.UserRole + 8
+    Comandas = Qt.ItemDataRole.UserRole + 9
+    X = Qt.ItemDataRole.UserRole + 10
+    Y = Qt.ItemDataRole.UserRole + 11
+    W = Qt.ItemDataRole.UserRole + 12
+    H = Qt.ItemDataRole.UserRole + 13
+    Area = Qt.ItemDataRole.UserRole + 14
 
 
 @QmlElement
 class MesasModel(QAbstractListModel):
     countChanged = Signal()
+    erroOcorrido = Signal(str)
 
     def __init__(self, conn: sqlite3.Connection | None = None, parent=None):
         super().__init__(parent)
@@ -77,6 +85,18 @@ class MesasModel(QAbstractListModel):
             return m.aberta_desde or ""
         if role == MesasRoles.Itens:
             return m.itens_count
+        if role == MesasRoles.Comandas:
+            return m.comandas_count
+        if role == MesasRoles.X:
+            return m.x
+        if role == MesasRoles.Y:
+            return m.y
+        if role == MesasRoles.W:
+            return m.w
+        if role == MesasRoles.H:
+            return m.h
+        if role == MesasRoles.Area:
+            return m.area
         if role == Qt.ItemDataRole.DisplayRole:
             return f"Mesa {m.numero}"
         return None
@@ -91,6 +111,12 @@ class MesasModel(QAbstractListModel):
             MesasRoles.TotalTexto: b"totalTexto",
             MesasRoles.AbertaDesde: b"abertaDesde",
             MesasRoles.Itens: b"itens",
+            MesasRoles.Comandas: b"comandas",
+            MesasRoles.X: b"x",
+            MesasRoles.Y: b"y",
+            MesasRoles.W: b"w",
+            MesasRoles.H: b"h",
+            MesasRoles.Area: b"area",
         }
 
     # ---------- Slots QML ----------
@@ -98,6 +124,17 @@ class MesasModel(QAbstractListModel):
     @Slot()
     def refresh(self):
         self._recarregar()
+
+    @Slot(int, float, float, float, float, str)
+    def salvarLayout(self, mesa_id: int, x: float, y: float, w: float, h: float, area: str):
+        """Persiste posição/tamanho/setor da mesa (mapa editável, V-3)."""
+        if self._conn is None:
+            return
+        try:
+            mesas_repo.atualizar_layout(self._conn, mesa_id, x, y, w, h, area or None)
+            self._recarregar()
+        except Exception as e:  # noqa: BLE001 — model expõe erro via sinal
+            self.erroOcorrido.emit(str(e))
 
     # ---------- Interno ----------
 

@@ -8,9 +8,14 @@ from decimal import Decimal
 
 from src.db.database import transaction
 from src.db.repos import mesas as mesas_repo
-from src.domain import pagamento as pgto
+from src.domain import order_state, pagamento as pgto, pricing
 from src.domain import totais as totais_mod
-from src.domain.erros import RegraDeNegocioError, ResourceNotFoundError, StateError
+from src.domain.erros import (
+    RegraDeNegocioError,
+    ResourceNotFoundError,
+    StateError,
+    ValidationError,
+)
 from src.domain.totais import ItemCalc, Totais
 
 
@@ -26,6 +31,8 @@ class ItemPedido:
     adicionais: list[dict] = field(default_factory=list)
     cancelado_em: str | None = None
     impresso_cozinha: bool = False
+    pronto_em: str | None = None
+    servido_em: str | None = None
 
 
 @dataclass
@@ -41,30 +48,67 @@ class Pedido:
     acrescimo_centavos: int = 0
     total_centavos: int = 0
     itens: list[ItemPedido] = field(default_factory=list)
+    # Estado fino (M2) + comandas múltiplas/acréscimos — defaults p/ bancos antigos em teste
+    estado: str = "aberto"
+    ticket: str | None = None
+    garcom_id: int | None = None
+    couvert_centavos: int = 0
+    rolha_centavos: int = 0
+    pessoas_qtd: int = 1
 
 
 def abrir_pedido(conn: sqlite3.Connection, tipo: str, turno_id: int,
-                  mesa_id: int | None = None) -> int:
-    """Abre um pedido. Mesa passa a `ocupada` na mesma transação."""
+                  mesa_id: int | None = None, pessoas_qtd: int = 1,
+                  garcom_id: int | None = None, ticket: str | None = None,
+                  permitir_mesa_ocupada: bool = False) -> int:
+    """Abre um pedido. Mesa passa a `ocupada` na mesma transação.
+
+    ``permitir_mesa_ocupada=True`` abre comanda adicional na mesma mesa
+    (múltiplas comandas, F-018); sem ``ticket``, gera ``<mesa>-<seq>``.
+    """
     if tipo not in ("salao", "balcao", "delivery"):
         raise RegraDeNegocioError(f"tipo inválido: {tipo!r}")
+    if pessoas_qtd < 1:
+        raise ValidationError("número de pessoas deve ser >= 1")
     turno = conn.execute(
         "SELECT id FROM caixa_turnos WHERE id = ? AND status = 'aberto'", (turno_id,)
     ).fetchone()
     if turno is None:
         raise StateError(f"turno id={turno_id} não está aberto")
+    mesa_obj = None
     if mesa_id is not None:
-        mesa = mesas_repo.obter_mesa(conn, mesa_id)
-        if mesa.status != "livre":
-            raise StateError(f"mesa {mesa.numero} está {mesa.status}, não livre")
+        mesa_obj = mesas_repo.obter_mesa(conn, mesa_id)
+        if mesa_obj.status != "livre" and not permitir_mesa_ocupada:
+            raise StateError(f"mesa {mesa_obj.numero} está {mesa_obj.status}, não livre")
+    if garcom_id is not None and conn.execute(
+        "SELECT 1 FROM usuarios WHERE id = ? AND ativo = 1", (garcom_id,)
+    ).fetchone() is None:
+        raise ResourceNotFoundError(f"garçom id={garcom_id} não encontrado")
     with transaction(conn):
+        ticket_final = ticket
+        if ticket_final is None and mesa_obj is not None:
+            seq = conn.execute(
+                "SELECT COUNT(*) AS c FROM pedidos WHERE mesa_id = ?", (mesa_id,)
+            ).fetchone()["c"] + 1
+            ticket_final = f"{mesa_obj.numero}-{seq:02d}"
         cur = conn.execute(
-            "INSERT INTO pedidos (tipo, mesa_id, turno_id) VALUES (?, ?, ?)",
-            (tipo, mesa_id, turno_id),
+            """INSERT INTO pedidos (tipo, mesa_id, turno_id, estado, pessoas_qtd,
+                                    garcom_id, ticket)
+               VALUES (?, ?, ?, 'aberto', ?, ?, ?)""",
+            (tipo, mesa_id, turno_id, pessoas_qtd, garcom_id, ticket_final),
         )
         if mesa_id is not None:
             mesas_repo.atualizar_status(conn, mesa_id, "ocupada")
     return cur.lastrowid
+
+
+def listar_comandas_da_mesa(conn: sqlite3.Connection, mesa_id: int) -> list[Pedido]:
+    """Comandas abertas (abas) de uma mesa, da mais antiga para a mais nova."""
+    rows = conn.execute(
+        "SELECT * FROM pedidos WHERE mesa_id = ? AND status = 'aberto' ORDER BY id",
+        (mesa_id,),
+    ).fetchall()
+    return [_row_para_pedido(conn, r) for r in rows]
 
 
 def obter_pedido(conn: sqlite3.Connection, pedido_id: int) -> Pedido:
@@ -177,7 +221,8 @@ def recalcular(conn: sqlite3.Connection, pedido_id: int, desconto_total: int | N
     """Recalcula e grava totais. Se desconto_total/taxa_servico_pct forem None,
     preserva os valores já salvos no pedido."""
     atual = conn.execute(
-        """SELECT desconto_total_centavos, taxa_servico_pct, taxa_entrega_centavos
+        """SELECT desconto_total_centavos, taxa_servico_pct, taxa_entrega_centavos,
+                  couvert_centavos, rolha_centavos
            FROM pedidos WHERE id = ?""",
         (pedido_id,),
     ).fetchone()
@@ -187,7 +232,11 @@ def recalcular(conn: sqlite3.Connection, pedido_id: int, desconto_total: int | N
         desconto_total = int(atual["desconto_total_centavos"] or 0)
     if taxa_servico_pct is None:
         taxa_servico_pct = float(atual["taxa_servico_pct"] or 0) or None
-    taxa_entrega = int(atual["taxa_entrega_centavos"] or 0)
+    acrescimos_fixos = (
+        int(atual["taxa_entrega_centavos"] or 0)
+        + int(atual["couvert_centavos"] or 0)
+        + int(atual["rolha_centavos"] or 0)
+    )
 
     itens = _coletar_itens_calc(conn, pedido_id)
     t = totais_mod.calcular(itens, desconto_total=desconto_total, taxa_servico_pct=taxa_servico_pct)
@@ -198,7 +247,7 @@ def recalcular(conn: sqlite3.Connection, pedido_id: int, desconto_total: int | N
                acrescimo_centavos = ?, total_centavos = ? WHERE id = ?""",
             (t.subtotal, t.desconto, desconto_total,
              float(taxa_servico_pct) if taxa_servico_pct else 0,
-             t.taxa_servico, t.total + taxa_entrega, pedido_id),
+             t.taxa_servico, t.total + acrescimos_fixos, pedido_id),
         )
     return t
 
@@ -275,7 +324,8 @@ def fechar_pedido(conn: sqlite3.Connection, pedido_id: int,
             )
 
         conn.execute(
-            "UPDATE pedidos SET status = 'fechado', fechado_em = datetime('now','localtime') WHERE id = ?",
+            """UPDATE pedidos SET status = 'fechado', estado = 'fechado',
+               fechado_em = datetime('now','localtime') WHERE id = ?""",
             (pedido_id,),
         )
         if pedido["mesa_id"] is not None:
@@ -300,6 +350,9 @@ def cancelar_pedido(conn: sqlite3.Connection, pedido_id: int, motivo: str,
         raise ResourceNotFoundError(f"pedido id={pedido_id} não encontrado")
     if pedido["status"] != "aberto":
         raise StateError(f"pedido já está {pedido['status']}")
+    # Máquina de estados: cancelar só de aberto/parcial_enviado (F-009)
+    estado_atual = order_state.StatusPedido(pedido["estado"] or "aberto")
+    order_state.validar_transicao(estado_atual, order_state.StatusPedido.CANCELADO)
     nota = conn.execute(
         "SELECT id FROM notas_fiscais WHERE pedido_id = ? AND status IN ('autorizada','contingencia')",
         (pedido_id,),
@@ -308,7 +361,7 @@ def cancelar_pedido(conn: sqlite3.Connection, pedido_id: int, motivo: str,
         raise StateError("pedido tem NFC-e autorizada/contingência; cancele a nota primeiro (plano 09)")
     with transaction(conn):
         conn.execute(
-            """UPDATE pedidos SET status = 'cancelado',
+            """UPDATE pedidos SET status = 'cancelado', estado = 'cancelado',
                fechado_em = datetime('now','localtime'), motivo_cancelamento = ?
                WHERE id = ?""",
             (motivo, pedido_id),
@@ -329,6 +382,7 @@ def _row_para_pedido(conn: sqlite3.Connection, row: sqlite3.Row) -> Pedido:
             "SELECT adicional_id, nome, preco_centavos FROM itens_pedido_adicionais WHERE item_id = ?",
             (ir["id"],),
         ).fetchall()
+        chaves_item = ir.keys()
         itens.append(ItemPedido(
             id=ir["id"], produto_id=ir["produto_id"], nome_produto=ir["produto_nome"],
             quantidade=Decimal(str(ir["quantidade"])),
@@ -336,13 +390,22 @@ def _row_para_pedido(conn: sqlite3.Connection, row: sqlite3.Row) -> Pedido:
             desconto_centavos=ir["desconto_centavos"], observacao=ir["observacao"],
             adicionais=[dict(a) for a in advs], cancelado_em=ir["cancelado_em"],
             impresso_cozinha=bool(ir["impresso_cozinha"]),
+            pronto_em=ir["pronto_em"] if "pronto_em" in chaves_item else None,
+            servido_em=ir["servido_em"] if "servido_em" in chaves_item else None,
         ))
+    chaves = row.keys()
     return Pedido(
         id=row["id"], tipo=row["tipo"], status=row["status"], mesa_id=row["mesa_id"],
         turno_id=row["turno_id"], cliente_cpf_cnpj=row["cliente_cpf_cnpj"],
         subtotal_centavos=row["subtotal_centavos"], desconto_centavos=row["desconto_centavos"],
         acrescimo_centavos=row["acrescimo_centavos"], total_centavos=row["total_centavos"],
         itens=itens,
+        estado=row["estado"] if "estado" in chaves and row["estado"] else "aberto",
+        ticket=row["ticket"] if "ticket" in chaves else None,
+        garcom_id=row["garcom_id"] if "garcom_id" in chaves else None,
+        couvert_centavos=row["couvert_centavos"] or 0 if "couvert_centavos" in chaves else 0,
+        rolha_centavos=row["rolha_centavos"] or 0 if "rolha_centavos" in chaves else 0,
+        pessoas_qtd=row["pessoas_qtd"] or 1 if "pessoas_qtd" in chaves else 1,
     )
 
 
@@ -608,3 +671,270 @@ def marcar_parcela_paga(conn: sqlite3.Connection, divisao_id: int,
             "UPDATE conta_divisoes SET status = 'pago', pagamento_id = ? WHERE id = ?",
             (pagamento_id, divisao_id),
         )
+
+
+# ---------- Máquina de estados, pré-conta e pagamento parcial (M2/V-1, V-4) ----------
+
+def _estado_atual(conn: sqlite3.Connection, pedido_id: int) -> order_state.StatusPedido:
+    row = conn.execute(
+        "SELECT status, estado FROM pedidos WHERE id = ?", (pedido_id,)
+    ).fetchone()
+    if row is None:
+        raise ResourceNotFoundError(f"pedido id={pedido_id} não encontrado")
+    return order_state.StatusPedido(row["estado"] or "aberto")
+
+
+def _auditar(conn, usuario_id, acao: str, detalhe: str) -> None:
+    if usuario_id is not None:
+        from src.db.repos import auditoria as auditoria_repo
+        auditoria_repo.registrar(conn, usuario_id, acao, detalhe)
+
+
+def sincronizar_estado_envio(conn: sqlite3.Connection, pedido_id: int) -> str:
+    """Recalcula parcial_enviado/aguardando_producao após envio à cozinha."""
+    atual = _estado_atual(conn, pedido_id)
+    totais = conn.execute(
+        """SELECT COUNT(*) AS total,
+                  COALESCE(SUM(impresso_cozinha), 0) AS enviados
+           FROM itens_pedido WHERE pedido_id = ? AND cancelado_em IS NULL""",
+        (pedido_id,),
+    ).fetchone()
+    destino = order_state.proximo_estado_envio(totais["total"], int(totais["enviados"]))
+    if destino == atual or totais["total"] == 0:
+        return atual.value
+    if atual in (order_state.StatusPedido.ABERTO,
+                 order_state.StatusPedido.PARCIAL_ENVIADO,
+                 order_state.StatusPedido.AGUARDANDO_PRODUCAO):
+        # agregado -> aguardando pode exigir passar por parcial; valida o salto direto
+        if not order_state.pode_transicionar(atual, destino):
+            destino = order_state.StatusPedido.PARCIAL_ENVIADO
+        order_state.validar_transicao(atual, destino)
+        with transaction(conn):
+            conn.execute(
+                "UPDATE pedidos SET estado = ? WHERE id = ?", (destino.value, pedido_id)
+            )
+        return destino.value
+    return atual.value
+
+
+def marcar_item_pronto(conn: sqlite3.Connection, item_id: int,
+                       usuario_id: int | None = None) -> None:
+    """KDS/cozinha conclui o item: sent/producing -> ready (+ sync do pedido)."""
+    pedido = obter_pedido(conn, _pedido_do_item(conn, item_id))
+    item = next(i for i in pedido.itens if i.id == item_id)
+    order_state.validar_transicao_item(
+        order_state.estado_item(item), order_state.StatusItem.READY
+    )
+    with transaction(conn):
+        conn.execute(
+            "UPDATE itens_pedido SET pronto_em = datetime('now','localtime') WHERE id = ?",
+            (item_id,),
+        )
+        _auditar(conn, usuario_id, "item_pronto", f"item={item_id} pedido={pedido.id}")
+    _sincronizar_estado_producao(conn, pedido.id)
+
+
+def marcar_item_servido(conn: sqlite3.Connection, item_id: int,
+                        usuario_id: int | None = None) -> None:
+    """Salão serve o item: ready -> served (+ sync do pedido)."""
+    pedido = obter_pedido(conn, _pedido_do_item(conn, item_id))
+    item = next(i for i in pedido.itens if i.id == item_id)
+    order_state.validar_transicao_item(
+        order_state.estado_item(item), order_state.StatusItem.SERVED
+    )
+    with transaction(conn):
+        conn.execute(
+            "UPDATE itens_pedido SET servido_em = datetime('now','localtime') WHERE id = ?",
+            (item_id,),
+        )
+        _auditar(conn, usuario_id, "item_servido", f"item={item_id} pedido={pedido.id}")
+    _sincronizar_estado_producao(conn, pedido.id)
+
+
+def _pedido_do_item(conn: sqlite3.Connection, item_id: int) -> int:
+    row = conn.execute(
+        "SELECT pedido_id FROM itens_pedido WHERE id = ?", (item_id,)
+    ).fetchone()
+    if row is None:
+        raise ResourceNotFoundError(f"item id={item_id} não encontrado")
+    return row["pedido_id"]
+
+
+def _sincronizar_estado_producao(conn: sqlite3.Connection, pedido_id: int) -> None:
+    pedido = obter_pedido(conn, pedido_id)
+    ativos = [i for i in pedido.itens if not i.cancelado_em]
+    if not ativos:
+        return
+    atual = order_state.StatusPedido(pedido.estado or "aberto")
+    destino = None
+    if all(i.servido_em for i in ativos) and atual == order_state.StatusPedido.PRONTO:
+        destino = order_state.StatusPedido.ENTREGUE
+    elif all(i.pronto_em for i in ativos) and atual == order_state.StatusPedido.AGUARDANDO_PRODUCAO:
+        destino = order_state.StatusPedido.PRONTO
+    if destino is not None:
+        order_state.validar_transicao(atual, destino)
+        with transaction(conn):
+            conn.execute(
+                "UPDATE pedidos SET estado = ? WHERE id = ?", (destino.value, pedido_id)
+            )
+
+
+def solicitar_pre_conta(conn: sqlite3.Connection, pedido_id: int,
+                        usuario_id: int | None = None) -> None:
+    """entregue -> pre_conta (V-4). Transição inválida levanta InvalidTransition."""
+    atual = _estado_atual(conn, pedido_id)
+    order_state.validar_transicao(atual, order_state.StatusPedido.PRE_CONTA)
+    with transaction(conn):
+        conn.execute(
+            "UPDATE pedidos SET estado = 'pre_conta' WHERE id = ?", (pedido_id,)
+        )
+        _auditar(conn, usuario_id, "solicitar_pre_conta", f"pedido={pedido_id}")
+
+
+def voltar_pre_conta(conn: sqlite3.Connection, pedido_id: int,
+                     usuario_id: int | None = None) -> None:
+    """pre_conta -> aberto (voltar ao consumo; permissão checada no controller)."""
+    atual = _estado_atual(conn, pedido_id)
+    order_state.validar_transicao(atual, order_state.StatusPedido.ABERTO)
+    with transaction(conn):
+        conn.execute(
+            "UPDATE pedidos SET estado = 'aberto' WHERE id = ?", (pedido_id,)
+        )
+        _auditar(conn, usuario_id, "voltar_pre_conta", f"pedido={pedido_id}")
+
+
+def pagar_parcial(conn: sqlite3.Connection, pedido_id: int, pagamento: pgto.Pagamento,
+                  usuario_id: int | None = None) -> dict:
+    """Registra um pagamento parcial (ou final) do fechamento dividido (V-4).
+
+    Fluxo: pre_conta -> aguardando_pagamento -> parcialmente_pago -> fechado.
+    Dinheiro acima do restante gera troco e quita; não-dinheiro acima do
+    restante é rejeitado pelas regras de ``pagamento.validar``.
+    """
+    resultado_tx: dict = {}
+    with transaction(conn):
+        pedido = conn.execute(
+            "SELECT * FROM pedidos WHERE id = ?", (pedido_id,)
+        ).fetchone()
+        if pedido is None:
+            raise ResourceNotFoundError(f"pedido id={pedido_id} não encontrado")
+        if pedido["status"] != "aberto":
+            raise StateError(f"pedido id={pedido_id} já está {pedido['status']}")
+        estado = order_state.StatusPedido(pedido["estado"] or "aberto")
+        if estado == order_state.StatusPedido.PRE_CONTA:
+            order_state.validar_transicao(
+                estado, order_state.StatusPedido.AGUARDANDO_PAGAMENTO
+            )
+            estado = order_state.StatusPedido.AGUARDANDO_PAGAMENTO
+        elif estado not in (order_state.StatusPedido.AGUARDANDO_PAGAMENTO,
+                            order_state.StatusPedido.PARCIALMENTE_PAGO):
+            raise StateError(
+                f"pedido em estado {estado.value} não aceita pagamento; solicite a pré-conta"
+            )
+        pago = conn.execute(
+            "SELECT COALESCE(SUM(valor_centavos), 0) AS s FROM pagamentos WHERE pedido_id = ?",
+            (pedido_id,),
+        ).fetchone()["s"]
+        restante = int(pedido["total_centavos"]) - int(pago)
+        if restante <= 0:
+            raise StateError("pedido já quitado")
+        validacao = pgto.validar([pagamento], restante)
+        if validacao.erros:
+            raise RegraDeNegocioError("; ".join(validacao.erros))
+        quitado = validacao.restante == 0
+        troco = validacao.troco if quitado else 0
+        conn.execute(
+            """INSERT INTO pagamentos
+               (pedido_id, forma, codigo_tpag, valor_centavos, troco_centavos,
+                bandeira, codigo_autorizacao)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (pedido_id, pagamento.forma, pgto.TPAG[pagamento.forma], pagamento.valor,
+             troco, pagamento.bandeira, pagamento.autorizacao),
+        )
+        if quitado:
+            destino = order_state.StatusPedido.FECHADO
+            order_state.validar_transicao(estado, destino)
+            conn.execute(
+                """UPDATE pedidos SET status = 'fechado', estado = 'fechado',
+                   fechado_em = datetime('now','localtime') WHERE id = ?""",
+                (pedido_id,),
+            )
+            if pedido["mesa_id"] is not None:
+                mesas_repo.atualizar_status(conn, pedido["mesa_id"], "livre")
+            _auditar(conn, usuario_id, "pagamento_final", f"pedido={pedido_id}")
+        else:
+            destino = order_state.StatusPedido.PARCIALMENTE_PAGO
+            order_state.validar_transicao(estado, destino)
+            conn.execute(
+                "UPDATE pedidos SET estado = ? WHERE id = ?", (destino.value, pedido_id)
+            )
+            _auditar(conn, usuario_id, "pagamento_parcial", f"pedido={pedido_id}")
+        resultado_tx = {
+            "restante": validacao.restante, "troco": troco,
+            "quitado": quitado, "estado": destino.value,
+        }
+    if resultado_tx.get("quitado"):
+        try:
+            from src.db.repos import estoque_repo
+            estoque_repo.bajar_estoque_pedido(conn, pedido_id)
+        except Exception as e:  # noqa: BLE001 — não bloqueia o fechamento
+            import logging
+            logging.getLogger("kpdv").warning(
+                f"Falha ao baixar estoque do pedido {pedido_id}: {e}"
+            )
+    return resultado_tx
+
+
+def definir_couvert_por_pessoa(conn: sqlite3.Connection, pedido_id: int,
+                               valor_por_pessoa_centavos: int) -> None:
+    """Couvert por pessoa (F-006): grava o total e recalcula."""
+    pedido = obter_pedido(conn, pedido_id)
+    total_couvert = pricing.couvert_por_pessoa(
+        valor_por_pessoa_centavos, pedido.pessoas_qtd or 1
+    )
+    with transaction(conn):
+        conn.execute(
+            "UPDATE pedidos SET couvert_centavos = ? WHERE id = ?",
+            (total_couvert, pedido_id),
+        )
+    recalcular(conn, pedido_id)
+
+
+def definir_rolha(conn: sqlite3.Connection, pedido_id: int, centavos: int) -> None:
+    """Taxa de rolha fixa (F-006): grava e recalcula o total."""
+    if centavos < 0:
+        raise ValidationError("taxa de rolha não pode ser negativa")
+    obter_pedido(conn, pedido_id)  # levanta se não existir
+    with transaction(conn):
+        conn.execute(
+            "UPDATE pedidos SET rolha_centavos = ? WHERE id = ?", (centavos, pedido_id)
+        )
+    recalcular(conn, pedido_id)
+
+
+def listar_itens_por_envio(conn: sqlite3.Connection, pedido_id: int,
+                           impressos: bool) -> list[dict]:
+    """Itens (impressos ou não) agrupados por setor — base da reimpressão."""
+    flag = 1 if impressos else 0
+    rows = conn.execute(
+        """SELECT i.id, i.quantidade, i.observacao, p.nome AS produto_nome,
+                  c.setor_impressao
+           FROM itens_pedido i
+           JOIN produtos p ON p.id = i.produto_id
+           JOIN categorias c ON c.id = p.categoria_id
+           WHERE i.pedido_id = ? AND i.impresso_cozinha = ? AND i.cancelado_em IS NULL
+           ORDER BY c.setor_impressao, i.id""",
+        (pedido_id, flag),
+    ).fetchall()
+    por_setor: dict[str, list[dict]] = {}
+    for r in rows:
+        advs = conn.execute(
+            "SELECT nome, preco_centavos FROM itens_pedido_adicionais WHERE item_id = ? ORDER BY id",
+            (r["id"],),
+        ).fetchall()
+        por_setor.setdefault(r["setor_impressao"], []).append({
+            "item_id": r["id"], "produto": r["produto_nome"],
+            "quantidade": r["quantidade"], "observacao": r["observacao"],
+            "adicionais": [{"nome": a["nome"], "preco_centavos": a["preco_centavos"]} for a in advs],
+        })
+    return [{"setor": s, "itens": items} for s, items in por_setor.items()]

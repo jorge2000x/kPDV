@@ -11,6 +11,7 @@ Kirigami.Page {
 
     property int mesaSelecionada: -1
     property string modoSelecao: ""
+    property bool modoEdicao: false
 
     function notificarSucesso(msg) {
         applicationWindow().showPassiveNotification(msg, "short")
@@ -42,6 +43,11 @@ Kirigami.Page {
 
     // ─── Actions no header ───
     actions: [
+        Kirigami.Action {
+            text: page.modoEdicao ? "Concluir edição do layout" : "Editar layout das mesas"
+            icon.name: "edit-map"
+            onTriggered: page.modoEdicao = !page.modoEdicao
+        },
         Kirigami.Action {
             text: "Venda rápida (F2)"
             icon.name: "shoppingcart"
@@ -129,6 +135,14 @@ Kirigami.Page {
                     }
 
                     QQC2.Label {
+                        visible: model.comandas > 1
+                        text: model.comandas + " comandas"
+                        font: Kirigami.Theme.smallFont
+                        font.bold: true
+                        Layout.alignment: Qt.AlignHCenter
+                    }
+
+                    QQC2.Label {
                         visible: model.abertaDesde !== ""
                         text: "Aberta: " + model.abertaDesde
                         font: Kirigami.Theme.smallFont
@@ -167,6 +181,32 @@ Kirigami.Page {
                             onClicked: {
                                 pdvController.abrirMesa(model.mesaId)
                                 pdvController.imprimirConferenciaMesa()
+                            }
+                        }
+                        QQC2.ToolButton {
+                            icon.name: "list-add"
+                            ToolTip.text: "Nova comanda nesta mesa"
+                            Accessible.name: "Nova comanda"
+                            onClicked: {
+                                comandaDialog.mesaId = model.mesaId
+                                pessoasSpin.value = 1
+                                comandaDialog.open()
+                            }
+                        }
+                        QQC2.ToolButton {
+                            visible: page.modoEdicao
+                            icon.name: "edit"
+                            ToolTip.text: "Editar posição/tamanho/setor"
+                            Accessible.name: "Editar layout da mesa"
+                            onClicked: {
+                                layoutDialog.mesaId = model.mesaId
+                                layoutDialog.mesaNumero = model.numero
+                                xField.text = model.x
+                                yField.text = model.y
+                                wField.text = model.w
+                                hField.text = model.h
+                                areaField.text = model.area
+                                layoutDialog.open()
                             }
                         }
                     }
@@ -209,6 +249,47 @@ Kirigami.Page {
         }
     }
 
+    // ─── Diálogo de layout da mesa (posição/tamanho/setor persistidos) ───
+    Kirigami.Dialog {
+        id: layoutDialog
+        property int mesaId: -1
+        property int mesaNumero: 0
+        title: "Layout da Mesa " + mesaNumero
+        standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+        preferredWidth: Kirigami.Units.gridUnit * 16
+        modal: true
+        onAccepted: mesasModel.salvarLayout(
+            mesaId,
+            parseFloat(xField.text) || 0, parseFloat(yField.text) || 0,
+            parseFloat(wField.text) || 0, parseFloat(hField.text) || 0,
+            areaField.text.trim())
+        ColumnLayout {
+            QQC2.TextField { id: xField; placeholderText: "X"; Layout.fillWidth: true }
+            QQC2.TextField { id: yField; placeholderText: "Y"; Layout.fillWidth: true }
+            QQC2.TextField { id: wField; placeholderText: "Largura"; Layout.fillWidth: true }
+            QQC2.TextField { id: hField; placeholderText: "Altura"; Layout.fillWidth: true }
+            QQC2.TextField { id: areaField; placeholderText: "Setor"; Layout.fillWidth: true }
+        }
+    }
+
+    // ─── Nova comanda na mesa (pessoas; garçom = operador atual) ───
+    Kirigami.Dialog {
+        id: comandaDialog
+        property int mesaId: -1
+        title: "Nova comanda"
+        standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+        preferredWidth: Kirigami.Units.gridUnit * 14
+        modal: true
+        onAccepted: {
+            pdvController.abrirComandaMesa(mesaId, pessoasSpin.value, 0, "")
+            applicationWindow().irPara("VendaPage.qml")
+        }
+        ColumnLayout {
+            QQC2.Label { text: "Número de pessoas" }
+            QQC2.SpinBox { id: pessoasSpin; from: 1; to: 50; value: 1 }
+        }
+    }
+
     Connections {
         target: pdvController
         function onErro(msg) { erroMsg.text = msg; erroMsg.visible = true }
@@ -216,5 +297,10 @@ Kirigami.Page {
             page.notificarSucesso(msg)
             mesasModel.refresh()
         }
+    }
+
+    Connections {
+        target: mesasModel
+        function onErroOcorrido(msg) { erroMsg.text = msg; erroMsg.visible = true }
     }
 }
