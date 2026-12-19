@@ -22,11 +22,12 @@ Kirigami.ApplicationWindow {
         actions: [
             Kirigami.Action { text: "Mesas"; icon.name: "view-list-icons"; onTriggered: root.irPara("MesasPage.qml") },
             Kirigami.Action { text: "Venda"; icon.name: "shoppingcart"; onTriggered: root.irPara("VendaPage.qml") },
+            Kirigami.Action { text: "Estoque"; icon.name: "view-list-details"; onTriggered: root.irPara("EstoquePage.qml") },
             Kirigami.Action { text: "Fechamento"; icon.name: "payment-wallet"; onTriggered: root.irPara("FechamentoPage.qml") },
             Kirigami.Action { text: "Caixa"; icon.name: "office-chart-bar"; onTriggered: root.irPara("CaixaPage.qml") },
             Kirigami.Action { text: "Notas fiscais"; icon.name: "document-edit-sign"; onTriggered: root.irPara("NotasPage.qml") },
-            Kirigami.Action { text: "Cadastros"; icon.name: "view-list-textfiles"; onTriggered: root.irPara("CadastrosPage.qml") },
             Kirigami.Separator { },
+            Kirigami.Action { text: "Cadastros"; icon.name: "view-list-textfiles"; onTriggered: root.irPara("CadastrosPage.qml") },
             Kirigami.Action { text: "Usuários"; icon.name: "contact-new"; onTriggered: root.irPara("UsuariosPage.qml") },
             Kirigami.Action { text: "Auditoria"; icon.name: "document-page-preview"; onTriggered: root.irPara("AuditoriaPage.qml") },
             Kirigami.Action { text: "Relatórios"; icon.name: "office-chart-bar"; onTriggered: root.irPara("RelatoriosPage.qml") },
@@ -46,14 +47,33 @@ Kirigami.ApplicationWindow {
     Shortcut { sequence: "Esc"; context: Qt.ApplicationShortcut; onActivated: { if (root.pageStack.depth > 1) root.pageStack.pop() } }
 
     // Barra de status no rodapé (plano 11)
-    footer: Kirigami.InlineMessage {
-        visible: true
-        type: Kirigami.MessageType.Information
-        text: {
-            var parts = []
-            parts.push(caixaController.turnoAberto ? "Caixa aberto" : "Caixa fechado")
-            parts.push("SEFAZ: verificar")
-            return parts.join("  |  ")
+    footer: Rectangle {
+        color: Kirigami.Theme.backgroundColor
+        implicitHeight: Kirigami.Units.gridUnit * 2
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: Kirigami.Units.smallSpacing
+            anchors.rightMargin: Kirigami.Units.smallSpacing
+            spacing: Kirigami.Units.largeSpacing
+
+            Kirigami.Icon {
+                source: caixaController.turnoAberto ? "object-unlock" : "object-locked"
+                width: Kirigami.Units.iconSizes.small
+                height: Kirigami.Units.iconSizes.small
+            }
+
+            QQC2.Label {
+                text: caixaController.turnoAberto ? "Caixa aberto" : "Caixa fechado"
+                color: caixaController.turnoAberto ? Kirigami.Theme.positiveTextColor : Kirigami.Theme.negativeTextColor
+            }
+
+            Item { Layout.fillWidth: true }
+
+            QQC2.Label {
+                text: "SEFAZ: verificar"
+                color: Kirigami.Theme.disabledTextColor
+            }
         }
     }
 
@@ -78,7 +98,6 @@ Kirigami.ApplicationWindow {
             QQC2.Label {
                 text: "Tela bloqueada por inatividade"
                 font.bold: true
-                font: Kirigami.Theme.defaultFont
                 Layout.alignment: Qt.AlignHCenter
             }
 

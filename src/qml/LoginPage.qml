@@ -39,7 +39,6 @@ Kirigami.Page {
             placeholderText: "Usuário"
             Layout.fillWidth: true
             Layout.preferredHeight: Kirigami.Units.gridUnit * 2.5
-            font: Kirigami.Theme.defaultFont
             Keys.onReturnPressed: senhaField.forceActiveFocus()
         }
 
@@ -49,7 +48,6 @@ Kirigami.Page {
             echoMode: TextInput.Password
             Layout.fillWidth: true
             Layout.preferredHeight: Kirigami.Units.gridUnit * 2.5
-            font: Kirigami.Theme.defaultFont
             Keys.onReturnPressed: btnLogin.clicked()
         }
 
@@ -60,7 +58,6 @@ Kirigami.Page {
             Layout.fillWidth: true
             Layout.preferredHeight: Kirigami.Units.gridUnit * 3
             highlighted: true
-            font: Kirigami.Theme.defaultFont
             onClicked: {
                 erroMsg.visible = false
                 authController.login(loginField.text, senhaField.text)

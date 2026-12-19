@@ -48,7 +48,6 @@ Kirigami.Dialog {
         QQC2.Label {
             text: root.itemNome
             font.bold: true
-            font: Kirigami.Theme.defaultFont
         }
 
         // Observações rápidas

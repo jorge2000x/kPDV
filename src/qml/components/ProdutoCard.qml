@@ -51,7 +51,6 @@ Rectangle {
         QQC2.Label {
             text: root.nome
             font.bold: true
-            font: Kirigami.Theme.defaultFont
             wrapMode: Text.WordWrap
             maximumLineCount: 2
             Layout.fillWidth: true
@@ -65,7 +64,6 @@ Rectangle {
             QQC2.Label {
                 text: root.precoTexto
                 font.bold: true
-                font: Kirigami.Theme.defaultFont
                 color: Kirigami.Theme.highlightColor
                 Layout.fillWidth: true
             }

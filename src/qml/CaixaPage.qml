@@ -442,7 +442,6 @@ Kirigami.ScrollablePage {
             QQC2.Label {
                 text: "Total contado: " + page.formatarBRL(contagemDialog.calcularTotal())
                 font.bold: true
-                font: Kirigami.Theme.defaultFont
                 color: Kirigami.Theme.highlightColor
             }
         }

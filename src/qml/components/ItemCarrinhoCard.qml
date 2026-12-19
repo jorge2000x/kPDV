@@ -109,11 +109,13 @@ Rectangle {
                 icon.name: "edit"
                 onClicked: root.editarSolicitado(root.row)
                 ToolTip.text: "Editar item"
+                Accessible.name: "Editar item do carrinho"
             }
             QQC2.ToolButton {
                 icon.name: "edit-delete"
                 onClicked: root.removerSolicitado(root.row)
                 ToolTip.text: "Cancelar item"
+                Accessible.name: "Cancelar item do carrinho"
             }
         }
 

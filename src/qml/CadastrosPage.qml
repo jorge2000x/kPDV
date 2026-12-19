@@ -191,6 +191,7 @@ Kirigami.Page {
                                 QQC2.ToolButton {
                                     icon.name: "edit"
                                     ToolTip.text: "Editar"
+                                    Accessible.name: "Editar produto"
                                     onClicked: {
                                         produtoDialog.categorias = page.categorias
                                         produtoDialog.carregarProduto({
@@ -223,6 +224,7 @@ Kirigami.Page {
                                 QQC2.ToolButton {
                                     icon.name: model.ativo ? "edit-delete" : "edit-undo"
                                     ToolTip.text: model.ativo ? "Desativar" : "Reativar"
+                                    Accessible.name: model.ativo ? "Desativar produto" : "Reativar produto"
                                     onClicked: {
                                         if (model.ativo) {
                                             cadastrosController.desativarProduto(model.produtoId)
@@ -257,6 +259,7 @@ Kirigami.Page {
                             QQC2.ToolButton {
                                 icon.name: "go-up"
                                 ToolTip.text: "Mover acima"
+                                Accessible.name: "Mover categoria acima"
                                 onClicked: {
                                     // TODO: reordenar
                                 }
@@ -264,6 +267,7 @@ Kirigami.Page {
                             QQC2.ToolButton {
                                 icon.name: "go-down"
                                 ToolTip.text: "Mover abaixo"
+                                Accessible.name: "Mover categoria abaixo"
                                 onClicked: {
                                     // TODO: reordenar
                                 }
@@ -271,6 +275,7 @@ Kirigami.Page {
                             QQC2.ToolButton {
                                 icon.name: "edit"
                                 ToolTip.text: "Editar"
+                                Accessible.name: "Editar item"
                                 onClicked: {
                                     categoriaDialog.categoriaId = modelData.id
                                     categoriaDialog.nomeField.text = modelData.nome
@@ -282,6 +287,7 @@ Kirigami.Page {
                             QQC2.ToolButton {
                                 icon.name: "edit-delete"
                                 ToolTip.text: "Excluir"
+                                Accessible.name: "Excluir categoria"
                                 onClicked: {
                                     cadastrosController.excluirCategoria(modelData.id)
                                     page.carregarCategorias()
@@ -315,6 +321,7 @@ Kirigami.Page {
                             QQC2.ToolButton {
                                 icon.name: "edit"
                                 ToolTip.text: "Editar"
+                                Accessible.name: "Editar item"
                                 onClicked: {
                                     adicionalDialog.adicionalId = modelData.id
                                     adicionalDialog.nomeField.text = modelData.nome
@@ -326,6 +333,7 @@ Kirigami.Page {
                             QQC2.ToolButton {
                                 icon.name: "edit-delete"
                                 ToolTip.text: "Desativar"
+                                Accessible.name: "Desativar adicional"
                                 onClicked: {
                                     cadastrosController.desativarAdicional(modelData.id)
                                     page.carregarAdicionais()
@@ -374,6 +382,7 @@ Kirigami.Page {
                             QQC2.ToolButton {
                                 icon.name: "edit-delete"
                                 ToolTip.text: "Remover"
+                                Accessible.name: "Remover cliente"
                                 onClicked: {
                                     clientController.removerCliente(modelData.id)
                                     page.carregarClientes()
