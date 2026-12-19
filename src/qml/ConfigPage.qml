@@ -241,12 +241,12 @@ FormCard.FormCardPage {
     }
 
     // Diálogo de confirmação de restauration
-    QQC2.Dialog {
+    Kirigami.Dialog {
         id: restoreDialog
         title: "Confirmar restauração"
         property string caminho: ""
-        standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
-        width: Kirigami.Units.gridUnit * 18
+        standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+        preferredWidth: Kirigami.Units.gridUnit * 18
 
         onAccepted: {
             if (confirmField.text === "RESTAURAR") {

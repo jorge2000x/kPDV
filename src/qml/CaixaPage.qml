@@ -388,11 +388,11 @@ Kirigami.ScrollablePage {
             }
         }
     }
-    QQC2.Dialog {
+    Kirigami.Dialog {
         id: contagemDialog
         title: "Contagem de cédulas e moedas"
-        standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
-        width: Kirigami.Units.gridUnit * 20
+        standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+        preferredWidth: Kirigami.Units.gridUnit * 20
 
         property var valores: [200, 100, 50, 20, 10, 5, 2, 1, 0.50, 0.25, 0.10, 0.05]
 
@@ -449,11 +449,11 @@ Kirigami.ScrollablePage {
     }
 
     // ─── Diálogo de sangria ───
-    QQC2.Dialog {
+    Kirigami.Dialog {
         id: sangriaDialog
         title: "Registrar sangria"
-        standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
-        width: Kirigami.Units.gridUnit * 16
+        standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+        preferredWidth: Kirigami.Units.gridUnit * 16
 
         onAccepted: {
             var valor = page.parseCentavos(valorSangria.text)
@@ -471,11 +471,11 @@ Kirigami.ScrollablePage {
     }
 
     // ─── Diálogo de suprimento ───
-    QQC2.Dialog {
+    Kirigami.Dialog {
         id: suprimentoDialog
         title: "Registrar suprimento"
-        standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
-        width: Kirigami.Units.gridUnit * 16
+        standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+        preferredWidth: Kirigami.Units.gridUnit * 16
 
         onAccepted: {
             var valor = page.parseCentavos(valorSuprimento.text)
@@ -493,11 +493,11 @@ Kirigami.ScrollablePage {
     }
 
     // ─── Diálogo de despesa ───
-    QQC2.Dialog {
+    Kirigami.Dialog {
         id: despesaDialog
         title: "Registrar despesa"
-        standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
-        width: Kirigami.Units.gridUnit * 16
+        standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+        preferredWidth: Kirigami.Units.gridUnit * 16
 
         onAccepted: {
             var valor = page.parseCentavos(valorDespesa.text)

@@ -412,12 +412,12 @@ Kirigami.Page {
     }
 
     // ─── Diálogo de categoria ───
-    QQC2.Dialog {
+    Kirigami.Dialog {
         id: categoriaDialog
         title: categoriaId < 0 ? "Nova categoria" : "Editar categoria"
         property int categoriaId: -1
-        standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
-        width: Kirigami.Units.gridUnit * 16
+        standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+        preferredWidth: Kirigami.Units.gridUnit * 16
 
         property alias nomeField: catNomeField
         property alias setorCombo: catSetorCombo
@@ -452,12 +452,12 @@ Kirigami.Page {
     }
 
     // ─── Diálogo de adicional ───
-    QQC2.Dialog {
+    Kirigami.Dialog {
         id: adicionalDialog
         title: adicionalId < 0 ? "Novo adicional" : "Editar adicional"
         property int adicionalId: -1
-        standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
-        width: Kirigami.Units.gridUnit * 16
+        standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+        preferredWidth: Kirigami.Units.gridUnit * 16
 
         property alias nomeField: advNomeField
         property alias precoField: advPrecoField
@@ -488,11 +488,11 @@ Kirigami.Page {
     }
 
     // ─── Diálogo de cliente ───
-    QQC2.Dialog {
+    Kirigami.Dialog {
         id: clienteDialog
         title: "Novo cliente"
-        standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
-        width: Kirigami.Units.gridUnit * 20
+        standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+        preferredWidth: Kirigami.Units.gridUnit * 20
 
         onAccepted: {
             clientController.criarCliente(
