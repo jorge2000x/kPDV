@@ -25,6 +25,39 @@ Kirigami.ScrollablePage {
         anchors.margins: Kirigami.Units.largeSpacing
         spacing: Kirigami.Units.largeSpacing
 
+        // Blocco de abertura de turno (visível quando caixa fechado)
+        Kirigami.Card {
+            Layout.fillWidth: true
+            visible: !(page.caixaController && page.caixaController.turnoAberto)
+            contentItem: ColumnLayout {
+                QQC2.Label {
+                    text: "Abrir turno de caixa"
+                    font.bold: true
+                    font.pixelSize: Kirigami.Units.gridUnit * 1.2
+                    Layout.alignment: Qt.AlignHCenter
+                }
+                QQC2.TextField {
+                    id: fundoInicialField
+                    placeholderText: "Fundo de troco inicial (R$)"
+                    inputMethodHints: Qt.ImhFormattedNumbersOnly
+                    Layout.fillWidth: true
+                }
+                QQC2.Button {
+                    text: "Abrir Turno"
+                    icon.name: "document-open"
+                    highlighted: true
+                    Layout.fillWidth: true
+                    onClicked: {
+                        var texto = fundoInicialField.text.replace(/\./g, "").replace(",", ".")
+                        var valor = Math.round(parseFloat(texto || "0") * 100)
+                        if (page.caixaController) {
+                            page.caixaController.abrirTurno(0, valor)
+                        }
+                    }
+                }
+            }
+        }
+
         // Status do turno
         Kirigami.Card {
             Layout.fillWidth: true
