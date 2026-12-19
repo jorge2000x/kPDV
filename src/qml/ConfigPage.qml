@@ -214,6 +214,17 @@ FormCard.FormCardPage {
             label: "Fuso horário (IANA)"
             text: configController.obterParametro("terminal_fuso_horario", "America/Sao_Paulo")
         }
+        FormCard.FormComboBoxDelegate {
+            id: trocoRedondoCombo
+            label: "Troco redondo (arredondar para cima)"
+            model: ["Desligado", "R$ 0,05", "R$ 0,10"]
+            currentIndex: {
+                var v = configController.obterParametro("troco_redondo_centavos", "0")
+                return v === "5" ? 1 : (v === "10" ? 2 : 0)
+            }
+            onCurrentIndexChanged: configController.salvarParametro(
+                "troco_redondo_centavos", ["0", "5", "10"][currentIndex])
+        }
         RowLayout {
             Layout.fillWidth: true
             QQC2.Button {

@@ -46,3 +46,53 @@ def test_emitir_sem_lib_retorna_rejeitada():
     resultado = motor.emitir({})
     assert resultado.status == StatusNota.REJEITADA
     assert "ACBrLib" in resultado.motivo_sefaz or "não encontrada" in resultado.motivo_sefaz
+
+
+def test_emissao_concorrente_nao_intercala_sequencia(tmp_path):
+    """Duas emissões simultâneas não podem intercalar etapas da sessão (lock de operação inteira)."""
+    import threading
+    import time
+
+    from src.services.fiscal_service import StatusNota
+
+    motor = AcbrMotor(caminho_lib=tmp_path / "fake.so")
+    motor._lib = object()  # sentinela: _carregar_sem_lock retorna sem tocar a .so
+    motor._inicializado = True
+    motor._emitente_config = {}
+
+    sequencia: list[tuple[int, str]] = []
+    trava = threading.Lock()
+
+    def chamar_falso(nome, *args):
+        with trava:
+            sequencia.append((threading.get_ident(), nome))
+        if nome == "NFE_LimparLista":
+            time.sleep(0.05)  # janela onde a outra thread tentaria intercalar
+        return 0
+
+    motor._chamar_sem_lock = chamar_falso
+    motor._ultimo_retorno_sem_lock = lambda: (0, "Autorizado o uso da NF-e cStat 100")
+    motor._ler_xml_gerado = lambda payload: "<xml/>"
+    ini = tmp_path / "nota.ini"
+    ini.write_text("[Geral]\n", encoding="utf-8")
+    motor._payload_para_ini = lambda payload, contingencia=False: str(ini)
+
+    resultados = {}
+
+    def worker(tag):
+        resultados[tag] = motor.emitir({})
+
+    threads = [threading.Thread(target=worker, args=(i,)) for i in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=10)
+
+    assert all(r.status == StatusNota.AUTORIZADA for r in resultados.values())
+    esperado = ["NFE_LimparLista", "NFE_CarregarINI", "NFE_Assinar", "NFE_Enviar"]
+    threads_seq = [tid for tid, _ in sequencia]
+    trocas = sum(1 for a, b in zip(threads_seq, threads_seq[1:]) if a != b)
+    assert trocas == 1  # uma emissão inteira, depois a outra — sem intercalar
+    metade = len(esperado)
+    assert [n for _, n in sequencia[:metade]] == esperado
+    assert [n for _, n in sequencia[metade:]] == esperado

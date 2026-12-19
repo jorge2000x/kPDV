@@ -102,6 +102,7 @@ PERMISSOES: dict[str, set[str]] = {
     "abrir_caixa": {"admin", "caixa"},
     "fechar_caixa": {"admin", "caixa"},
     "sangria": {"admin", "caixa"},
+    "cancelar_pagamento": {"admin", "caixa"},
     "cancelar_item": {"admin", "caixa"},
     "cancelar_pedido": {"admin", "caixa"},
     "cancelar_nfce": {"admin", "caixa"},

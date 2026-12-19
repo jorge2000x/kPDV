@@ -337,7 +337,8 @@ class NotasController(BaseViewModel):
             ]
 
             rows_pg = self._conn.execute(
-                "SELECT forma, valor_centavos, troco_centavos FROM pagamentos WHERE pedido_id = ? ORDER BY id",
+                """SELECT forma, valor_centavos, troco_centavos FROM pagamentos
+                   WHERE pedido_id = ? AND status = 'confirmed' ORDER BY id""",
                 (pedido.id,),
             ).fetchall()
             pagamentos = [

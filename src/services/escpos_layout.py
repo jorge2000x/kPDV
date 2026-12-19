@@ -320,7 +320,8 @@ def recibo_fechamento(emitente_nome: str, pedido_id: int,
                       itens: list[tuple[str, str, str]],
                       pagamentos: list[tuple[str, str]],
                       troco: str, total: str,
-                      codepage: str = "cp860", reimpressao: int = 0) -> bytes:
+                      codepage: str = "cp860", reimpressao: int = 0,
+                      ajuste_arredondamento: str = "") -> bytes:
     """Recibo térmico simples do fechamento (V-4) — NÃO É DOCUMENTO FISCAL."""
     parts = [inicializar(), codigo_pagina(codepage)]
     parts.append(centralizar(emitente_nome, codepage))
@@ -338,6 +339,8 @@ def recibo_fechamento(emitente_nome: str, pedido_id: int,
     for forma, valor in pagamentos:
         parts.append(linha(f"Pagto {forma}", valor, codepage=codepage))
     parts.append(linha_simples(f"Troco: {troco}", codepage))
+    if ajuste_arredondamento:
+        parts.append(linha_simples(f"Ajuste arredondamento: {ajuste_arredondamento}", codepage))
     parts.append(negrito(True))
     parts.append(linha_simples(f"TOTAL: {total}", codepage))
     parts.append(negrito(False))

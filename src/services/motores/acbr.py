@@ -19,7 +19,9 @@ da versão baixada e ajuste as assinaturas se necessário.
 
 Regras:
 - Nenhum ``ctypes`` fora deste módulo.
-- Todas as chamadas à lib passam por ``self._lock`` (a lib guarda estado interno).
+- Cada operação fiscal inteira (inicializar→configurar→limpar/carregar→assinar→
+  enviar/consultar→ler resultado/XML) roda sob um único ``self._lock``: a lib
+  guarda a nota em estado interno e operações concorrentes não podem intercalar.
 - Métodos bloqueantes: chame-os só de worker (``QRunnable``), nunca da thread da UI.
 """
 
@@ -141,15 +143,19 @@ class AcbrMotor:
         except OSError as exc:
             raise AcbrLibError(f"Falha ao carregar {self._caminho}: {exc}") from exc
 
+    def _inicializar_sessao_sem_lock(self) -> None:
+        """Como ``_inicializar_sessao``, mas pressupõe ``self._lock`` adquirido."""
+        if self._inicializado:
+            return
+        if self._lib is None:
+            self._carregar_sem_lock()
+        self._lib.NFE_Inicializar()
+        self._inicializado = True
+
     def _inicializar_sessao(self) -> None:
         """Inicializa a sessão ACBrLib UMA vez. Idempotente."""
         with self._lock:
-            if self._inicializado:
-                return
-            if self._lib is None:
-                self._carregar_sem_lock()
-            self._lib.NFE_Inicializar()
-            self._inicializado = True
+            self._inicializar_sessao_sem_lock()
 
     def finalizar(self) -> None:
         """Finaliza a sessão ACBrLib."""
@@ -198,7 +204,11 @@ class AcbrMotor:
             return self._ultimo_retorno_sem_lock()
 
     def _configurar_sessao(self, ini_path: str) -> None:
-        """Configura a sessão com os dados do emitente via NFE_ConfigGravarValor."""
+        """Configura a sessão via NFE_ConfigGravarValor.
+
+        Pressupõe ``self._lock`` adquirido: a configuração é estado interno
+        da sessão e não pode intercalar com outra operação fiscal.
+        """
         cfg = self._emitente_config
         if not cfg:
             return
@@ -223,12 +233,12 @@ class AcbrMotor:
         ]
         _CHAVES_SENSIVEIS = ("senha", "token", "csc", "secret", "password")
         for sessao, chave, valor in config_map:
-            ret = self._chamar(
+            ret = self._chamar_sem_lock(
                 "NFE_ConfigGravarValor",
                 sessao.encode(), chave.encode(), valor.encode(),
             )
             if ret != 0:
-                _, msg = self._ultimo_retorno()
+                _, msg = self._ultimo_retorno_sem_lock()
                 chave_lower = chave.lower()
                 valor_exibido = "***" if any(k in chave_lower for k in _CHAVES_SENSIVEIS) else valor
                 raise AcbrLibError(
@@ -245,38 +255,38 @@ class AcbrMotor:
             )
         ini_path: str | None = None
         try:
-            self.carregar()
-            self._inicializar_sessao()
             ini_path = self._payload_para_ini(payload, contingencia)
-            self._configurar_sessao(ini_path)
+            # Operação inteira sob um único lock: a lib guarda a nota em estado
+            # interno e outra emissão concorrente não pode intercalar etapas.
+            with self._lock:
+                self._carregar_sem_lock()
+                self._inicializar_sessao_sem_lock()
+                self._configurar_sessao(ini_path)
 
-            for func_name in ("NFE_LimparLista", "NFE_CarregarINI"):
-                args = (ini_path.encode(),) if func_name == "NFE_CarregarINI" else ()
-                ret = self._chamar(func_name, *args)
-                if ret != 0:
-                    _, msg = self._ultimo_retorno()
+                for func_name in ("NFE_LimparLista", "NFE_CarregarINI"):
+                    args = (ini_path.encode(),) if func_name == "NFE_CarregarINI" else ()
+                    ret = self._chamar_sem_lock(func_name, *args)
+                    if ret != 0:
+                        _, msg = self._ultimo_retorno_sem_lock()
+                        return ResultadoFiscal(
+                            status=StatusNota.REJEITADA,
+                            motivo_sefaz=f"Falha em {func_name}: {msg}",
+                        )
+
+                if self._chamar_sem_lock("NFE_Assinar") != 0:
+                    _, msg = self._ultimo_retorno_sem_lock()
                     return ResultadoFiscal(
                         status=StatusNota.REJEITADA,
-                        motivo_sefaz=f"Falha em {func_name}: {msg}",
+                        motivo_sefaz=f"Falha na assinatura: {msg}",
                     )
 
-            if self._chamar("NFE_Assinar") != 0:
-                _, msg = self._ultimo_retorno()
-                return ResultadoFiscal(
-                    status=StatusNota.REJEITADA,
-                    motivo_sefaz=f"Falha na assinatura: {msg}",
-                )
+                if contingencia:
+                    return ResultadoFiscal(
+                        status=StatusNota.CONTINGENCIA,
+                        xml=self._ler_xml_gerado(payload),
+                        erro_de_rede=True,
+                    )
 
-            if contingencia:
-                return ResultadoFiscal(
-                    status=StatusNota.CONTINGENCIA,
-                    xml=self._ler_xml_gerado(payload),
-                    erro_de_rede=True,
-                )
-
-            # Enviar + ler retorno/XML sob o mesmo lock: outro worker não
-            # pode intercalar um segundo envio e trocar o XML lido.
-            with self._lock:
                 resultado = self._chamar_sem_lock("NFE_Enviar", 1, 0, 1)
                 _, msg = self._ultimo_retorno_sem_lock()
                 xml_gerado = self._ler_xml_gerado(payload)
@@ -321,36 +331,36 @@ class AcbrMotor:
             )
         ini_path: str | None = None
         try:
-            self.carregar()
-            self._inicializar_sessao()
             ini_path = self._payload_nfe55_para_ini(payload, contingencia)
-            self._configurar_sessao(ini_path)
+            with self._lock:
+                self._carregar_sem_lock()
+                self._inicializar_sessao_sem_lock()
+                self._configurar_sessao(ini_path)
 
-            for func_name in ("NFE_LimparLista", "NFE_CarregarINI"):
-                args = (ini_path.encode(),) if func_name == "NFE_CarregarINI" else ()
-                ret = self._chamar(func_name, *args)
-                if ret != 0:
-                    _, msg = self._ultimo_retorno()
+                for func_name in ("NFE_LimparLista", "NFE_CarregarINI"):
+                    args = (ini_path.encode(),) if func_name == "NFE_CarregarINI" else ()
+                    ret = self._chamar_sem_lock(func_name, *args)
+                    if ret != 0:
+                        _, msg = self._ultimo_retorno_sem_lock()
+                        return ResultadoFiscal(
+                            status=StatusNota.REJEITADA,
+                            motivo_sefaz=f"Falha em {func_name}: {msg}",
+                        )
+
+                if self._chamar_sem_lock("NFE_Assinar") != 0:
+                    _, msg = self._ultimo_retorno_sem_lock()
                     return ResultadoFiscal(
                         status=StatusNota.REJEITADA,
-                        motivo_sefaz=f"Falha em {func_name}: {msg}",
+                        motivo_sefaz=f"Falha na assinatura: {msg}",
                     )
 
-            if self._chamar("NFE_Assinar") != 0:
-                _, msg = self._ultimo_retorno()
-                return ResultadoFiscal(
-                    status=StatusNota.REJEITADA,
-                    motivo_sefaz=f"Falha na assinatura: {msg}",
-                )
+                if contingencia:
+                    return ResultadoFiscal(
+                        status=StatusNota.CONTINGENCIA,
+                        xml=self._ler_xml_gerado_nfe55(payload),
+                        erro_de_rede=True,
+                    )
 
-            if contingencia:
-                return ResultadoFiscal(
-                    status=StatusNota.CONTINGENCIA,
-                    xml=self._ler_xml_gerado_nfe55(payload),
-                    erro_de_rede=True,
-                )
-
-            with self._lock:
                 resultado = self._chamar_sem_lock("NFE_Enviar", 1, 0, 1)
                 _, msg = self._ultimo_retorno_sem_lock()
                 xml_gerado = self._ler_xml_gerado_nfe55(payload)
@@ -386,23 +396,23 @@ class AcbrMotor:
                 Path(ini_path).unlink(missing_ok=True)
 
     def transmitir_contingencia(self, xml: str) -> ResultadoFiscal:
-        """Reenvia uma NFC-e em contingência."""
+        """Reenvia uma NFC-e em contingência (operação inteira sob lock)."""
         import tempfile
         try:
-            self.carregar()
-            self._inicializar_sessao()
             with tempfile.NamedTemporaryFile(mode="w", suffix=".xml", delete=False) as tmp:
                 tmp.write(xml)
                 tmp_path = tmp.name
             try:
-                ret = self._chamar("NFE_CarregarXML", tmp_path.encode())
-                if ret != 0:
-                    _, msg = self._ultimo_retorno()
-                    return ResultadoFiscal(
-                        status=StatusNota.REJEITADA,
-                        motivo_sefaz=f"Falha ao carregar XML: {msg}",
-                    )
                 with self._lock:
+                    self._carregar_sem_lock()
+                    self._inicializar_sessao_sem_lock()
+                    ret = self._chamar_sem_lock("NFE_CarregarXML", tmp_path.encode())
+                    if ret != 0:
+                        _, msg = self._ultimo_retorno_sem_lock()
+                        return ResultadoFiscal(
+                            status=StatusNota.REJEITADA,
+                            motivo_sefaz=f"Falha ao carregar XML: {msg}",
+                        )
                     resultado = self._chamar_sem_lock("NFE_Enviar", 1, 0, 1)
                     _, msg = self._ultimo_retorno_sem_lock()
                     xml_protocolado = self._ultimo_xml_salvo() or xml
@@ -426,16 +436,17 @@ class AcbrMotor:
             )
 
     def cancelar(self, chave_acesso: str, protocolo: str, justificativa: str) -> ResultadoFiscal:
-        """Cancela uma NFC-e autorizada."""
+        """Cancela uma NFC-e autorizada (operação inteira sob lock)."""
         try:
-            self.carregar()
-            self._inicializar_sessao()
-            cnpj = self._emitente_config.get("emitente", {}).get("cnpj", "")
-            resultado = self._chamar(
-                "NFE_Cancelar",
-                chave_acesso.encode(), justificativa.encode(), cnpj.encode(), 1,
-            )
-            _, msg = self._ultimo_retorno()
+            with self._lock:
+                self._carregar_sem_lock()
+                self._inicializar_sessao_sem_lock()
+                cnpj = self._emitente_config.get("emitente", {}).get("cnpj", "")
+                resultado = self._chamar_sem_lock(
+                    "NFE_Cancelar",
+                    chave_acesso.encode(), justificativa.encode(), cnpj.encode(), 1,
+                )
+                _, msg = self._ultimo_retorno_sem_lock()
             if resultado == 0 and _CSTAT_CANCELADA.search(msg):
                 return ResultadoFiscal(
                     status=StatusNota.CANCELADA,
@@ -448,19 +459,20 @@ class AcbrMotor:
 
     def inutilizar(self, serie: int, numero_inicial: int, numero_final: int,
                     justificativa: str) -> ResultadoFiscal:
-        """Inutiliza faixa de numeração."""
+        """Inutiliza faixa de numeração (operação inteira sob lock)."""
         try:
-            self.carregar()
-            self._inicializar_sessao()
-            from datetime import datetime
-            ano = datetime.now().strftime("%y")
-            cnpj = self._emitente_config.get("emitente", {}).get("cnpj", "")
-            resultado = self._chamar(
-                "NFE_Inutilizar",
-                cnpj.encode(), justificativa.encode(), ano.encode(), b"65",
-                str(serie).encode(), str(numero_inicial).encode(), str(numero_final).encode(),
-            )
-            _, msg = self._ultimo_retorno()
+            with self._lock:
+                self._carregar_sem_lock()
+                self._inicializar_sessao_sem_lock()
+                from datetime import datetime
+                ano = datetime.now().strftime("%y")
+                cnpj = self._emitente_config.get("emitente", {}).get("cnpj", "")
+                resultado = self._chamar_sem_lock(
+                    "NFE_Inutilizar",
+                    cnpj.encode(), justificativa.encode(), ano.encode(), b"65",
+                    str(serie).encode(), str(numero_inicial).encode(), str(numero_final).encode(),
+                )
+                _, msg = self._ultimo_retorno_sem_lock()
             if resultado == 0 and _CSTAT_INUTILIZADA.search(msg):
                 return ResultadoFiscal(
                     status=StatusNota.INUTILIZADA,
@@ -472,13 +484,14 @@ class AcbrMotor:
             return ResultadoFiscal(status=StatusNota.REJEITADA, motivo_sefaz=str(e))
 
     def status_servico(self) -> ResultadoFiscal:
-        """Consulta o status do webservice da SEFAZ."""
+        """Consulta o status do webservice da SEFAZ (operação inteira sob lock)."""
         try:
-            self.carregar()
-            self._inicializar_sessao()
-            self._configurar_sessao("")
-            resultado = self._chamar("NFE_StatusServico")
-            _, msg = self._ultimo_retorno()
+            with self._lock:
+                self._carregar_sem_lock()
+                self._inicializar_sessao_sem_lock()
+                self._configurar_sessao("")
+                resultado = self._chamar_sem_lock("NFE_StatusServico")
+                _, msg = self._ultimo_retorno_sem_lock()
             if resultado == 0 and _CSTAT_SERVICO_OK.search(msg):
                 return ResultadoFiscal(
                     status=StatusNota.AUTORIZADA,
@@ -498,12 +511,13 @@ class AcbrMotor:
             )
 
     def consultar(self, chave_acesso: str) -> ResultadoFiscal:
-        """Consulta o status de uma NFC-e pela chave de acesso."""
+        """Consulta o status de uma NFC-e pela chave de acesso (sob lock)."""
         try:
-            self.carregar()
-            self._inicializar_sessao()
-            resultado = self._chamar("NFE_Consultar", chave_acesso.encode())
-            _, msg = self._ultimo_retorno()
+            with self._lock:
+                self._carregar_sem_lock()
+                self._inicializar_sessao_sem_lock()
+                resultado = self._chamar_sem_lock("NFE_Consultar", chave_acesso.encode())
+                _, msg = self._ultimo_retorno_sem_lock()
             if resultado == 0 and _CSTAT_AUTORIZADA.search(msg):
                 # Extrai protocolo da mensagem se possível
                 import re as _re

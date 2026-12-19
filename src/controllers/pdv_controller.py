@@ -947,22 +947,26 @@ class PdvController(BaseViewModel):
             self._verificar("imprimir_conferencia")
             pedido = pedidos_repo.obter_pedido(self._conn, pedido_id)
             rows_pg = self._conn.execute(
-                "SELECT forma, valor_centavos, troco_centavos FROM pagamentos "
-                "WHERE pedido_id = ? ORDER BY id",
+                """SELECT forma, valor_centavos, troco_centavos,
+                          ajuste_arredondamento_centavos FROM pagamentos
+                   WHERE pedido_id = ? AND status = 'confirmed' ORDER BY id""",
                 (pedido_id,),
             ).fetchall()
             pagamentos = [
                 (r["forma"], r["valor_centavos"]) for r in rows_pg
             ]
             troco = sum(r["troco_centavos"] or 0 for r in rows_pg)
+            ajuste = sum(r["ajuste_arredondamento_centavos"] or 0 for r in rows_pg)
             n = self._contar_reimpressao("recibo", pedido_id)
-            self._enfileirar_recibo(pedido, pagamentos, troco, reimpressao=n)
+            self._enfileirar_recibo(
+                pedido, pagamentos, troco, reimpressao=n, ajuste_centavos=ajuste
+            )
             self.sucesso.emit("Recibo reenviado para impressão")
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
 
     def _enfileirar_recibo(self, pedido, pagamentos, troco_centavos: int,
-                           reimpressao: int = 0):
+                           reimpressao: int = 0, ajuste_centavos: int = 0):
         from src.db.repos import config_emitente as config_repo
         from src.db.repos import fila_impressao as fila_repo
         from src.domain.dinheiro import formatar_brl
@@ -984,9 +988,101 @@ class PdvController(BaseViewModel):
             troco=formatar_brl(troco_centavos),
             total=formatar_brl(pedido.total_centavos),
             reimpressao=reimpressao,
+            ajuste_arredondamento=(
+                formatar_brl(ajuste_centavos) if ajuste_centavos > 0 else ""
+            ),
         )
         fila_repo.enfileirar(self._conn, "caixa", b)
         self._disparar_impressao("caixa")
+
+    @staticmethod
+    def _pagamento_de_map(p: dict) -> pgto.Pagamento:
+        return pgto.Pagamento(
+            forma=p["forma"], valor=int(p["valor"]),
+            bandeira=p.get("bandeira") or None,
+            autorizacao=p.get("autorizacao") or None,
+            parcelas=int(p.get("parcelas") or 1),
+            contactless=bool(p.get("contactless", False)),
+        )
+
+    @Slot(list)
+    def registrarPagamentosParciais(self, pagamentos: list):
+        """Lança os pagamentos da lista como parciais persistidos (M4).
+
+        Retomável após restart: as linhas ficam no banco e a tela recarrega
+        via listarPagamentosPedido. Se a soma quitar, fecha e emite recibo.
+        """
+        if self._conn is None or self._pedido_atual_id is None:
+            return
+        try:
+            self._verificar("fechar_comanda")
+            from src.services import payment_service
+            ultimo: dict = {}
+            for p in pagamentos:
+                ultimo = payment_service.registrar_pagamento(
+                    self._conn, self._pedido_atual_id, self._pagamento_de_map(p),
+                    self._usuario_atual_id,
+                )
+                if ultimo.get("quitado"):
+                    break
+            if ultimo.get("quitado"):
+                pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
+                rows = payment_service.listar_pagamentos(self._conn, pedido.id)
+                try:
+                    n_recibo = self._contar_reimpressao("recibo", pedido.id)
+                    self._enfileirar_recibo(
+                        pedido,
+                        [(r["forma"], r["valor"]) for r in rows],
+                        sum(r["troco"] for r in rows),
+                        reimpressao=n_recibo,
+                        ajuste_centavos=sum(r["ajusteArredondamento"] for r in rows),
+                    )
+                except Exception as e:  # noqa: BLE001 — recibo não desfaz o fechamento
+                    import logging
+                    logging.getLogger("kpdv").warning(f"Falha ao enfileirar recibo: {e}")
+                self._pedido_atual_id = None
+                self._mesa_atual_id = None
+                self.mesaAlterada.emit()
+            self.pedidoAlterado.emit()
+            self.contextoAlterado.emit()
+            self.sucesso.emit("Pagamento registrado")
+        except (RegraDeNegocioError, InvalidTransitionError) as e:
+            self.erro.emit(str(e))
+            self.erroOcorrido.emit(str(e))
+
+    @Slot(result="QVariant")
+    def listarPagamentosPedido(self):
+        """Pagamentos confirmados do pedido atual (retomada pós-restart)."""
+        if self._conn is None or self._pedido_atual_id is None:
+            return []
+        from src.services import payment_service
+        return [
+            {
+                "id": r["id"], "forma": r["forma"], "valor": r["valor"],
+                "parcelas": r["parcelas"], "contactless": r["contactless"],
+                "bandeira": r["bandeira"] or "", "autorizacao": r["autorizacao"] or "",
+            }
+            for r in payment_service.listar_pagamentos(self._conn, self._pedido_atual_id)
+        ]
+
+    @Slot(int, str)
+    def cancelarPagamento(self, pagamento_id: int, motivo: str):
+        """Cancela pagamento confirmado por engano (permissão + auditoria, M4)."""
+        if self._conn is None:
+            return
+        try:
+            self._verificar("cancelar_pagamento")
+            from src.services import payment_service
+            payment_service.cancelar_pagamento(
+                self._conn, pagamento_id, self._usuario_atual_id, motivo,
+                self._papel_atual,
+            )
+            self.pedidoAlterado.emit()
+            self.contextoAlterado.emit()
+            self.sucesso.emit("Pagamento cancelado")
+        except (RegraDeNegocioError, InvalidTransitionError) as e:
+            self.erro.emit(str(e))
+            self.erroOcorrido.emit(str(e))
 
     @Slot(list)
     def fecharEEmitir(self, pagamentos: list):
@@ -1009,10 +1105,7 @@ class PdvController(BaseViewModel):
             # Converte pagamentos QML → domain
             pgtos = []
             for p in pagamentos:
-                pgtos.append(pgto.Pagamento(
-                    forma=p["forma"], valor=int(p["valor"]),
-                    bandeira=p.get("bandeira"), autorizacao=p.get("autorizacao"),
-                ))
+                pgtos.append(self._pagamento_de_map(p))
 
             # Fecha o pedido (transação atômica)
             resultado = pedidos_repo.fechar_pedido(self._conn, self._pedido_atual_id, pgtos)
@@ -1029,6 +1122,7 @@ class PdvController(BaseViewModel):
                     [(p.forma, p.valor) for p in pgtos],
                     resultado.troco,
                     reimpressao=n_recibo,
+                    ajuste_centavos=resultado.troco_ajuste,
                 )
             except Exception as e:  # noqa: BLE001 — recibo não desfaz o fechamento
                 import logging
@@ -1082,10 +1176,7 @@ class PdvController(BaseViewModel):
             # Converte pagamentos QML → domain
             pgtos = []
             for p in pagamentos:
-                pgtos.append(pgto.Pagamento(
-                    forma=p["forma"], valor=int(p["valor"]),
-                    bandeira=p.get("bandeira"), autorizacao=p.get("autorizacao"),
-                ))
+                pgtos.append(self._pagamento_de_map(p))
 
             # Garante que o pedido está fechado e quitado
             pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)

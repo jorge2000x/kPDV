@@ -50,7 +50,11 @@ Kirigami.ScrollablePage {
         }
         var total = carrinhoModel.totalCentavos
         if (outros > total) return 0
-        return Math.max(0, dinheiro - (total - outros))
+        var bruto = Math.max(0, dinheiro - (total - outros))
+        // Troco redondo configurável (F-068/M4): arredonda para cima
+        var multiplo = parseInt(configController.obterParametro("troco_redondo_centavos", "0")) || 0
+        if (multiplo > 0 && bruto > 0) return Math.ceil(bruto / multiplo) * multiplo
+        return bruto
     }
 
     function fecharEEmitir() {
@@ -77,7 +81,8 @@ Kirigami.ScrollablePage {
     }
 
     Component.onCompleted: {
-        pagamentos = []
+        // Retomada pós-restart: recarrega pagamentos parciais já lançados
+        pagamentos = pdvController.listarPagamentosPedido()
         erroMsg.visible = false
         processando = false
     }
@@ -252,15 +257,24 @@ Kirigami.ScrollablePage {
                                 }
                                 QQC2.Label {
                                     text: formatarBRL(modelData.valor)
+                                          + ((modelData.parcelas || 1) > 1 ? " · " + modelData.parcelas + "×" : "")
+                                          + (modelData.contactless ? " · aproximação" : "")
                                     Layout.fillWidth: true
                                     font.bold: true
                                 }
                                 QQC2.ToolButton {
                                     icon.name: "edit-delete"
                                     onClicked: {
-                                        var copia = page.pagamentos.slice()
-                                        copia.splice(index, 1)
-                                        page.pagamentos = copia
+                                        if (modelData.id !== undefined && modelData.id > 0) {
+                                            // Confirmado no banco: cancelar exige motivo+permissão (M4)
+                                            motivoDialog.pagamentoIdAlvo = modelData.id
+                                            motivoField.text = ""
+                                            motivoDialog.open()
+                                        } else {
+                                            var copia = page.pagamentos.slice()
+                                            copia.splice(index, 1)
+                                            page.pagamentos = copia
+                                        }
                                     }
                                     ToolTip.text: "Remover pagamento"
                                     Accessible.name: "Remover pagamento"
@@ -309,6 +323,23 @@ Kirigami.ScrollablePage {
                         }
                     }
 
+                    // Cartão manual (P-3): parcelas e aproximação p/ crédito/débito
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Kirigami.Units.smallSpacing
+                        QQC2.Label { text: "Cartão:" }
+                        QQC2.SpinBox {
+                            id: parcelasSpin
+                            from: 1; to: 12; value: 1
+                            Layout.preferredWidth: Kirigami.Units.gridUnit * 4
+                        }
+                        QQC2.Label { text: "parcelas" }
+                        QQC2.CheckBox {
+                            id: contactlessCheck
+                            text: "Aproximação"
+                        }
+                    }
+
                     // Adicionar pagamento rápido
                     RowLayout {
                         Layout.fillWidth: true
@@ -318,7 +349,7 @@ Kirigami.ScrollablePage {
                             text: "Dinheiro"
                             onClicked: {
                                 var copia = page.pagamentos.slice()
-                                copia.push({ forma: "dinheiro", valor: restante(), bandeira: "", autorizacao: "" })
+                                copia.push({ forma: "dinheiro", valor: restante(), bandeira: "", autorizacao: "", parcelas: 1, contactless: false })
                                 page.pagamentos = copia
                             }
                             enabled: restante() > 0
@@ -327,7 +358,7 @@ Kirigami.ScrollablePage {
                             text: "Pix"
                             onClicked: {
                                 var copia = page.pagamentos.slice()
-                                copia.push({ forma: "pix", valor: restante(), bandeira: "", autorizacao: "" })
+                                copia.push({ forma: "pix", valor: restante(), bandeira: "", autorizacao: "", parcelas: 1, contactless: false })
                                 page.pagamentos = copia
                             }
                             enabled: restante() > 0
@@ -336,7 +367,7 @@ Kirigami.ScrollablePage {
                             text: "Crédito"
                             onClicked: {
                                 var copia = page.pagamentos.slice()
-                                copia.push({ forma: "credito", valor: restante(), bandeira: "", autorizacao: "" })
+                                copia.push({ forma: "credito", valor: restante(), bandeira: "", autorizacao: "", parcelas: parcelasSpin.value, contactless: contactlessCheck.checked })
                                 page.pagamentos = copia
                             }
                             enabled: restante() > 0
@@ -345,10 +376,46 @@ Kirigami.ScrollablePage {
                             text: "Débito"
                             onClicked: {
                                 var copia = page.pagamentos.slice()
-                                copia.push({ forma: "debito", valor: restante(), bandeira: "", autorizacao: "" })
+                                copia.push({ forma: "debito", valor: restante(), bandeira: "", autorizacao: "", parcelas: parcelasSpin.value, contactless: contactlessCheck.checked })
                                 page.pagamentos = copia
                             }
                             enabled: restante() > 0
+                        }
+                    }
+
+                    // Valor manual (P-1): qualquer quantia em qualquer forma
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Kirigami.Units.smallSpacing
+                        QQC2.TextField {
+                            id: valorManualField
+                            placeholderText: "Valor (R$)"
+                            inputMethodHints: Qt.ImhFormattedNumbersOnly
+                            Layout.fillWidth: true
+                        }
+                        QQC2.ComboBox {
+                            id: formaManualCombo
+                            model: ["Dinheiro", "Pix", "Crédito", "Débito", "VR"]
+                            Layout.preferredWidth: Kirigami.Units.gridUnit * 7
+                        }
+                        QQC2.Button {
+                            text: "Adicionar"
+                            icon.name: "list-add"
+                            enabled: parseCentavos(valorManualField.text) > 0
+                            onClicked: {
+                                var formas = ["dinheiro", "pix", "credito", "debito", "vr"]
+                                var formaManual = formas[formaManualCombo.currentIndex]
+                                var copia = page.pagamentos.slice()
+                                copia.push({
+                                    forma: formaManual,
+                                    valor: parseCentavos(valorManualField.text),
+                                    bandeira: "", autorizacao: "",
+                                    parcelas: (formaManual === "credito" || formaManual === "debito") ? parcelasSpin.value : 1,
+                                    contactless: (formaManual === "credito" || formaManual === "debito") ? contactlessCheck.checked : false
+                                })
+                                page.pagamentos = copia
+                                valorManualField.text = ""
+                            }
                         }
                     }
 
@@ -358,7 +425,7 @@ Kirigami.ScrollablePage {
                         visible: restante() > 0
                         QQC2.Label { text: "Cédulas:"; font: Kirigami.Theme.smallFont }
                         Repeater {
-                            model: [10, 20, 50, 100, 200]
+                            model: [5, 10, 20, 50, 100, 200]
                             delegate: QQC2.Button {
                                 text: "R$ " + modelData
                                 font: Kirigami.Theme.smallFont
@@ -380,6 +447,20 @@ Kirigami.ScrollablePage {
                         }
                     }
                 }
+            }
+        }
+
+        // ─── Pagamento parcial persistido (retomável após restart) ───
+        QQC2.Button {
+            Layout.fillWidth: true
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 40
+            Layout.alignment: Qt.AlignHCenter
+            text: "Salvar pagamento parcial"
+            icon.name: "document-save"
+            enabled: !processando && page.pagamentos.length > 0 && restante() > 0
+            onClicked: {
+                pdvController.registrarPagamentosParciais(page.pagamentos)
+                page.pagamentos = pdvController.listarPagamentosPedido()
             }
         }
 
@@ -454,6 +535,28 @@ Kirigami.ScrollablePage {
                 icon.name: "user-info"
                 text: "Nenhum cliente cadastrado"
                 explanation: "Cadastre um cliente PJ em Cadastros"
+            }
+        }
+    }
+
+    // ─── Cancelar pagamento confirmado (motivo obrigatório, M4) ───
+    Kirigami.Dialog {
+        id: motivoDialog
+        property int pagamentoIdAlvo: -1
+        title: "Cancelar pagamento"
+        standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+        preferredWidth: Kirigami.Units.gridUnit * 16
+        modal: true
+        onAccepted: {
+            pdvController.cancelarPagamento(pagamentoIdAlvo, motivoField.text)
+            page.pagamentos = pdvController.listarPagamentosPedido()
+        }
+        ColumnLayout {
+            QQC2.Label { text: "Motivo do cancelamento:"; Layout.fillWidth: true }
+            QQC2.TextField {
+                id: motivoField
+                Layout.fillWidth: true
+                placeholderText: "Ex.: pagamento lançado por engano"
             }
         }
     }

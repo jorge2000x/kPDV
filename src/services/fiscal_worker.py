@@ -150,7 +150,7 @@ class EmitirNfceWorker(QRunnable):
 
         rows_pg = conn.execute(
             "SELECT forma, valor_centavos, bandeira, codigo_autorizacao FROM pagamentos "
-            "WHERE pedido_id = ? ORDER BY id",
+            "WHERE pedido_id = ? AND status = 'confirmed' ORDER BY id",
             (self._pedido_id,),
         ).fetchall()
         pagamentos = [
@@ -511,7 +511,7 @@ class EmitirNfe55Worker(QRunnable):
 
         rows_pg = conn.execute(
             "SELECT forma, valor_centavos, bandeira, codigo_autorizacao FROM pagamentos "
-            "WHERE pedido_id = ? ORDER BY id",
+            "WHERE pedido_id = ? AND status = 'confirmed' ORDER BY id",
             (self._pedido_id,),
         ).fetchall()
         pagamentos = [

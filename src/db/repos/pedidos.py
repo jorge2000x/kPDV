@@ -8,6 +8,7 @@ from decimal import Decimal
 
 from src.db.database import transaction
 from src.db.repos import mesas as mesas_repo
+from src.db.repos import parametros as parametros_repo
 from src.domain import order_state, pagamento as pgto, pricing
 from src.domain import totais as totais_mod
 from src.domain.erros import (
@@ -339,11 +340,8 @@ def fechar_pedido(conn: sqlite3.Connection, pedido_id: int,
 
         # Pagamentos parciais já registrados (pagar_parcial) abatem o devido —
         # sem isto, fechar pelo fluxo completo cobraria em dobro.
-        ja_pago = conn.execute(
-            "SELECT COALESCE(SUM(valor_centavos), 0) AS s FROM pagamentos WHERE pedido_id = ?",
-            (pedido_id,),
-        ).fetchone()["s"]
-        devido = total - int(ja_pago)
+        ja_pago = soma_paga_confirmada(conn, pedido_id)
+        devido = total - ja_pago
         if devido <= 0:
             raise StateError("pedido já quitado por pagamentos parciais")
         resultado = pgto.validar(pagamentos, devido)
@@ -352,6 +350,12 @@ def fechar_pedido(conn: sqlite3.Connection, pedido_id: int,
         if resultado.restante > 0:
             raise RegraDeNegocioError(f"pagamento insuficiente: restante {resultado.restante} centavos")
 
+        # Troco redondo configurável (F-068): arredonda para cima, ajuste no recibo
+        multiplo = parametros_repo.obter_int(conn, "troco_redondo_centavos", 0)
+        resultado.troco, resultado.troco_ajuste = pgto.aplicar_troco_redondo(
+            resultado.troco, multiplo
+        )
+
         # Grava troco apenas na ÚLTIMA parcela em dinheiro
         ultimo_idx_dinheiro = max(
             (i for i, p in enumerate(pagamentos) if p.forma == "dinheiro"),
@@ -359,16 +363,21 @@ def fechar_pedido(conn: sqlite3.Connection, pedido_id: int,
         )
         for i, p in enumerate(pagamentos):
             troco_deste = resultado.troco if i == ultimo_idx_dinheiro else 0
+            ajuste_deste = resultado.troco_ajuste if i == ultimo_idx_dinheiro else 0
             conn.execute(
                 """INSERT INTO pagamentos
-                   (pedido_id, forma, codigo_tpag, valor_centavos, troco_centavos, bandeira, codigo_autorizacao)
-                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                   (pedido_id, forma, codigo_tpag, valor_centavos, troco_centavos,
+                    bandeira, codigo_autorizacao, parcelas, contactless, status,
+                    ajuste_arredondamento_centavos)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'confirmed', ?)""",
                 (pedido_id, p.forma, pgto.TPAG[p.forma], p.valor, troco_deste,
-                 p.bandeira, p.autorizacao),
+                 p.bandeira, p.autorizacao, p.parcelas, 1 if p.contactless else 0,
+                 ajuste_deste),
             )
 
         conn.execute(
             """UPDATE pedidos SET status = 'fechado', estado = 'fechado',
+               fiscal_pending = 1,
                fechado_em = datetime('now','localtime') WHERE id = ?""",
             (pedido_id,),
         )
@@ -880,11 +889,8 @@ def pagar_parcial(conn: sqlite3.Connection, pedido_id: int, pagamento: pgto.Paga
             raise StateError(
                 f"pedido em estado {estado.value} não aceita pagamento; solicite a pré-conta"
             )
-        pago = conn.execute(
-            "SELECT COALESCE(SUM(valor_centavos), 0) AS s FROM pagamentos WHERE pedido_id = ?",
-            (pedido_id,),
-        ).fetchone()["s"]
-        restante = int(pedido["total_centavos"]) - int(pago)
+        pago = soma_paga_confirmada(conn, pedido_id)
+        restante = int(pedido["total_centavos"]) - pago
         if restante <= 0:
             raise StateError("pedido já quitado")
         validacao = pgto.validar([pagamento], restante)
@@ -892,19 +898,26 @@ def pagar_parcial(conn: sqlite3.Connection, pedido_id: int, pagamento: pgto.Paga
             raise RegraDeNegocioError("; ".join(validacao.erros))
         quitado = validacao.restante == 0
         troco = validacao.troco if quitado else 0
+        ajuste = 0
+        if quitado and troco > 0:
+            multiplo = parametros_repo.obter_int(conn, "troco_redondo_centavos", 0)
+            troco, ajuste = pgto.aplicar_troco_redondo(troco, multiplo)
         conn.execute(
             """INSERT INTO pagamentos
                (pedido_id, forma, codigo_tpag, valor_centavos, troco_centavos,
-                bandeira, codigo_autorizacao)
-               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                bandeira, codigo_autorizacao, parcelas, contactless, status,
+                ajuste_arredondamento_centavos)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'confirmed', ?)""",
             (pedido_id, pagamento.forma, pgto.TPAG[pagamento.forma], pagamento.valor,
-             troco, pagamento.bandeira, pagamento.autorizacao),
+             troco, pagamento.bandeira, pagamento.autorizacao, pagamento.parcelas,
+             1 if pagamento.contactless else 0, ajuste),
         )
         if quitado:
             destino = order_state.StatusPedido.FECHADO
             order_state.validar_transicao(estado, destino)
             conn.execute(
                 """UPDATE pedidos SET status = 'fechado', estado = 'fechado',
+                   fiscal_pending = 1,
                    fechado_em = datetime('now','localtime') WHERE id = ?""",
                 (pedido_id,),
             )
@@ -913,13 +926,14 @@ def pagar_parcial(conn: sqlite3.Connection, pedido_id: int, pagamento: pgto.Paga
             _auditar(conn, usuario_id, "pagamento_final", f"pedido={pedido_id}")
         else:
             destino = order_state.StatusPedido.PARCIALMENTE_PAGO
-            order_state.validar_transicao(estado, destino)
+            if destino != estado:  # 2º+ parcial apenas permanece no estado
+                order_state.validar_transicao(estado, destino)
             conn.execute(
                 "UPDATE pedidos SET estado = ? WHERE id = ?", (destino.value, pedido_id)
             )
             _auditar(conn, usuario_id, "pagamento_parcial", f"pedido={pedido_id}")
         resultado_tx = {
-            "restante": validacao.restante, "troco": troco,
+            "restante": validacao.restante, "troco": troco, "troco_ajuste": ajuste,
             "quitado": quitado, "estado": destino.value,
         }
     if resultado_tx.get("quitado"):
@@ -932,6 +946,119 @@ def pagar_parcial(conn: sqlite3.Connection, pedido_id: int, pagamento: pgto.Paga
                 f"Falha ao baixar estoque do pedido {pedido_id}: {e}"
             )
     return resultado_tx
+
+
+def soma_paga_confirmada(conn: sqlite3.Connection, pedido_id: int) -> int:
+    """Soma dos pagamentos confirmados (cancelados não contam)."""
+    return int(conn.execute(
+        """SELECT COALESCE(SUM(valor_centavos), 0) AS s FROM pagamentos
+           WHERE pedido_id = ? AND status = 'confirmed'""",
+        (pedido_id,),
+    ).fetchone()["s"])
+
+
+def listar_pagamentos(conn: sqlite3.Connection, pedido_id: int,
+                      apenas_confirmados: bool = True) -> list[dict]:
+    """Pagamentos do pedido p/ retomada após restart e recibo (M4)."""
+    sql = "SELECT * FROM pagamentos WHERE pedido_id = ?"
+    if apenas_confirmados:
+        sql += " AND status = 'confirmed'"
+    sql += " ORDER BY id"
+    rows = conn.execute(sql, (pedido_id,)).fetchall()
+    return [
+        {
+            "id": r["id"], "forma": r["forma"], "valor": r["valor_centavos"],
+            "troco": r["troco_centavos"], "parcelas": r["parcelas"] or 1,
+            "contactless": bool(r["contactless"]), "status": r["status"],
+            "bandeira": r["bandeira"], "autorizacao": r["codigo_autorizacao"],
+            "ajusteArredondamento": r["ajuste_arredondamento_centavos"] or 0,
+        }
+        for r in rows
+    ]
+
+
+def cancelar_pagamento(conn: sqlite3.Connection, pagamento_id: int,
+                       usuario_id: int | None, motivo: str,
+                       papel: str = "caixa") -> dict:
+    """Cancela pagamento confirmado por engano (permissão + auditoria, gate M4).
+
+    Só antes do fechamento: pedido fechado segue o caminho de estorno fiscal.
+    Volta o estado para aguardando/parcialmente conforme o saldo restante.
+    """
+    if papel not in ("admin", "caixa"):
+        raise RegraDeNegocioError("apenas admin ou caixa podem cancelar pagamentos")
+    if not motivo or len(motivo.strip()) < 3:
+        raise ValidationError("motivo do cancelamento do pagamento é obrigatório")
+    row = conn.execute(
+        """SELECT pg.*, p.status AS pstatus, p.total_centavos, p.mesa_id
+           FROM pagamentos pg JOIN pedidos p ON p.id = pg.pedido_id
+           WHERE pg.id = ?""",
+        (pagamento_id,),
+    ).fetchone()
+    if row is None:
+        raise ResourceNotFoundError(f"pagamento id={pagamento_id} não encontrado")
+    if row["pstatus"] != "aberto":
+        raise StateError(
+            "pedido já fechado: cancelamento exige estorno fiscal (M5+)"
+        )
+    if row["status"] != "confirmed":
+        raise StateError(f"pagamento já está {row['status']}")
+    pedido_id = row["pedido_id"]
+    with transaction(conn):
+        conn.execute(
+            "UPDATE pagamentos SET status = 'cancelled' WHERE id = ?", (pagamento_id,)
+        )
+        _auditar(
+            conn, usuario_id, "cancelar_pagamento",
+            f"pedido={pedido_id} pagamento={pagamento_id} valor={row['valor_centavos']} "
+            f"motivo={motivo.strip()}",
+        )
+        restante = int(row["total_centavos"]) - soma_paga_confirmada(conn, pedido_id)
+        pago_restante = soma_paga_confirmada(conn, pedido_id)
+        novo_estado = (
+            order_state.StatusPedido.PARCIALMENTE_PAGO.value
+            if pago_restante > 0 else order_state.StatusPedido.AGUARDANDO_PAGAMENTO.value
+        )
+        conn.execute(
+            "UPDATE pedidos SET estado = ? WHERE id = ?", (novo_estado, pedido_id)
+        )
+    return {"restante": restante, "estado": novo_estado}
+
+
+def finalizar_se_quitado(conn: sqlite3.Connection, pedido_id: int,
+                         usuario_id: int | None = None) -> dict:
+    """P-4: soma confirmados == total -> fecha local e marca fiscal_pending.
+
+    No M5 o fechamento vira pagamento+documento numa transação única; aqui o
+    fechamento conclui localmente e deixa a pendência fiscal sinalizada.
+    """
+    pedido = obter_pedido(conn, pedido_id)
+    if pedido.status == "fechado":
+        return {"quitado": True, "restante": 0, "estado": "fechado", "fiscal_pending": True}
+    pago = soma_paga_confirmada(conn, pedido_id)
+    restante = pedido.total_centavos - pago
+    if restante > 0:
+        return {"quitado": False, "restante": restante, "estado": pedido.estado,
+                "fiscal_pending": False}
+    with transaction(conn):
+        conn.execute(
+            """UPDATE pedidos SET status = 'fechado', estado = 'fechado',
+               fiscal_pending = 1, fechado_em = datetime('now','localtime')
+               WHERE id = ?""",
+            (pedido_id,),
+        )
+        if pedido.mesa_id is not None:
+            mesas_repo.atualizar_status(conn, pedido.mesa_id, "livre")
+        _auditar(conn, usuario_id, "fechar_pedido", f"pedido={pedido_id}")
+    try:
+        from src.db.repos import estoque_repo
+        estoque_repo.bajar_estoque_pedido(conn, pedido_id)
+    except Exception as e:  # noqa: BLE001 — não bloqueia o fechamento
+        import logging
+        logging.getLogger("kpdv").warning(
+            f"Falha ao baixar estoque do pedido {pedido_id}: {e}"
+        )
+    return {"quitado": True, "restante": 0, "estado": "fechado", "fiscal_pending": True}
 
 
 def definir_couvert_por_pessoa(conn: sqlite3.Connection, pedido_id: int,

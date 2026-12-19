@@ -21,12 +21,32 @@ class Pagamento:
     valor: int  # centavos
     bandeira: str | None = None
     autorizacao: str | None = None
+    parcelas: int = 1  # cartão manual (P-3): 1–12, sem juros neste escopo
+    contactless: bool = False  # aproximação (cartão manual, M4)
 
     def __post_init__(self):
         if self.forma not in TPAG:
             raise RegraDeNegocioError(f"forma de pagamento inválida: {self.forma!r}")
         if self.valor <= 0:
             raise RegraDeNegocioError("valor do pagamento deve ser positivo")
+        if not isinstance(self.parcelas, int) or isinstance(self.parcelas, bool) \
+                or not (1 <= self.parcelas <= 12):
+            raise RegraDeNegocioError("parcelas deve ser inteiro entre 1 e 12")
+
+
+def aplicar_troco_redondo(troco_centavos: int, multiplo_centavos: int) -> tuple[int, int]:
+    """Troco redondo para cima (F-068): retorna ``(troco_final, ajuste)``.
+
+    Ex.: troco 342 com múltiplo 10 -> (350, 8). Sem múltiplo (0) ou sem
+    troco, devolve o troco exato e ajuste 0. O ajuste é visível no recibo.
+    """
+    if multiplo_centavos <= 0 or troco_centavos <= 0:
+        return max(troco_centavos, 0), 0
+    resto = troco_centavos % multiplo_centavos
+    if resto == 0:
+        return troco_centavos, 0
+    final = troco_centavos + (multiplo_centavos - resto)
+    return final, final - troco_centavos
 
 
 @dataclass
@@ -34,6 +54,7 @@ class ResultadoPagamento:
     restante: int = 0
     troco: int = 0
     erros: list[str] = field(default_factory=list)
+    troco_ajuste: int = 0  # diferença do troco redondo (visível no recibo)
 
     @property
     def quitado(self) -> bool:
