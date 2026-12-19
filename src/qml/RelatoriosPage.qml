@@ -151,9 +151,9 @@ Kirigami.ScrollablePage {
         }
 
         // Faturamento mensal (histórico)
+        FormCard.FormHeader { title: "Faturamento Mensal (histórico)" }
         FormCard.FormCard {
             Layout.fillWidth: true
-            title: "Faturamento Mensal (histórico)"
 
             ListView {
                 Layout.fillWidth: true

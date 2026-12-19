@@ -340,9 +340,9 @@ Kirigami.ScrollablePage {
         }
 
         // ─── Histórico de turnos ───
+        FormCard.FormHeader { title: "Últimos turnos fechados" }
         FormCard.FormCard {
             Layout.fillWidth: true
-            title: "Últimos turnos fechados"
 
             ListView {
                 Layout.fillWidth: true
