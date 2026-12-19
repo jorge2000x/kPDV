@@ -7,16 +7,10 @@ from __future__ import annotations
 
 import sqlite3
 
-from PySide6.QtCore import QThreadPool, QTimer
-
 from src import config
 from src.db import database
 from src.db.repos import config_emitente as config_repo
 from src.services import backup_service, printer_service
-from src.services.fiscal_worker import (
-    ImpressaoWorkerMulti,
-    ReenviarContingenciaWorker,
-)
 
 
 class ApplicationTimers:
@@ -24,9 +18,9 @@ class ApplicationTimers:
 
     def __init__(self, motor):
         self._motor = motor
-        self._backup_timer: QTimer | None = None
-        self._contingencia_timer: QTimer | None = None
-        self._impressao_timer: QTimer | None = None
+        self._backup_timer = None
+        self._contingencia_timer = None
+        self._impressao_timer = None
         self._reenviando_ativo = False
         self._workers_impressao_ativos: dict[str, bool] = {}
 
@@ -38,6 +32,7 @@ class ApplicationTimers:
 
     def _iniciar_backup(self):
         """Timer de backup diário (24h) — fase 2, passo 9."""
+        from PySide6.QtCore import QTimer
         self._backup_timer = QTimer()
         self._backup_timer.setInterval(24 * 60 * 60 * 1000)
         self._backup_timer.timeout.connect(self._fazer_backup_diario)
@@ -59,12 +54,16 @@ class ApplicationTimers:
 
     def _iniciar_contingencia(self):
         """Timer de reenvio de contingência (5 min) — fase 2, passo 5."""
+        from PySide6.QtCore import QTimer
         self._contingencia_timer = QTimer()
         self._contingencia_timer.setInterval(5 * 60 * 1000)
         self._contingencia_timer.timeout.connect(self._reenviar_contingencia)
         self._contingencia_timer.start()
 
     def _reenviar_contingencia(self):
+        from PySide6.QtCore import QThreadPool
+
+        from src.services.fiscal_worker import ReenviarContingenciaWorker
         if self._reenviando_ativo:
             return
         if self._motor is None:
@@ -81,12 +80,16 @@ class ApplicationTimers:
 
     def _iniciar_impressao(self):
         """Timer de fila de impressão (15s) — fase 2, passos 2 e 4."""
+        from PySide6.QtCore import QTimer
         self._impressao_timer = QTimer()
         self._impressao_timer.setInterval(15 * 1000)
         self._impressao_timer.timeout.connect(self._processar_fila_impressao)
         self._impressao_timer.start()
 
     def _processar_fila_impressao(self):
+        from PySide6.QtCore import QThreadPool
+
+        from src.services.fiscal_worker import ImpressaoWorkerMulti
         try:
             conn = database.connect(config.db_path())
             cfg = config_repo.obter(conn)
