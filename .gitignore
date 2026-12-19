@@ -19,3 +19,4 @@ dist/
 libs/*.so
 libs/*.so.*
 !libs/.gitkeep
+.coverage
