@@ -75,6 +75,11 @@ def main_build() -> int:
         "--workpath", str(RAIZ / "build" / "pyinstaller"),
         "--paths", str(RAIZ),
         "--collect-all", "PySide6",
+        # kPDV não usa WebEngine; excluir evita o hook que procura traduções do qtwebengine
+        # (ausentes no pacote pyside6 do Arch).
+        "--exclude-module", "PySide6.QtWebEngineCore",
+        "--exclude-module", "PySide6.QtWebEngineQuick",
+        "--exclude-module", "PySide6.QtWebEngineWidgets",
         "--collect-submodules", "keyring",
         "--add-data", f"{RAIZ / 'src' / 'qml'}{separador}src/qml",
         "--add-data", f"{RAIZ / 'src' / 'db' / 'migrations'}{separador}src/db/migrations",
