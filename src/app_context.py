@@ -22,6 +22,7 @@ class AppContext:
     motor: object = None
     # Controllers
     auth: object = None
+    setup: object = None
     supervisor_auth: object = None
     screen_lock: object = None
     cadastros_ctrl: object = None
@@ -63,7 +64,10 @@ class AppContext:
         from src.models.notas_model import NotasModel
         from src.models.produtos_model import ProdutosModel
 
+        from src.controllers.setup_controller import SetupController
+
         self.auth = AuthController(self.conn)
+        self.setup = SetupController(self.conn)
         self.supervisor_auth = SupervisorAuth(self.conn)
         self.screen_lock = ScreenLock()
         self.erro_global = ErroGlobalController()
@@ -216,6 +220,7 @@ class AppContext:
         """Retorna dict de context properties para injeção no QML."""
         return {
             "authController": self.auth,
+            "setupController": self.setup,
             "supervisorAuth": self.supervisor_auth,
             "screenLock": self.screen_lock,
             "cadastrosController": self.cadastros_ctrl,

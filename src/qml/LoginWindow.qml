@@ -1,15 +1,32 @@
 import QtQuick
 import org.kde.kirigami as Kirigami
 
-// Janela de entrada do app. LoginPage é uma Kirigami.Page (página, não janela):
-// carregada direto na engine, não aparece nada na tela. Esta janela a hospeda.
+// Janela de entrada do app. Sem nenhum administrador, abre o primeiro acesso;
+// com admin, abre o login. Depois de criar o admin, volta para o login.
 Kirigami.ApplicationWindow {
     id: janela
 
-    title: "kPDV — Login"
+    title: "kPDV"
     width: 480
     height: 640
     visible: true
 
-    pageStack.initialPage: LoginPage {}
+    pageStack.initialPage: setupController.precisaAdmin ? paginaSetup : paginaLogin
+
+    Component {
+        id: paginaSetup
+        SetupAdminPage {}
+    }
+
+    Component {
+        id: paginaLogin
+        LoginPage {}
+    }
+
+    Connections {
+        target: setupController
+        function onAdminCriado() {
+            janela.pageStack.replace(paginaLogin)
+        }
+    }
 }

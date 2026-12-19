@@ -36,8 +36,7 @@ class AssistentePrimeiroUso:
 
     def passo_atual(self) -> PassoAssistente:
         cfg = config_repo.obter(self._conn)
-        usuarios = usuarios_repo.listar(self._conn)
-        tem_admin = any(u.papel == "admin" for u in usuarios)
+        tem_admin = self.tem_admin()
         tem_emitente = cfg.razao_social and cfg.razao_social != "A DEFINIR"
         tem_certificado = bool(cfg.caminho_certificado_a1)
         tem_csc = bool(cfg.csc_id)
@@ -52,10 +51,18 @@ class AssistentePrimeiroUso:
             return PassoAssistente("CSC", "Configure o CSC da SEFAZ")
         return PassoAssistente("Concluído", "Setup inicial completo")
 
+    def tem_admin(self) -> bool:
+        return any(u.papel == "admin" for u in usuarios_repo.listar(self._conn))
+
     def criar_admin(self, nome: str, login: str, senha: str) -> int:
+        # Só o primeiro acesso cria admin: depois disso, a criação passa pela tela de usuários
+        if self.tem_admin():
+            raise ValidationError("já existe um administrador cadastrado")
+        if not nome.strip():
+            raise ValidationError("informe o nome do administrador")
         if len(login) < 3:
             raise ValidationError("login deve ter pelo menos 3 caracteres")
-        return usuarios_repo.criar(self._conn, nome, login, senha, "admin")
+        return usuarios_repo.criar(self._conn, nome.strip(), login, senha, "admin")
 
     def salvar_emitente(self, dados: dict) -> None:
         if not seg.validar_cnpj(dados.get("cnpj", "")):
