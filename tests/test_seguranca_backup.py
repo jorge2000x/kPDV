@@ -187,3 +187,15 @@ class TestExportacaoXml:
         with zipfile.ZipFile(zip_path) as zf:
             names = zf.namelist()
             assert "resumo.csv" in names
+
+    def test_gerar_pacote_suporte(self, conn, tmp_path):
+        zip_path = exportacao_xml.gerar_pacote_suporte(conn, tmp_path)
+        assert zip_path.exists()
+        assert zip_path.name.startswith("suporte-")
+        import zipfile
+        with zipfile.ZipFile(zip_path) as zf:
+            names = zf.namelist()
+            assert "info.txt" in names
+            info = zf.read("info.txt").decode()
+            assert "kPDV" in info
+            assert "Python" in info

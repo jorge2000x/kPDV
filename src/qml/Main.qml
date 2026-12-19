@@ -44,7 +44,7 @@ Kirigami.ApplicationWindow {
 
     // Atalhos globais (plano 11)
     Shortcut { sequence: "F2"; context: Qt.ApplicationShortcut; onActivated: { if (root.pdvController) root.pdvController.novaVendaBalcao(); root.irPara("VendaPage.qml") } }
-    Shortcut { sequence: "F4"; context: Qt.ApplicationShortcut; onActivated: { root.irPara("VendaPage.qml"); /* foca busca na VendaPage */ } }
+    Shortcut { sequence: "F4"; context: Qt.ApplicationShortcut; onActivated: { root.irPara("VendaPage.qml"); var page = root.pageStack.currentItem; if (page && page.focarBusca) page.focarBusca() } }
     Shortcut { sequence: "F8"; context: Qt.ApplicationShortcut; onActivated: root.irPara("FechamentoPage.qml") }
     Shortcut { sequence: "F9"; context: Qt.ApplicationShortcut; onActivated: { if (root.pageStack.currentItem && root.pageStack.currentItem.fecharEEmitir) root.pageStack.currentItem.fecharEEmitir() } }
     Shortcut { sequence: "Esc"; context: Qt.ApplicationShortcut; onActivated: { if (root.pageStack.depth > 1) root.pageStack.pop() } }

@@ -17,6 +17,10 @@ Kirigami.ScrollablePage {
     property var categorias: []
     property int categoriaSelecionada: 0  // 0 = todas
 
+    function focarBusca() {
+        searchField.forceActiveFocus()
+    }
+
     function carregarCategorias() {
         // Carrega categorias do banco
         if (page.conn) {
