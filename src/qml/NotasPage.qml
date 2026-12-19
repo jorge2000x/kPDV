@@ -38,32 +38,38 @@ Kirigami.ScrollablePage {
         }
 
         // Filtros de status
+        QQC2.ButtonGroup { id: statusGroup; exclusive: true }
         RowLayout {
             Layout.fillWidth: true
             QQC2.Button {
                 text: "Todas"
                 checkable: true
                 checked: true
+                QQC2.ButtonGroup.group: statusGroup
                 onToggled: if (checked) notasModel.filtrarPorStatus("")
             }
             QQC2.Button {
                 text: "Autorizadas"
                 checkable: true
+                QQC2.ButtonGroup.group: statusGroup
                 onToggled: if (checked) notasModel.filtrarPorStatus("autorizada")
             }
             QQC2.Button {
                 text: "Contingência"
                 checkable: true
+                QQC2.ButtonGroup.group: statusGroup
                 onToggled: if (checked) notasModel.filtrarPorStatus("contingencia")
             }
             QQC2.Button {
                 text: "Rejeitadas"
                 checkable: true
+                QQC2.ButtonGroup.group: statusGroup
                 onToggled: if (checked) notasModel.filtrarPorStatus("rejeitada")
             }
             QQC2.Button {
                 text: "Canceladas"
                 checkable: true
+                QQC2.ButtonGroup.group: statusGroup
                 onToggled: if (checked) notasModel.filtrarPorStatus("cancelada")
             }
         }
@@ -252,6 +258,10 @@ Kirigami.ScrollablePage {
     Connections {
         target: notasController
         function onErro(msg) { erroMsg.text = msg; erroMsg.visible = true }
-        function onSucesso(msg) { sucessoMsg.text = msg; sucessoMsg.visible = true }
+        function onSucesso(msg) {
+            sucessoMsg.text = msg
+            sucessoMsg.visible = true
+            notasModel.refresh()
+        }
     }
 }
