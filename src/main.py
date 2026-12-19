@@ -83,8 +83,9 @@ def main() -> int:
     for nome, obj in ctx.context_properties().items():
         ctx_qml.setContextProperty(nome, obj)
 
-    # Começa na tela de login
-    engine.load(QUrl.fromLocalFile(str(QML_DIR / "LoginPage.qml")))
+    # Começa na tela de login. LoginWindow hospeda LoginPage numa janela: a página
+    # sozinha como raiz não aparece (Kirigami.Page não é Window).
+    engine.load(QUrl.fromLocalFile(str(QML_DIR / "LoginWindow.qml")))
     if not engine.rootObjects():
         ctx.close()
         timers.parar_todos()
@@ -92,6 +93,9 @@ def main() -> int:
 
     # Quando login bem-sucedido, carrega Main.qml
     def on_login_sucesso():
+        # Fecha a janela de login antes de abrir a principal
+        for raiz in engine.rootObjects():
+            raiz.close()
         engine.load(QUrl.fromLocalFile(str(QML_DIR / "Main.qml")))
 
     ctx.auth.sucesso.connect(on_login_sucesso)

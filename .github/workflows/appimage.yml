@@ -128,6 +128,10 @@ jobs:
             echo "FALHA xcb: erro registrado no log"
             exit 1
           fi
+          if ! grep -q '"kPDV' windows-xcb.txt; then
+            echo "FALHA xcb: nenhuma janela kPDV no display (app vivo, sem UI)"
+            exit 1
+          fi
           if [ "$rc" -ne 124 ]; then
             echo "FALHA xcb: app saiu cedo (rc=$rc)"
             exit 1
