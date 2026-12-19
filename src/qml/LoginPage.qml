@@ -8,15 +8,13 @@ Kirigami.Page {
     id: page
     title: "Login"
 
-    Kirigami.InlineMessage {
+    // ─── Header: erros ───
+    header: Kirigami.InlineMessage {
         id: erroMsg
         visible: false
         type: Kirigami.MessageType.Error
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.margins: Kirigami.Units.largeSpacing
-        anchors.top: parent.top
-        anchors.topMargin: Kirigami.Units.largeSpacing
+        Layout.fillWidth: true
+        showCloseButton: true
     }
 
     ColumnLayout {
