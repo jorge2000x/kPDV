@@ -54,8 +54,9 @@ Kirigami.ScrollablePage {
         Kirigami.InlineMessage {
             visible: abaixoMinimo.length > 0
             type: Kirigami.MessageType.Warning
-            text: "⚠ " + abaixoMinimo.length + " insumo(s) abaixo do estoque mínimo"
+            text: abaixoMinimo.length + " insumo(s) abaixo do estoque mínimo"
             Layout.fillWidth: true
+            icon: Kirigami.Icon { source: "data-warning" }
         }
 
         // Lista de insumos

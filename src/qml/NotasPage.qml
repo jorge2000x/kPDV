@@ -45,8 +45,9 @@ Kirigami.ScrollablePage {
             id: contingenciaBanner
             visible: notasModel.numerosContingencia > 0
             type: Kirigami.MessageType.Warning
-            text: "⚠ " + notasModel.numerosContingencia + " nota(s) em contingência — transmissão pendente"
+            text: notasModel.numerosContingencia + " nota(s) em contingência — transmissão pendente"
             Layout.fillWidth: true
+            icon: Kirigami.Icon { source: "data-warning" }
             actions: RowLayout {
                 QQC2.Button {
                     text: "Transmitir todas"
@@ -190,20 +191,36 @@ Kirigami.ScrollablePage {
                     }
 
                     // Linha 3: motivo SEFAZ (se rejeitada) ou tempo de contingência
-                    QQC2.Label {
+                    RowLayout {
                         visible: model.status === "rejeitada" && model.motivoSefaz.length > 0
-                        text: "⚠ " + model.motivoSefaz
-                        color: Kirigami.Theme.negativeTextColor
-                        font.pixelSize: Kirigami.Units.gridUnit * 0.8
-                        wrapMode: Text.WordWrap
-                        Layout.fillWidth: true
+                        Kirigami.Icon {
+                            source: "data-warning"
+                            color: Kirigami.Theme.negativeTextColor
+                            Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                            Layout.preferredHeight: Kirigami.Units.iconSizes.small
+                        }
+                        QQC2.Label {
+                            text: model.motivoSefaz
+                            color: Kirigami.Theme.negativeTextColor
+                            font: Kirigami.Theme.smallFont
+                            wrapMode: Text.WordWrap
+                            Layout.fillWidth: true
+                        }
                     }
-                    QQC2.Label {
+                    RowLayout {
                         visible: model.status === "contingencia"
-                        text: "⚠ Pendente de transmissão"
-                        color: Kirigami.Theme.warningTextColor
-                        font.pixelSize: Kirigami.Units.gridUnit * 0.8
-                        Layout.fillWidth: true
+                        Kirigami.Icon {
+                            source: "data-warning"
+                            color: Kirigami.Theme.warningTextColor
+                            Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                            Layout.preferredHeight: Kirigami.Units.iconSizes.small
+                        }
+                        QQC2.Label {
+                            text: "Pendente de transmissão"
+                            color: Kirigami.Theme.warningTextColor
+                            font: Kirigami.Theme.smallFont
+                            Layout.fillWidth: true
+                        }
                     }
 
                     // Ações

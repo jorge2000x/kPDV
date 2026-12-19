@@ -120,26 +120,35 @@ Kirigami.ScrollablePage {
                                     QQC2.Label {
                                         text: "Custo: " + model.custoTexto
                                         visible: model.custoCentavos > 0
-                                        font.pixelSize: Kirigami.Units.gridUnit * 0.9
+                                        font: Kirigami.Theme.smallFont
                                     }
                                     QQC2.Label {
                                         text: "Margem: " + model.margemPercentual + "%"
                                         visible: model.margemPercentual > 0
-                                        font.pixelSize: Kirigami.Units.gridUnit * 0.9
+                                        font: Kirigami.Theme.smallFont
                                         color: model.margemPercentual < 30
                                             ? Kirigami.Theme.negativeTextColor
                                             : Kirigami.Theme.positiveTextColor
                                     }
-                                    QQC2.Label {
-                                        text: "📦"
+                                    Kirigami.Icon {
+                                        source: "package-x-generic"
                                         visible: model.controlaEstoque
-                                        font.pixelSize: Kirigami.Units.gridUnit * 0.9
+                                        Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                                        Layout.preferredHeight: Kirigami.Units.iconSizes.small
                                     }
-                                    QQC2.Label {
-                                        text: "⚠ NCM"
+                                    RowLayout {
                                         visible: model.ncm.length < 8
-                                        color: Kirigami.Theme.warningTextColor
-                                        font.pixelSize: Kirigami.Units.gridUnit * 0.9
+                                        Kirigami.Icon {
+                                            source: "data-warning"
+                                            color: Kirigami.Theme.warningTextColor
+                                            Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                                            Layout.preferredHeight: Kirigami.Units.iconSizes.small
+                                        }
+                                        QQC2.Label {
+                                            text: "NCM"
+                                            color: Kirigami.Theme.warningTextColor
+                                            font: Kirigami.Theme.smallFont
+                                        }
                                     }
                                 }
                             }

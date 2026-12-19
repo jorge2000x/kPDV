@@ -56,10 +56,19 @@ Rectangle {
             spacing: Kirigami.Units.smallSpacing
 
             // Badge de status cozinha
-            Kirigami.InlineMessage {
+            RowLayout {
                 visible: root.enviadoCozinha
-                type: Kirigami.MessageType.Positive
-                text: "Cozinha ✓"
+                Kirigami.Icon {
+                    source: "checkmark"
+                    color: Kirigami.Theme.positiveTextColor
+                    Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                    Layout.preferredHeight: Kirigami.Units.iconSizes.small
+                }
+                QQC2.Label {
+                    text: "Cozinha"
+                    color: Kirigami.Theme.positiveTextColor
+                    font: Kirigami.Theme.smallFont
+                }
                 Layout.preferredWidth: Kirigami.Units.gridUnit * 6
             }
             Kirigami.InlineMessage {
