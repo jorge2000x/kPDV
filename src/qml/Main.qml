@@ -29,6 +29,7 @@ Kirigami.ApplicationWindow {
             Kirigami.Separator { },
             Kirigami.Action { text: "Usuários"; icon.name: "contact-new"; onTriggered: root.irPara("UsuariosPage.qml") },
             Kirigami.Action { text: "Auditoria"; icon.name: "document-page-preview"; onTriggered: root.irPara("AuditoriaPage.qml") },
+            Kirigami.Action { text: "Relatórios"; icon.name: "office-chart-bar"; onTriggered: root.irPara("RelatoriosPage.qml") },
             Kirigami.Action { text: "Diagnóstico"; icon.name: "help-about"; onTriggered: root.irPara("DiagnosticoPage.qml") },
             Kirigami.Separator { },
             Kirigami.Action { text: "Configurações"; icon.name: "configure"; onTriggered: root.irPara("ConfigPage.qml") }

@@ -296,6 +296,82 @@ class PdvController(QObject):
         pedidos_repo.definir_cliente_doc(self._conn, self._pedido_atual_id, digitos or None)
         self.pedidoAlterado.emit()
 
+    @Slot(result="QVariant")
+    def gerarPagamentosPorItem(self):
+        """Gera lista de pagamentos dividindo por item do pedido.
+
+        Retorna lista de maps {forma: 'dinheiro', valor: centavos, descricao: nome_do_item}.
+        """
+        if self._conn is None or self._pedido_atual_id is None:
+            return []
+        try:
+            pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
+            pagamentos = []
+            for item in pedido.itens:
+                if item.cancelado_em:
+                    continue
+                valor = int(item.preco_unitario_centavos * item.quantidade) - item.desconto_centavos
+                if valor > 0:
+                    pagamentos.append({
+                        "forma": "dinheiro",
+                        "valor": valor,
+                        "descricao": f"{item.nome_produto} ({item.quantidade}x)",
+                    })
+            # Adiciona taxa de serviço e desconto como linhas separadas se houver
+            if pedido.acrescimo_centavos > 0:
+                pagamentos.append({
+                    "forma": "dinheiro",
+                    "valor": pedido.acrescimo_centavos,
+                    "descricao": "Taxa de serviço",
+                })
+            if pedido.desconto_centavos > 0:
+                pagamentos.append({
+                    "forma": "dinheiro",
+                    "valor": -pedido.desconto_centavos,
+                    "descricao": "Desconto",
+                })
+            return pagamentos
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+            return []
+
+    @Slot(str, str, str)
+    def configurarDelivery(self, entregador: str, taxa_entrega_centavos: int, endereco: str):
+        """Configura dados de delivery no pedido atual."""
+        if self._conn is None or self._pedido_atual_id is None:
+            return
+        try:
+            self._conn.execute(
+                """UPDATE pedidos SET entregador = ?, taxa_entrega_centavos = ?,
+                   status_entrega = 'preparo' WHERE id = ?""",
+                (entregador or None, taxa_entrega_centavos, self._pedido_atual_id),
+            )
+            # Adiciona taxa de entrega como item se > 0
+            if taxa_entrega_centavos > 0:
+                pedidos_repo.recalcular(
+                    self._conn, self._pedido_atual_id,
+                    taxa_servico_pct=None,
+                )
+            self.pedidoAlterado.emit()
+            self.sucesso.emit("Delivery configurado")
+        except Exception as e:  # noqa: BLE001
+            self.erro.emit(str(e))
+
+    @Slot(str)
+    def atualizarStatusEntrega(self, status: str):
+        """Atualiza status de entrega: preparo, saiu, entregue."""
+        if self._conn is None or self._pedido_atual_id is None:
+            return
+        if status not in ("preparo", "saiu", "entregue"):
+            self.erro.emit(f"Status inválido: {status}")
+            return
+        self._conn.execute(
+            "UPDATE pedidos SET status_entrega = ? WHERE id = ?",
+            (status, self._pedido_atual_id),
+        )
+        self.pedidoAlterado.emit()
+        self.sucesso.emit(f"Status de entrega: {status}")
+
     @Slot(list)
     def fecharEEmitir(self, pagamentos: list):
         """Fecha o pedido com pagamentos e dispara emissão NFC-e.

@@ -207,4 +207,41 @@ FormCard.FormCardPage {
             wrapMode: Text.WordWrap
         }
     }
+
+    // Backup e Restauração
+    FormCard.FormHeader { title: "Backup e Restauração" }
+
+    FormCard.FormCard {
+        property var backups: []
+
+        Component.onCompleted: backups = configController.listarBackups()
+
+        FormCard.FormComboBoxDelegate {
+            id: backupCombo
+            label: "Backup disponível"
+            model: parent.backups
+            textRole: "nome"
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            QQC2.Button {
+                text: "Restaurar backup"
+                icon.name: "document-revert"
+                Layout.fillWidth: true
+                onClicked: {
+                    if (backupCombo.currentIndex >= 0 && backupCombo.model[backupCombo.currentIndex]) {
+                        var caminho = backupCombo.model[backupCombo.currentIndex].caminho
+                        configController.restaurarBackup(caminho)
+                    }
+                }
+            }
+            QQC2.Button {
+                text: "Atualizar lista"
+                icon.name: "view-refresh"
+                Layout.fillWidth: true
+                onClicked: parent.backups = configController.listarBackups()
+            }
+        }
+    }
 }

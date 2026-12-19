@@ -163,7 +163,7 @@ Kirigami.ScrollablePage {
                     editable: true
                 }
                 QQC2.Button {
-                    text: "Calcular"
+                    text: "Igualitária"
                     icon.name: "view-list-text"
                     onClicked: {
                         var total = carrinhoModel.totalCentavos
@@ -176,6 +176,14 @@ Kirigami.ScrollablePage {
                             copia.push({ forma: "dinheiro", valor: valor })
                         }
                         page.pagamentos = copia
+                    }
+                }
+                QQC2.Button {
+                    text: "Por item"
+                    icon.name: "view-list-icons"
+                    onClicked: {
+                        var itens = pdvController.gerarPagamentosPorItem()
+                        page.pagamentos = itens
                     }
                 }
             }

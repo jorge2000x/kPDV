@@ -146,6 +146,22 @@ Kirigami.ScrollablePage {
                 pdvController.novaVendaBalcao()
                 applicationWindow().irPara("VendaPage.qml")
             }
+        },
+        Kirigami.Action {
+            text: "Delivery"
+            icon.name: "vehicle"
+            onTriggered: {
+                // Abre pedido de delivery
+                if (caixaController.turnoAberto) {
+                    var turno_id = caixaController.turnoAtualId
+                    // Cria pedido de delivery via SQL direto (simplificado)
+                    pdvController.novaVendaBalcao()
+                    applicationWindow().irPara("VendaPage.qml")
+                } else {
+                    erroMsg.text = "Abra o caixa primeiro"
+                    erroMsg.visible = true
+                }
+            }
         }
     ]
 

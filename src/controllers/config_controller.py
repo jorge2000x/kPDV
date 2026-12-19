@@ -200,6 +200,125 @@ class ConfigController(QObject):
         except (OSError, Exception) as e:  # noqa: BLE001 — qualquer falha de impressora deve ser reportada
             self.erro.emit(f"Falha na impressão: {e}")
 
+    @Slot(str)
+    def restaurarBackup(self, caminho_arquivo: str):
+        """Restaura um backup .db a partir de um arquivo.
+
+        Exige permissão de admin. Cria cópia .bak antes de restaurar.
+        """
+        if self._conn is None:
+            return
+        try:
+            self._exigir_permissao("restaurar_backup", caminho_arquivo)
+            from pathlib import Path
+            from src.services import backup_service
+            from src import config
+
+            arquivo = Path(caminho_arquivo)
+            if not arquivo.exists():
+                raise RegraDeNegocioError(f"Arquivo não encontrado: {caminho_arquivo}")
+            if not backup_service.verificar_integridade(arquivo):
+                raise RegraDeNegocioError("Backup corrompido — integridade falhou")
+
+            # Cria cópia de segurança do banco atual
+            db_atual = config.db_path()
+            if db_atual.exists():
+                import shutil
+                backup_path = db_atual.with_suffix(".db.bak")
+                shutil.copy2(db_atual, backup_path)
+
+            # Restaura
+            backup_service.restaurar(arquivo)
+            self.sucesso.emit(f"Backup restaurado de {arquivo}")
+            self.carregar()
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+        except Exception as e:  # noqa: BLE001
+            self.erro.emit(f"Falha ao restaurar backup: {e}")
+
+    @Slot(result="QVariant")
+    def listarBackups(self):
+        """Lista backups disponíveis no diretório de dados."""
+        if self._conn is None:
+            return []
+        from src import config
+        backup_dir = config.data_dir() / "backups"
+        if not backup_dir.exists():
+            return []
+        backups = sorted(backup_dir.glob("*.db"), reverse=True)
+        return [{"caminho": str(b), "nome": b.name} for b in backups]
+
+    @Slot(result="QVariant")
+    def relatorioFaturamento(self):
+        """Retorna faturamento dos últimos 12 meses."""
+        if self._conn is None:
+            return []
+        from src.db.repos import relatorios_repo
+        from src.domain.dinheiro import formatar_brl
+        dados = relatorios_repo.faturamento_por_mes(self._conn)
+        return [
+            {
+                "periodo": d.periodo,
+                "total": formatar_brl(d.total_centavos),
+                "num_pedidos": d.num_pedidos,
+                "ticket_medio": formatar_brl(d.ticket_medio_centavos),
+            }
+            for d in dados
+        ]
+
+    @Slot(result="QVariant")
+    def relatorioCurvaAbc(self):
+        """Retorna os 10 produtos mais vendidos."""
+        if self._conn is None:
+            return []
+        from src.db.repos import relatorios_repo
+        from src.domain.dinheiro import formatar_brl
+        dados = relatorios_repo.curva_abc(self._conn, limite=10)
+        return [
+            {
+                "nome": d.nome,
+                "quantidade": d.quantidade,
+                "total": formatar_brl(d.total_centavos),
+            }
+            for d in dados
+        ]
+
+    @Slot(result="QVariant")
+    def relatorioTicketMedio(self):
+        """Retorna ticket médio dos últimos 30 dias."""
+        if self._conn is None:
+            return []
+        from src.db.repos import relatorios_repo
+        from src.domain.dinheiro import formatar_brl
+        dados = relatorios_repo.ticket_medio_por_dia(self._conn, dias=30)
+        return [
+            {
+                "dia": d["dia"],
+                "total": formatar_brl(d["total_centavos"]),
+                "num_pedidos": d["num_pedidos"],
+                "ticket_medio": formatar_brl(d["ticket_medio"]),
+            }
+            for d in dados
+        ]
+
+    @Slot(result="QVariant")
+    def exportarRelatorioCsv(self):
+        """Exporta relatório de faturamento para CSV."""
+        if self._conn is None:
+            return None
+        try:
+            self._exigir_permissao("exportar_relatorios")
+            from src.db.repos import relatorios_repo
+            from src import config
+            caminho = config.data_dir() / "relatorios" / "faturamento.csv"
+            caminho.parent.mkdir(parents=True, exist_ok=True)
+            relatorios_repo.exportar_csv_faturamento(self._conn, str(caminho))
+            self.sucesso.emit(f"Relatório exportado para {caminho}")
+            return str(caminho)
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+            return None
+
     @Slot(result="QVariant")
     def obterInfoSistema(self):
         """Retorna informações reais do sistema para a tela de diagnóstico."""
