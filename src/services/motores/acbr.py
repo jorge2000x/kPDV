@@ -211,10 +211,15 @@ class AcbrMotor:
             ("NFe", "CSCToken", cfg["csc_token"]),
         ]
         for sessao, chave, valor in config_map:
-            self._chamar(
+            ret = self._chamar(
                 "NFE_ConfigGravarValor",
                 sessao.encode(), chave.encode(), valor.encode(),
             )
+            if ret != 0:
+                _, msg = self._ultimo_retorno()
+                raise AcbrLibError(
+                    f"Falha ao configurar {sessao}.{chave}={valor}: {msg}"
+                )
 
     def emitir(self, payload: dict, *, contingencia: bool = False) -> ResultadoFiscal:
         """Gera, assina e transmite a NFC-e via ACBrLib."""
@@ -230,8 +235,21 @@ class AcbrMotor:
             ini_path = self._payload_para_ini(payload, contingencia)
             self._configurar_sessao(ini_path)
 
-            self._chamar("NFE_LimparLista")
-            self._chamar("NFE_CarregarINI", ini_path.encode())
+            ret = self._chamar("NFE_LimparLista")
+            if ret != 0:
+                _, msg = self._ultimo_retorno()
+                return ResultadoFiscal(
+                    status=StatusNota.REJEITADA,
+                    motivo_sefaz=f"Falha ao limpar lista: {msg}",
+                )
+
+            ret = self._chamar("NFE_CarregarINI", ini_path.encode())
+            if ret != 0:
+                _, msg = self._ultimo_retorno()
+                return ResultadoFiscal(
+                    status=StatusNota.REJEITADA,
+                    motivo_sefaz=f"Falha ao carregar INI: {msg}",
+                )
 
             if self._chamar("NFE_Assinar") != 0:
                 _, msg = self._ultimo_retorno()
@@ -279,23 +297,27 @@ class AcbrMotor:
 
     def transmitir_contingencia(self, xml: str) -> ResultadoFiscal:
         """Reenvia uma NFC-e em contingência."""
+        import tempfile
         try:
             self.carregar()
             self._inicializar_sessao()
-            tmp = Path.home() / ".local" / "share" / "pdv-restaurante" / "tmp_cont.xml"
-            tmp.parent.mkdir(parents=True, exist_ok=True)
-            tmp.write_text(xml, encoding="utf-8")
-            self._chamar("NFE_CarregarXML", str(tmp).encode())
-            resultado = self._chamar("NFE_Enviar", 1, 0, 1)
-            _, msg = self._ultimo_retorno()
-            if resultado == 0 and ("100" in msg or "150" in msg):
-                return ResultadoFiscal(
-                    status=StatusNota.AUTORIZADA,
-                    codigo_status_sefaz="100",
-                    motivo_sefaz=msg,
-                    xml=xml,
-                )
-            return ResultadoFiscal(status=StatusNota.REJEITADA, motivo_sefaz=msg)
+            with tempfile.NamedTemporaryFile(mode="w", suffix=".xml", delete=False) as tmp:
+                tmp.write(xml)
+                tmp_path = tmp.name
+            try:
+                self._chamar("NFE_CarregarXML", tmp_path.encode())
+                resultado = self._chamar("NFE_Enviar", 1, 0, 1)
+                _, msg = self._ultimo_retorno()
+                if resultado == 0 and ("100" in msg or "150" in msg):
+                    return ResultadoFiscal(
+                        status=StatusNota.AUTORIZADA,
+                        codigo_status_sefaz="100",
+                        motivo_sefaz=msg,
+                        xml=xml,
+                    )
+                return ResultadoFiscal(status=StatusNota.REJEITADA, motivo_sefaz=msg)
+            finally:
+                Path(tmp_path).unlink(missing_ok=True)
         except Exception as e:  # noqa: BLE001
             return ResultadoFiscal(
                 status=StatusNota.REJEITADA,
