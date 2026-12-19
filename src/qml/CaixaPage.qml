@@ -34,26 +34,29 @@ Kirigami.ScrollablePage {
         return "R$ " + v.replace(/\B(?=(\d{3})+(?!\d))/g, ".")
     }
 
+    function notificarSucesso(msg) {
+        applicationWindow().showPassiveNotification(msg, "short")
+    }
+
     Component.onCompleted: {
         page.carregarHistorico()
     }
 
-    Kirigami.InlineMessage {
-        id: sucessoMsg
-        visible: false
-        type: Kirigami.MessageType.Positive
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.margins: Kirigami.Units.largeSpacing
-    }
-
-    Kirigami.InlineMessage {
-        id: erroMsg
-        visible: false
-        type: Kirigami.MessageType.Error
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.margins: Kirigami.Units.largeSpacing
+    // ─── Header: alertas persistentes ───
+    header: ColumnLayout {
+        Kirigami.InlineMessage {
+            visible: caixaController.caixaCegoAtivo && caixaController.turnoAberto
+            type: Kirigami.MessageType.Warning
+            text: "Modo Caixa Cego ativo — valores ocultos para seu perfil"
+            Layout.fillWidth: true
+        }
+        Kirigami.InlineMessage {
+            id: erroMsg
+            visible: false
+            type: Kirigami.MessageType.Error
+            Layout.fillWidth: true
+            showCloseButton: true
+        }
     }
 
     ColumnLayout {
@@ -61,23 +64,16 @@ Kirigami.ScrollablePage {
         anchors.margins: Kirigami.Units.largeSpacing
         spacing: Kirigami.Units.largeSpacing
 
-        // ─── Banner caixa cego ───
-        Kirigami.InlineMessage {
-            visible: caixaController.caixaCegoAtivo && caixaController.turnoAberto
-            type: Kirigami.MessageType.Warning
-            text: "Modo Caixa Cego ativo — valores ocultos para seu perfil"
-            Layout.fillWidth: true
-        }
-
         // ─── Bloco de abertura de turno ───
         Kirigami.Card {
             Layout.fillWidth: true
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 40
+            Layout.alignment: Qt.AlignHCenter
             visible: !caixaController.turnoAberto
             contentItem: ColumnLayout {
-                QQC2.Label {
+                Kirigami.Heading {
+                    level: 3
                     text: "Abrir turno de caixa"
-                    font.bold: true
-                    font: Kirigami.Theme.defaultFont
                     Layout.alignment: Qt.AlignHCenter
                 }
                 QQC2.TextField {
@@ -103,21 +99,22 @@ Kirigami.ScrollablePage {
         // ─── Status do turno ───
         Kirigami.Card {
             Layout.fillWidth: true
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 40
+            Layout.alignment: Qt.AlignHCenter
             visible: caixaController.turnoAberto
             contentItem: ColumnLayout {
                 RowLayout {
                     Layout.fillWidth: true
-                    QQC2.Label {
+                    Kirigami.Heading {
+                        level: 3
                         text: "Turno ABERTO #" + caixaController.turnoAtualId
-                        font.bold: true
-                        font: Kirigami.Theme.defaultFont
                         color: Kirigami.Theme.positiveTextColor
                         Layout.fillWidth: true
                     }
-                    Kirigami.InlineMessage {
+                    StatusBadge {
                         visible: caixaController.caixaCegoAtivo
-                        type: Kirigami.MessageType.Warning
                         text: "CEGO"
+                        tone: "warning"
                     }
                 }
 
@@ -526,8 +523,7 @@ Kirigami.ScrollablePage {
         target: caixaController
         function onErro(msg) { erroMsg.text = msg; erroMsg.visible = true }
         function onSucesso(msg) {
-            sucessoMsg.text = msg
-            sucessoMsg.visible = true
+            page.notificarSucesso(msg)
             page.carregarExtrato()
             page.carregarHistorico()
         }
