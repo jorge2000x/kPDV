@@ -415,6 +415,27 @@ class ConfigController(QObject):
             for d in dados
         ]
 
+    @Slot(str, result="QVariant")
+    def fechamentoContador(self, ano_mes: str):
+        """Gera ZIP do fechamento mensal para o contador (Fase 3).
+
+        `ano_mes` no formato 'AAAA-MM' (ex.: '2026-12').
+        """
+        if self._conn is None:
+            return None
+        try:
+            self._exigir_permissao("exportar_relatorios")
+            from src.services import exportacao_xml
+            zip_path = exportacao_xml.fechamento_contador(self._conn, ano_mes)
+            self.sucesso.emit(f"Fechamento do contador gerado: {zip_path}")
+            return str(zip_path)
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+            return None
+        except Exception as e:  # noqa: BLE001
+            self.erro.emit(f"Falha ao gerar fechamento: {e}")
+            return None
+
     @Slot(result="QVariant")
     def obterInfoSistema(self):
         """Retorna informações reais do sistema para a tela de diagnóstico."""
