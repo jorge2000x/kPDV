@@ -28,24 +28,19 @@ Kirigami.ScrollablePage {
         auditoria = configController.relatorioAuditoria(diasSelecionados)
     }
 
-    Component.onCompleted: carregarRelatorios()
-
-    Kirigami.InlineMessage {
-        id: sucessoMsg
-        visible: false
-        type: Kirigami.MessageType.Positive
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.margins: Kirigami.Units.largeSpacing
+    function notificarSucesso(msg) {
+        applicationWindow().showPassiveNotification(msg, "short")
     }
 
-    Kirigami.InlineMessage {
+    Component.onCompleted: carregarRelatorios()
+
+    // ─── Header: erros ───
+    header: Kirigami.InlineMessage {
         id: erroMsg
         visible: false
         type: Kirigami.MessageType.Error
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.margins: Kirigami.Units.largeSpacing
+        Layout.fillWidth: true
+        showCloseButton: true
     }
 
     ColumnLayout {
@@ -53,10 +48,9 @@ Kirigami.ScrollablePage {
         anchors.margins: Kirigami.Units.largeSpacing
         spacing: Kirigami.Units.largeSpacing
 
-        QQC2.Label {
+        Kirigami.Heading {
+            level: 2
             text: "Relatórios Gerenciais"
-            font.bold: true
-            font: Kirigami.Theme.defaultFont
         }
 
         // Seletor de período
@@ -239,6 +233,6 @@ Kirigami.ScrollablePage {
     Connections {
         target: configController
         function onErro(msg) { erroMsg.text = msg; erroMsg.visible = true }
-        function onSucesso(msg) { sucessoMsg.text = msg; sucessoMsg.visible = true }
+        function onSucesso(msg) { page.notificarSucesso(msg) }
     }
 }
