@@ -98,6 +98,32 @@ def transporte_por_config(tipo: str, destino: str | None) -> Transporte:
     raise ErroImpressao(f"tipo de impressora inválido: {tipo!r}")
 
 
+def transporte_por_setor(conn, setor: str) -> Transporte:
+    """Roteia impressão por setor (cozinha, bar, caixa) com fallback.
+
+    Usa categorias.setor_impressao para determinar qual impressora usar.
+    Fallback para cozinha se bar não estiver configurado.
+    """
+    from src.db.repos import config_emitente as config_repo
+    cfg = config_repo.obter(conn)
+    if setor == "caixa":
+        tipo = cfg.impressora_caixa_tipo
+        destino = cfg.impressora_caixa_destino
+    elif setor == "bar":
+        tipo = cfg.impressora_cozinha_tipo
+        destino = cfg.impressora_cozinha_destino
+        if not destino:
+            # Fallback para cozinha
+            tipo = cfg.impressora_cozinha_tipo
+            destino = cfg.impressora_cozinha_destino
+    else:  # cozinha ou nenhum
+        tipo = cfg.impressora_cozinha_tipo
+        destino = cfg.impressora_cozinha_destino
+    if not destino:
+        raise ErroImpressao(f"Impressora de setor '{setor}' não configurada")
+    return transporte_por_config(tipo, destino)
+
+
 def teste_impressao(transporte: Transporte) -> bytes:
     """Página de teste: acentos, QR de exemplo e régua de colunas."""
     from src.services import escpos_layout as lay

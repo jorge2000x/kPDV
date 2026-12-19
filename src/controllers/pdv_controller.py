@@ -290,16 +290,33 @@ class PdvController(QObject):
             return
         try:
             self._verificar("juntar_mesas")
-            novo_id = pedidos_repo.juntar_mesas(
+            info = pedidos_repo.juntar_mesas(
                 self._conn, mesa_origem_id, mesa_destino_id,
                 usuario_id=self._usuario_atual_id, motivo=motivo or None,
             )
-            self._pedido_atual_id = novo_id
+            self._pedido_atual_id = info["pedido_destino_id"]
+            # Dispara ticket de transferência na cozinha
+            self._enfileirar_ticket_transferencia(
+                info["mesa_origem_numero"], info["mesa_destino_numero"],
+                info["pedido_destino_id"],
+            )
             self.mesaAlterada.emit()
             self.pedidoAlterado.emit()
             self.sucesso.emit("Mesas unidas")
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
+
+    def _enfileirar_ticket_transferencia(self, mesa_origem: str, mesa_destino: str, pedido_id: int):
+        """Enfileira ticket de transferência na cozinha."""
+        from src.db.repos import fila_impressao as fila_repo
+        from src.services import escpos_layout as lay
+        bytes_ticket = lay.ticket_transferencia_cozinha(
+            mesa_origem=mesa_origem,
+            mesa_destino=mesa_destino,
+            pedido_id=pedido_id,
+        )
+        fila_repo.enfileirar(self._conn, "cozinha", bytes_ticket)
+        self._disparar_impressao_setor("cozinha")
 
     @Slot(int)
     def carregarPedido(self, pedido_id: int):

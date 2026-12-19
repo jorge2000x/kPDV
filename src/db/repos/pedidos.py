@@ -373,10 +373,10 @@ def transferir_mesa(conn: sqlite3.Connection, pedido_id: int, nova_mesa_id: int,
 
 
 def juntar_mesas(conn: sqlite3.Connection, mesa_origem_id: int, mesa_destino_id: int,
-                  usuario_id: int | None = None, motivo: str | None = None) -> int:
+                  usuario_id: int | None = None, motivo: str | None = None) -> dict:
     """Junta dois pedidos de mesas diferentes no pedido da mesa destino.
 
-    Retorna o id do pedido destino. A mesa origem fica livre.
+    Retorna dict com info do pedido destino e mesas. A mesa origem fica livre.
     Grava histórico em pedidos_transferencias e auditoria.
     """
     with transaction(conn):
@@ -392,6 +392,9 @@ def juntar_mesas(conn: sqlite3.Connection, mesa_origem_id: int, mesa_destino_id:
             raise ResourceNotFoundError("mesa origem sem pedido aberto")
         if pedido_destino is None:
             raise ResourceNotFoundError("mesa destino sem pedido aberto")
+        # Busca números das mesas para ticket
+        mesa_origem = mesas_repo.obter_mesa(conn, mesa_origem_id)
+        mesa_destino = mesas_repo.obter_mesa(conn, mesa_destino_id)
         # Move itens do pedido origem para o destino (preserva impresso_cozinha)
         conn.execute(
             "UPDATE itens_pedido SET pedido_id = ? WHERE pedido_id = ?",
@@ -429,7 +432,11 @@ def juntar_mesas(conn: sqlite3.Connection, mesa_origem_id: int, mesa_destino_id:
                 conn, usuario_id, "juntar_mesas",
                 f"origem={pedido_origem['id']} destino={pedido_destino['id']}",
             )
-        return pedido_destino["id"]
+        return {
+            "pedido_destino_id": pedido_destino["id"],
+            "mesa_origem_numero": mesa_origem.numero,
+            "mesa_destino_numero": mesa_destino.numero,
+        }
 
 
 def transferir_item(conn: sqlite3.Connection, item_id: int, pedido_destino_id: int,

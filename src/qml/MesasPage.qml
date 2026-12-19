@@ -9,6 +9,7 @@ Kirigami.ScrollablePage {
     title: "Mesas"
 
     property int mesaSelecionada: -1
+    property string modoSelecao: ""  // "transferir" ou "juntar"
 
     Kirigami.InlineMessage {
         id: erroMsg
@@ -28,12 +29,29 @@ Kirigami.ScrollablePage {
         anchors.margins: Kirigami.Units.largeSpacing
     }
 
+    // Banner de modo de seleção
+    Kirigami.InlineMessage {
+        visible: page.mesaSelecionada >= 0
+        type: Kirigami.MessageType.Information
+        text: page.modoSelecao === "transferir"
+            ? "Selecione uma mesa LIVRE para transferir"
+            : "Selecione uma mesa OCUPADA para juntar"
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.margins: Kirigami.Units.largeSpacing
+        showCloseButton: true
+        onClosed: {
+            page.mesaSelecionada = -1
+            page.modoSelecao = ""
+        }
+    }
+
     GridView {
         id: grid
         anchors.fill: parent
         anchors.margins: Kirigami.Units.largeSpacing
         cellWidth: width / 4
-        cellHeight: Kirigami.Units.gridUnit * 10
+        cellHeight: Kirigami.Units.gridUnit * 12
         model: mesasModel
         cacheBuffer: 200
 
@@ -44,35 +62,38 @@ Kirigami.ScrollablePage {
             contentItem: ColumnLayout {
                 spacing: Kirigami.Units.smallSpacing
 
-                QQC2.Label {
-                    text: "Mesa " + model.numero
-                    font.bold: true
-                    font.pixelSize: Kirigami.Units.gridUnit * 1.5
-                    Layout.alignment: Qt.AlignHCenter
+                RowLayout {
+                    Layout.fillWidth: true
+                    QQC2.Label {
+                        text: "Mesa " + model.numero
+                        font.bold: true
+                        font.pixelSize: Kirigami.Units.gridUnit * 1.5
+                        Layout.fillWidth: true
+                    }
+                    // Badge de status
+                    Rectangle {
+                        width: Kirigami.Units.gridUnit * 2
+                        height: Kirigami.Units.gridUnit
+                        radius: Kirigami.Units.smallSpacing
+                        color: {
+                            switch (model.status) {
+                            case "livre": return Kirigami.Theme.positiveBackgroundColor
+                            case "ocupada": return Kirigami.Theme.warningBackgroundColor
+                            case "fechamento": return Kirigami.Theme.negativeBackgroundColor
+                            default: return Kirigami.Theme.backgroundColor
+                            }
+                        }
+                        QQC2.Label {
+                            anchors.centerIn: parent
+                            text: model.status.charAt(0).toUpperCase()
+                            font.pixelSize: Kirigami.Units.gridUnit * 0.7
+                        }
+                    }
                 }
 
                 QQC2.Label {
                     text: model.identificacao
                     font.pixelSize: Kirigami.Units.gridUnit
-                    Layout.alignment: Qt.AlignHCenter
-                }
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: Kirigami.Units.gridUnit * 0.5
-                    color: {
-                        switch (model.status) {
-                        case "livre": return Kirigami.Theme.positiveBackgroundColor
-                        case "ocupada": return Kirigami.Theme.warningBackgroundColor
-                        case "fechamento": return Kirigami.Theme.negativeBackgroundColor
-                        default: return Kirigami.Theme.backgroundColor
-                        }
-                    }
-                    radius: Kirigami.Units.smallSpacing
-                }
-
-                QQC2.Label {
-                    text: model.status.charAt(0).toUpperCase() + model.status.slice(1)
                     Layout.alignment: Qt.AlignHCenter
                 }
 
@@ -90,6 +111,14 @@ Kirigami.ScrollablePage {
                     Layout.alignment: Qt.AlignHCenter
                 }
 
+                QQC2.Label {
+                    visible: model.abertaDesde !== ""
+                    text: "Aberta: " + model.abertaDesde
+                    font.pixelSize: Kirigami.Units.gridUnit * 0.7
+                    color: Kirigami.Theme.disabledTextColor
+                    Layout.alignment: Qt.AlignHCenter
+                }
+
                 // Botões de ação para mesas ocupadas
                 RowLayout {
                     visible: model.status === "ocupada"
@@ -101,8 +130,7 @@ Kirigami.ScrollablePage {
                         ToolTip.text: "Transferir para outra mesa"
                         onClicked: {
                             page.mesaSelecionada = model.mesaId
-                            sucessoMsg.text = "Selecione a mesa de destino"
-                            sucessoMsg.visible = true
+                            page.modoSelecao = "transferir"
                         }
                     }
                     QQC2.ToolButton {
@@ -110,8 +138,15 @@ Kirigami.ScrollablePage {
                         ToolTip.text: "Juntar com outra mesa"
                         onClicked: {
                             page.mesaSelecionada = model.mesaId
-                            sucessoMsg.text = "Selecione a mesa de destino para juntar"
-                            sucessoMsg.visible = true
+                            page.modoSelecao = "juntar"
+                        }
+                    }
+                    QQC2.ToolButton {
+                        icon.name: "document-print"
+                        ToolTip.text: "Imprimir pré-conta"
+                        onClicked: {
+                            pdvController.abrirMesa(model.mesaId)
+                            pdvController.imprimirConferenciaMesa()
                         }
                     }
                 }
@@ -120,12 +155,19 @@ Kirigami.ScrollablePage {
             onClicked: {
                 if (page.mesaSelecionada >= 0 && page.mesaSelecionada !== model.mesaId) {
                     // Está selecionando destino
-                    if (model.status === "livre") {
+                    if (page.modoSelecao === "transferir" && model.status === "livre") {
                         pdvController.transferirMesa(page.mesaSelecionada, model.mesaId, "")
                         page.mesaSelecionada = -1
-                    } else {
+                        page.modoSelecao = ""
+                    } else if (page.modoSelecao === "juntar" && model.status === "ocupada") {
                         pdvController.juntarMesas(page.mesaSelecionada, model.mesaId, "")
                         page.mesaSelecionada = -1
+                        page.modoSelecao = ""
+                    } else {
+                        erroMsg.text = page.modoSelecao === "transferir"
+                            ? "Mesa de destino deve estar LIVRE"
+                            : "Mesa de destino deve estar OCUPADA"
+                        erroMsg.visible = true
                     }
                     return
                 }
@@ -137,7 +179,7 @@ Kirigami.ScrollablePage {
         }
     }
 
-    // Botão de venda rápida (balcão)
+    // Botões de ação
     actions: [
         Kirigami.Action {
             text: "Venda rápida (F2)"
@@ -151,10 +193,7 @@ Kirigami.ScrollablePage {
             text: "Delivery"
             icon.name: "vehicle"
             onTriggered: {
-                // Abre pedido de delivery
                 if (caixaController.turnoAberto) {
-                    var turno_id = caixaController.turnoAtualId
-                    // Cria pedido de delivery via SQL direto (simplificado)
                     pdvController.novaVendaBalcao()
                     applicationWindow().irPara("VendaPage.qml")
                 } else {
