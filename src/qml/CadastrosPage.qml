@@ -6,18 +6,22 @@ import org.kde.kirigamiaddons.formcard as FormCard
 import KPdv
 import "components"
 
-Kirigami.ScrollablePage {
+Kirigami.Page {
     id: page
     title: "Cadastros"
 
     property var categorias: []
     property var adicionais: []
     property var clientes: []
-    property string statusFiltro: "ativos"  // ativos, inativos, todos
+    property string statusFiltro: "ativos"
 
     function formatarBRL(centavos) {
         var v = (Number(centavos || 0) / 100).toFixed(2).replace(".", ",")
         return "R$ " + v.replace(/\B(?=(\d{3})+(?!\d))/g, ".")
+    }
+
+    function notificarSucesso(msg) {
+        applicationWindow().showPassiveNotification(msg, "short")
     }
 
     function carregarCategorias() {
@@ -38,22 +42,53 @@ Kirigami.ScrollablePage {
         carregarClientes()
     }
 
-    Kirigami.InlineMessage {
+    // ─── Actions no header ───
+    actions: [
+        Kirigami.Action {
+            text: "Novo produto"
+            icon.name: "list-add"
+            onTriggered: {
+                produtoDialog.categorias = page.categorias
+                produtoDialog.carregarProduto({})
+                produtoDialog.open()
+            }
+        },
+        Kirigami.Action {
+            text: "Nova categoria"
+            icon.name: "list-add"
+            onTriggered: {
+                categoriaDialog.categoriaId = -1
+                categoriaDialog.nomeField.text = ""
+                categoriaDialog.setorCombo.currentIndex = 0
+                categoriaDialog.ordemField.text = "0"
+                categoriaDialog.open()
+            }
+        },
+        Kirigami.Action {
+            text: "Novo adicional"
+            icon.name: "list-add"
+            onTriggered: {
+                adicionalDialog.adicionalId = -1
+                adicionalDialog.nomeField.text = ""
+                adicionalDialog.precoField.text = ""
+                adicionalDialog.categoriaCombo.currentIndex = 0
+                adicionalDialog.open()
+            }
+        },
+        Kirigami.Action {
+            text: "Novo cliente"
+            icon.name: "list-add"
+            onTriggered: clienteDialog.open()
+        }
+    ]
+
+    // ─── Header: erros ───
+    header: Kirigami.InlineMessage {
         id: erroMsg
         visible: false
         type: Kirigami.MessageType.Error
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.margins: Kirigami.Units.largeSpacing
-    }
-
-    Kirigami.InlineMessage {
-        id: sucessoMsg
-        visible: false
-        type: Kirigami.MessageType.Positive
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.margins: Kirigami.Units.largeSpacing
+        Layout.fillWidth: true
+        showCloseButton: true
     }
 
     ColumnLayout {
@@ -201,17 +236,6 @@ Kirigami.ScrollablePage {
                         }
                     }
                 }
-
-                QQC2.Button {
-                    text: "Novo produto"
-                    icon.name: "list-add"
-                    Layout.fillWidth: true
-                    onClicked: {
-                        produtoDialog.categorias = page.categorias
-                        produtoDialog.carregarProduto({})
-                        produtoDialog.open()
-                    }
-                }
             }
 
             // ─── Aba Categorias ───
@@ -266,19 +290,6 @@ Kirigami.ScrollablePage {
                         }
                     }
                 }
-
-                QQC2.Button {
-                    text: "Nova categoria"
-                    icon.name: "list-add"
-                    Layout.fillWidth: true
-                    onClicked: {
-                        categoriaDialog.categoriaId = -1
-                        categoriaDialog.nomeField.text = ""
-                        categoriaDialog.setorCombo.currentIndex = 0
-                        categoriaDialog.ordemField.text = "0"
-                        categoriaDialog.open()
-                    }
-                }
             }
 
             // ─── Aba Adicionais ───
@@ -321,19 +332,6 @@ Kirigami.ScrollablePage {
                                 }
                             }
                         }
-                    }
-                }
-
-                QQC2.Button {
-                    text: "Novo adicional"
-                    icon.name: "list-add"
-                    Layout.fillWidth: true
-                    onClicked: {
-                        adicionalDialog.adicionalId = -1
-                        adicionalDialog.nomeField.text = ""
-                        adicionalDialog.precoField.text = ""
-                        adicionalDialog.categoriaCombo.currentIndex = 0
-                        adicionalDialog.open()
                     }
                 }
             }
@@ -383,13 +381,6 @@ Kirigami.ScrollablePage {
                             }
                         }
                     }
-                }
-
-                QQC2.Button {
-                    text: "Novo cliente"
-                    icon.name: "list-add"
-                    Layout.fillWidth: true
-                    onClicked: clienteDialog.open()
                 }
             }
         }
@@ -549,12 +540,12 @@ Kirigami.ScrollablePage {
     Connections {
         target: cadastrosController
         function onErro(msg) { erroMsg.text = msg; erroMsg.visible = true }
-        function onSucesso(msg) { sucessoMsg.text = msg; sucessoMsg.visible = true }
+        function onSucesso(msg) { page.notificarSucesso(msg) }
     }
 
     Connections {
         target: clientController
         function onErro(msg) { erroMsg.text = msg; erroMsg.visible = true }
-        function onSucesso(msg) { sucessoMsg.text = msg; sucessoMsg.visible = true }
+        function onSucesso(msg) { page.notificarSucesso(msg) }
     }
 }
