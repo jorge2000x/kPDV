@@ -329,7 +329,7 @@ Kirigami.Page {
         property int notaId: 0
         preferredWidth: Kirigami.Units.gridUnit * 16
 
-        footer: Kirigami.DialogButtonBox {
+        footer: QQC2.DialogButtonBox {
             QQC2.Button {
                 text: "Cancelar nota"
                 enabled: justificativaField.text.trim().length >= 15

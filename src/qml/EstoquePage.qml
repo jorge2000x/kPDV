@@ -225,15 +225,15 @@ Kirigami.Page {
             RowLayout {
                 QQC2.Button {
                     text: "Entrada"
-                    onClicked: movInputDialog.tipo = "entrada_compra"; movInputDialog.open()
+                    onClicked: { movInputDialog.tipo = "entrada_compra"; movInputDialog.open() }
                 }
                 QQC2.Button {
                     text: "Ajuste"
-                    onClicked: movInputDialog.tipo = "ajuste"; movInputDialog.open()
+                    onClicked: { movInputDialog.tipo = "ajuste"; movInputDialog.open() }
                 }
                 QQC2.Button {
                     text: "Perda"
-                    onClicked: movInputDialog.tipo = "perda"; movInputDialog.open()
+                    onClicked: { movInputDialog.tipo = "perda"; movInputDialog.open() }
                 }
             }
         }

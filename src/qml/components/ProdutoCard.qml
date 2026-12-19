@@ -40,7 +40,7 @@ Rectangle {
             color: Kirigami.Theme.positiveTextColor === Kirigami.Theme.backgroundColor
                 ? Kirigami.Theme.textColor : Kirigami.Theme.backgroundColor
             font.bold: true
-            font: Kirigami.Theme.smallFont
+            font.pixelSize: Kirigami.Theme.smallFont.pixelSize
         }
     }
 

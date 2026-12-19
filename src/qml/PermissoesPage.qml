@@ -80,7 +80,6 @@ Kirigami.Page {
                         model: page.papeis
                         QQC2.CheckBox {
                             Layout.preferredWidth: Kirigami.Units.gridUnit * 3
-                            horizontalAlignment: Text.AlignHCenter
                             checked: cardItem.perm.papeis[modelData] === true
                             onToggled: {
                                 configController.definirPermissao(cardItem.perm.chave, modelData, checked)

@@ -343,7 +343,6 @@ FormCard.FormCardPage {
         }
         FormCard.FormTextDelegate {
             text: "Ative apenas quando o contador confirmar a vigência para o seu regime."
-            wrapMode: Text.WordWrap
         }
     }
 

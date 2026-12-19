@@ -168,9 +168,9 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 spacing: Kirigami.Units.largeSpacing
 
+                FormCard.FormHeader { title: "Ajustes" }
                 FormCard.FormCard {
                     Layout.fillWidth: true
-                    title: "Ajustes"
 
                     FormCard.FormSwitchDelegate {
                         text: "Taxa de serviço (10%)"

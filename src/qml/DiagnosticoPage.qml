@@ -49,9 +49,9 @@ Kirigami.ScrollablePage {
         }
 
         // Informações do sistema
+        FormCard.FormHeader { title: "Informações" }
         FormCard.FormCard {
             Layout.fillWidth: true
-            title: "Informações"
 
             FormCard.FormTextDelegate { text: "Versão do app"; description: page.infoSistema.versao_app || "—" }
             FormCard.FormTextDelegate { text: "Python"; description: page.infoSistema.python || "—" }

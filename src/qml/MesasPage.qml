@@ -27,9 +27,11 @@ Kirigami.Page {
                 : "Selecione uma mesa OCUPADA para juntar"
             Layout.fillWidth: true
             showCloseButton: true
-            onClosed: {
-                page.mesaSelecionada = -1
-                page.modoSelecao = ""
+            onVisibleChanged: {
+                if (!visible) {
+                    page.mesaSelecionada = -1
+                    page.modoSelecao = ""
+                }
             }
         }
         Kirigami.InlineMessage {

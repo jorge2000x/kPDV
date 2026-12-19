@@ -78,9 +78,9 @@ Kirigami.ScrollablePage {
         }
 
         // Resumo do período
+        FormCard.FormHeader { title: "Resumo do Período (" + page.diasSelecionados + " dias)" }
         FormCard.FormCard {
             Layout.fillWidth: true
-            title: "Resumo do Período (" + page.diasSelecionados + " dias)"
 
             FormCard.FormTextDelegate { text: "Faturamento total"; description: page.vendasPeriodo.total || "R$ 0,00" }
             FormCard.FormTextDelegate { text: "Número de pedidos"; description: page.vendasPeriodo.num_pedidos || 0 }

@@ -119,10 +119,10 @@ Kirigami.ScrollablePage {
                 }
 
                 // Resumo — SO VISÍVEL SE PODE VER ESPERADO
+                FormCard.FormHeader { title: "Resumo do turno"; visible: caixaController.podeVerEsperado }
                 FormCard.FormCard {
                     Layout.fillWidth: true
                     visible: caixaController.podeVerEsperado
-                    title: "Resumo do turno"
 
                     FormCard.FormTextDelegate { text: "Vendas em dinheiro"; description: caixaController.vendasDinheiroTexto }
                     FormCard.FormTextDelegate { text: "Vendas em cartão"; description: caixaController.vendasCartaoTexto }
