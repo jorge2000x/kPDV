@@ -158,6 +158,30 @@ class ConfigController(QObject):
         except (OSError, Exception) as e:  # noqa: BLE001 — qualquer falha de impressora deve ser reportada
             self.erro.emit(f"Falha na impressão: {e}")
 
+    @Slot(result="QVariant")
+    def lerLog(self):
+        """Retorna as últimas 200 linhas do log do sistema."""
+        from src import config
+        log_file = config.log_dir() / "kpdv.log"
+        if not log_file.exists():
+            return []
+        with open(log_file, "r", encoding="utf-8") as f:
+            return f.readlines()[-200:]
+
+    @Slot(result="QVariant")
+    def gerarPacoteSuporte(self):
+        """Gera zip com logs, versões e diagnosis para suporte."""
+        if self._conn is None:
+            return None
+        from src.services.exportacao_xml import gerar_pacote_suporte
+        try:
+            path = gerar_pacote_suporte(self._conn)
+            self.sucesso.emit(f"Pacote de suporte gerado: {path}")
+            return str(path)
+        except Exception as e:  # noqa: BLE001
+            self.erro.emit(f"Falha ao gerar pacote: {e}")
+            return None
+
     def set_motor(self, motor):
         self._motor = motor
 

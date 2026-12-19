@@ -9,6 +9,22 @@ Kirigami.ScrollablePage {
     id: page
     title: "Cadastros"
 
+    property var categorias: []
+    property var adicionais: []
+
+    function carregarCategorias() {
+        categorias = cadastrosController.listarCategorias()
+    }
+
+    function carregarAdicionais() {
+        adicionais = cadastrosController.listarAdicionais()
+    }
+
+    Component.onCompleted: {
+        carregarCategorias()
+        carregarAdicionais()
+    }
+
     Kirigami.InlineMessage {
         id: erroMsg
         visible: false
@@ -85,14 +101,20 @@ Kirigami.ScrollablePage {
                 ListView {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    model: ListModel {
-                        // TODO: carregar do banco via controller
-                    }
+                    model: page.categorias
+                    clip: true
                     delegate: Kirigami.Card {
                         width: ListView.view.width
                         contentItem: RowLayout {
-                            QQC2.Label { text: model.nome; Layout.fillWidth: true }
-                            QQC2.Label { text: model.setor }
+                            QQC2.Label { text: modelData.nome; Layout.fillWidth: true; font.bold: true }
+                            QQC2.Label { text: modelData.setor }
+                            QQC2.ToolButton {
+                                icon.name: "edit-delete"
+                                onClicked: {
+                                    cadastrosController.excluirCategoria(modelData.id)
+                                    page.carregarCategorias()
+                                }
+                            }
                         }
                     }
                 }
@@ -109,14 +131,20 @@ Kirigami.ScrollablePage {
                 ListView {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    model: ListModel {
-                        // TODO: carregar do banco via controller
-                    }
+                    model: page.adicionais
+                    clip: true
                     delegate: Kirigami.Card {
                         width: ListView.view.width
                         contentItem: RowLayout {
-                            QQC2.Label { text: model.nome; Layout.fillWidth: true }
-                            QQC2.Label { text: model.preco }
+                            QQC2.Label { text: modelData.nome; Layout.fillWidth: true }
+                            QQC2.Label { text: "R$ " + (modelData.preco / 100).toFixed(2) }
+                            QQC2.ToolButton {
+                                icon.name: "edit-delete"
+                                onClicked: {
+                                    cadastrosController.desativarAdicional(modelData.id)
+                                    page.carregarAdicionais()
+                                }
+                            }
                         }
                     }
                 }
@@ -144,6 +172,7 @@ Kirigami.ScrollablePage {
                 cfopField.text, codigoField.text, barrasField.text,
                 "UN", "", 0.0, 0.0, 0.0
             )
+            produtosModel.refresh()
         }
 
         ColumnLayout {
@@ -166,6 +195,7 @@ Kirigami.ScrollablePage {
 
         onAccepted: {
             cadastrosController.criarCategoria(catNomeField.text, "cozinha", 0)
+            page.carregarCategorias()
         }
 
         ColumnLayout {
@@ -183,6 +213,7 @@ Kirigami.ScrollablePage {
         onAccepted: {
             var preco = Math.round(parseFloat(advPrecoField.text.replace(",", ".")) * 100)
             cadastrosController.criarAdicional(advNomeField.text, preco, 0)
+            page.carregarAdicionais()
         }
 
         ColumnLayout {

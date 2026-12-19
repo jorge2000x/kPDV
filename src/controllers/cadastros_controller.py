@@ -29,6 +29,13 @@ class CadastrosController(QObject):
 
     # ---------- Categorias ----------
 
+    @Slot(result="QVariant")
+    def listarCategorias(self):
+        if self._conn is None:
+            return []
+        cats = produtos_repo.listar_categorias(self._conn)
+        return [{"id": c.id, "nome": c.nome, "setor": c.setor_impressao, "ordem": c.ordem} for c in cats]
+
     @Slot(str, str, int)
     def criarCategoria(self, nome: str, setor: str, ordem: int = 0):
         if self._conn is None:
@@ -83,6 +90,13 @@ class CadastrosController(QObject):
         self.cadastrosAlterados.emit()
 
     # ---------- Adicionais ----------
+
+    @Slot(result="QVariant")
+    def listarAdicionais(self):
+        if self._conn is None:
+            return []
+        advs = produtos_repo.listar_adicionais(self._conn)
+        return [{"id": a.id, "nome": a.nome, "preco": a.preco_centavos} for a in advs]
 
     @Slot(str, int, int)
     def criarAdicional(self, nome: str, preco_centavos: int, categoria_id: int = 0):

@@ -8,10 +8,27 @@ Kirigami.ScrollablePage {
     id: page
     title: "Usuários"
 
+    property var usuarios: []
+
+    function carregarUsuarios() {
+        usuarios = usuariosController.listarUsuarios()
+    }
+
+    Component.onCompleted: carregarUsuarios()
+
     Kirigami.InlineMessage {
         id: erroMsg
         visible: false
         type: Kirigami.MessageType.Error
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.margins: Kirigami.Units.largeSpacing
+    }
+
+    Kirigami.InlineMessage {
+        id: sucessoMsg
+        visible: false
+        type: Kirigami.MessageType.Positive
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.margins: Kirigami.Units.largeSpacing
@@ -32,21 +49,26 @@ Kirigami.ScrollablePage {
             id: userList
             Layout.fillWidth: true
             Layout.fillHeight: true
-            model: ListModel {
-                // TODO: carregar do banco via UsuariosController
-            }
+            model: page.usuarios
             clip: true
             delegate: Kirigami.Card {
                 width: userList.width
                 contentItem: RowLayout {
                     ColumnLayout {
                         Layout.fillWidth: true
-                        QQC2.Label { text: model.nome; font.bold: true }
-                        QQC2.Label { text: model.login + "  |  " + model.papel }
+                        QQC2.Label { text: modelData.nome; font.bold: true }
+                        QQC2.Label {
+                            text: modelData.login + "  |  " + modelData.papel + (modelData.ativo ? "" : "  |  INATIVO")
+                            color: modelData.ativo ? Kirigami.Theme.textColor : Kirigami.Theme.disabledTextColor
+                        }
                     }
                     QQC2.ToolButton {
-                        icon.name: "edit-delete"
-                        onClicked: usuariosController.alternarAtivo(model.usuarioId)
+                        icon.name: modelData.ativo ? "edit-delete" : "edit-redo"
+                        ToolTip.text: modelData.ativo ? "Desativar" : "Reativar"
+                        onClicked: {
+                            usuariosController.alternarAtivo(modelData.usuarioId)
+                            page.carregarUsuarios()
+                        }
                     }
                 }
             }
@@ -71,6 +93,7 @@ Kirigami.ScrollablePage {
                 nomeField.text, loginField.text, senhaField.text,
                 papelCombo.currentText
             )
+            page.carregarUsuarios()
         }
 
         ColumnLayout {
@@ -88,5 +111,6 @@ Kirigami.ScrollablePage {
     Connections {
         target: usuariosController
         function onErro(msg) { erroMsg.text = msg; erroMsg.visible = true }
+        function onSucesso(msg) { sucessoMsg.text = msg; sucessoMsg.visible = true }
     }
 }

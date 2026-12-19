@@ -33,6 +33,17 @@ class UsuariosController(QObject):
         if len(admins) <= 1:
             raise RegraDeNegocioError("Não é possível desativar o último usuário admin ativo")
 
+    @Slot(result="QVariant")
+    def listarUsuarios(self):
+        if self._conn is None:
+            return []
+        users = usuarios_repo.listar(self._conn, incluir_inativos=True)
+        return [
+            {"usuarioId": u.id, "nome": u.nome, "login": u.login,
+             "papel": u.papel, "ativo": u.ativo}
+            for u in users
+        ]
+
     @Slot(str, str, str, str)
     def criarUsuario(self, nome: str, login: str, senha: str, papel: str):
         if self._conn is None:

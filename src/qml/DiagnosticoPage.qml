@@ -9,6 +9,32 @@ Kirigami.ScrollablePage {
     id: page
     title: "Diagnóstico"
 
+    property var logLinhas: []
+
+    function carregarLog() {
+        logLinhas = configController.lerLog()
+    }
+
+    Component.onCompleted: carregarLog()
+
+    Kirigami.InlineMessage {
+        id: sucessoMsg
+        visible: false
+        type: Kirigami.MessageType.Positive
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.margins: Kirigami.Units.largeSpacing
+    }
+
+    Kirigami.InlineMessage {
+        id: erroMsg
+        visible: false
+        type: Kirigami.MessageType.Error
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.margins: Kirigami.Units.largeSpacing
+    }
+
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: Kirigami.Units.largeSpacing
@@ -41,14 +67,10 @@ Kirigami.ScrollablePage {
                 id: logList
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                model: ListModel {
-                    ListElement { linha: "2026-12-18 14:00:00 INFO kpdv: App iniciado" }
-                    ListElement { linha: "2026-12-18 14:01:00 INFO kpdv: Login bem-sucedido" }
-                    ListElement { linha: "2026-12-18 14:05:00 INFO kpdv: NFC-e autorizada" }
-                }
+                model: page.logLinhas
                 clip: true
                 delegate: QQC2.Label {
-                    text: model.linha
+                    text: modelData
                     font.family: "monospace"
                     font.pixelSize: Kirigami.Units.gridUnit * 0.8
                     wrapMode: Text.WordWrap
@@ -65,15 +87,27 @@ Kirigami.ScrollablePage {
                 text: "Atualizar log"
                 icon.name: "view-refresh"
                 Layout.fillWidth: true
-                onClicked: { /* recarregar log */ }
+                onClicked: page.carregarLog()
             }
 
             QQC2.Button {
                 text: "Gerar pacote de suporte"
                 icon.name: "document-send"
                 Layout.fillWidth: true
-                onClicked: { /* TODO: gerar zip com log+versões */ }
+                onClicked: {
+                    var path = configController.gerarPacoteSuporte()
+                    if (path) {
+                        sucessoMsg.text = "Pacote gerado: " + path
+                        sucessoMsg.visible = true
+                    }
+                }
             }
         }
+    }
+
+    Connections {
+        target: configController
+        function onSucesso(msg) { sucessoMsg.text = msg; sucessoMsg.visible = true }
+        function onErro(msg) { erroMsg.text = msg; erroMsg.visible = true }
     }
 }
