@@ -199,7 +199,14 @@ Kirigami.ScrollablePage {
                                 }
                                 QQC2.ToolButton {
                                     icon.name: "edit-delete"
-                                    onClicked: carrinhoModel.remover(index)
+                                    onClicked: {
+                                        if (model.enviadoCozinha) {
+                                            cancelItemDialog.itemIndex = index
+                                            cancelItemDialog.open()
+                                        } else {
+                                            carrinhoModel.remover(index)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -252,6 +259,45 @@ Kirigami.ScrollablePage {
                         onClicked: applicationWindow().irPara("FechamentoPage.qml")
                     }
                 }
+            }
+        }
+    }
+
+    // Dialog de cancelamento de item já enviado
+    QQC2.Dialog {
+        id: cancelItemDialog
+        title: "Cancelar item enviado"
+        property int itemIndex: -1
+        standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
+        width: Kirigami.Units.gridUnit * 18
+
+        onAccepted: {
+            if (itemIndex >= 0 && motivoField.text.trim().length >= 5) {
+                // Pega o item_id do carrinho
+                var itemId = carrinhoModel.data(carrinhoModel.index(itemIndex, 0), 1) // ProdutoId role
+                // Para cancelar por item_id do banco, precisamos do ID do item
+                // Usa o índice para obter o item_id via modelo
+                pdvController.cancelarItem(itemIndex, motivoField.text)
+                carrinhoModel.remover(itemIndex)
+                motivoField.text = ""
+            } else {
+                erroMsg.text = "Motivo deve ter pelo menos 5 caracteres"
+                erroMsg.visible = true
+            }
+        }
+
+        ColumnLayout {
+            QQC2.Label { text: "Motivo do cancelamento:"; font.bold: true }
+            QQC2.TextField {
+                id: motivoField
+                placeholderText: "Ex: cliente desistiu, erro no preparo..."
+                Layout.fillWidth: true
+            }
+            QQC2.Label {
+                text: "Este item já foi enviado à cozinha. Um ticket de cancelamento será impresso."
+                color: Kirigami.Theme.warningTextColor
+                wrapMode: Text.WordWrap
+                font.pixelSize: Kirigami.Units.gridUnit * 0.8
             }
         }
     }

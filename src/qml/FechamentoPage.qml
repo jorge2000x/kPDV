@@ -166,14 +166,12 @@ Kirigami.ScrollablePage {
                     text: "Igualitária"
                     icon.name: "view-list-text"
                     onClicked: {
-                        var total = carrinhoModel.totalCentavos
-                        var n = pessoasSpin.value
-                        var base = Math.floor(total / n)
-                        var resto = total % n
+                        // Define pessoas e calcula divisão persistente
+                        pdvController.definirPessoas(pessoasSpin.value)
+                        var valores = pdvController.calcularDivisaoIgual(pessoasSpin.value)
                         var copia = []
-                        for (var i = 0; i < n; i++) {
-                            var valor = base + (i < resto ? 1 : 0)
-                            copia.push({ forma: "dinheiro", valor: valor })
+                        for (var i = 0; i < valores.length; i++) {
+                            copia.push({ forma: "dinheiro", valor: valores[i] })
                         }
                         page.pagamentos = copia
                     }
@@ -185,6 +183,11 @@ Kirigami.ScrollablePage {
                         var itens = pdvController.gerarPagamentosPorItem()
                         page.pagamentos = itens
                     }
+                }
+                QQC2.Button {
+                    text: "Pré-conta"
+                    icon.name: "document-print"
+                    onClicked: pdvController.imprimirConferenciaMesa()
                 }
             }
 
