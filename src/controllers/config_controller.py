@@ -200,16 +200,19 @@ class ConfigController(QObject):
         except (OSError, Exception) as e:  # noqa: BLE001 — qualquer falha de impressora deve ser reportada
             self.erro.emit(f"Falha na impressão: {e}")
 
-    @Slot(str)
-    def restaurarBackup(self, caminho_arquivo: str):
+    @Slot(str, str)
+    def restaurarBackup(self, caminho_arquivo: str, confirmacao: str):
         """Restaura um backup .db a partir de um arquivo.
 
-        Exige permissão de admin. Cria snapshot pre-restore e troca atômica.
+        Exige permissão de admin e confirmação digitando 'RESTAURAR'.
+        Cria snapshot pre-restore e troca atômica.
         """
         if self._conn is None:
             return
         try:
             self._exigir_permissao("restaurar_backup", caminho_arquivo)
+            if confirmacao != "RESTAURAR":
+                raise RegraDeNegocioError("Confirmação inválida. Digite 'RESTAURAR' para confirmar.")
             import os
             import shutil
             from datetime import datetime

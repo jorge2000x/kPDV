@@ -97,11 +97,11 @@ def ticket_medio_por_dia(conn: sqlite3.Connection, dias: int = 30) -> list[dict]
 
 
 def exportar_csv_faturamento(conn: sqlite3.Connection, caminho: str) -> str:
-    """Exporta faturamento mensal para CSV."""
+    """Exporta faturamento mensal para CSV (UTF-8 com BOM, separador ; para Excel BR)."""
     import csv
     dados = faturamento_por_mes(conn)
-    with open(caminho, "w", newline="", encoding="utf-8") as f:
-        writer = csv.writer(f)
+    with open(caminho, "w", newline="", encoding="utf-8-sig") as f:
+        writer = csv.writer(f, delimiter=";")
         writer.writerow(["mes", "total_centavos", "num_pedidos", "ticket_medio_centavos"])
         for d in dados:
             writer.writerow([d.periodo, d.total_centavos, d.num_pedidos, d.ticket_medio_centavos])

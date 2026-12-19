@@ -231,8 +231,8 @@ FormCard.FormCardPage {
                 Layout.fillWidth: true
                 onClicked: {
                     if (backupCombo.currentIndex >= 0 && backupCombo.model[backupCombo.currentIndex]) {
-                        var caminho = backupCombo.model[backupCombo.currentIndex].caminho
-                        configController.restaurarBackup(caminho)
+                        restoreDialog.caminho = backupCombo.model[backupCombo.currentIndex].caminho
+                        restoreDialog.open()
                     }
                 }
             }
@@ -241,6 +241,40 @@ FormCard.FormCardPage {
                 icon.name: "view-refresh"
                 Layout.fillWidth: true
                 onClicked: parent.backups = configController.listarBackups()
+            }
+        }
+    }
+
+    // Diálogo de confirmação de restauration
+    QQC2.Dialog {
+        id: restoreDialog
+        title: "Confirmar restauração"
+        property string caminho: ""
+        standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
+        width: Kirigami.Units.gridUnit * 18
+
+        onAccepted: {
+            if (confirmField.text === "RESTAURAR") {
+                configController.restaurarBackup(caminho, confirmField.text)
+                confirmField.text = ""
+            } else {
+                erroMsg.text = "Digite 'RESTAURAR' para confirmar"
+                erroMsg.visible = true
+            }
+        }
+
+        ColumnLayout {
+            QQC2.Label {
+                text: "Atenção: isso substituirá o banco de dados atual!"
+                color: Kirigami.Theme.negativeTextColor
+                font.bold: true
+                wrapMode: Text.WordWrap
+            }
+            QQC2.Label { text: "Digite 'RESTAURAR' para confirmar:" }
+            QQC2.TextField {
+                id: confirmField
+                placeholderText: "RESTAURAR"
+                Layout.fillWidth: true
             }
         }
     }
