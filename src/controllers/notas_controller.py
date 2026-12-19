@@ -65,15 +65,17 @@ class _InutilizarWorker(QRunnable):
         self.signals = _NotasSignals()
 
     def run(self):
+        from src.db.repos import config_emitente as config_repo
         conn = database.connect(self._db_path)
         try:
             resultado = self._motor.inutilizar(
                 self._serie, self._num_ini, self._num_fim, self._justificativa
             )
             if resultado.status.value == "inutilizada":
+                cfg = config_repo.obter(conn)
                 notas_repo.inutilizar_numeracao(
                     conn, self._serie, self._num_ini, self._num_fim,
-                    2, self._justificativa,
+                    cfg.ambiente, self._justificativa,
                 )
                 self.signals.resultado.emit({"ok": True})
             else:
@@ -211,34 +213,69 @@ class NotasController(QObject):
 
     @Slot(int)
     def reimprimirDanfe(self, nota_id: int):
-        """Reimprime o DANFE de uma nota. Enfileira na impressora do caixa."""
+        """Reimprime o DANFE de uma nota com dados reais do pedido."""
         if self._conn is None:
             return
         try:
             from src.db.repos import config_emitente as config_repo
             from src.db.repos import fila_impressao as fila_repo
+            from src.db.repos import pedidos as pedidos_repo
             from src.services import danfe_layout
 
             nota = notas_repo.obter_nota(self._conn, nota_id)
             cfg = config_repo.obter(self._conn)
-            if not nota.caminho_xml:
-                self.erro.emit("Nota sem XML salvo")
-                return
-            # Lê o XML e reconstrói o DANFE (simplificado — idealmente guardar o DANFE)
+            pedido = pedidos_repo.obter_pedido(self._conn, nota.pedido_id)
+
+            itens = [
+                {
+                    "codigo": str(it.produto_id),
+                    "descricao": it.nome_produto,
+                    "qtd": str(it.quantidade),
+                    "unidade": "UN",
+                    "valor_unit": f"{it.preco_unitario_centavos / 100:.2f}",
+                    "valor_total": f"{(int(it.preco_unitario_centavos * it.quantidade) - it.desconto_centavos) / 100:.2f}",
+                }
+                for it in pedido.itens if not it.cancelado_em
+            ]
+
+            rows_pg = self._conn.execute(
+                "SELECT forma, valor_centavos, troco_centavos FROM pagamentos WHERE pedido_id = ? ORDER BY id",
+                (pedido.id,),
+            ).fetchall()
+            pagamentos = [
+                {
+                    "forma": r["forma"],
+                    "valor": f"{r['valor_centavos'] / 100:.2f}",
+                    "troco": f"{(r['troco_centavos'] or 0) / 100:.2f}",
+                }
+                for r in rows_pg
+            ]
+
+            totais = {
+                "vProd": f"{pedido.subtotal_centavos / 100:.2f}",
+                "vDesc": f"{pedido.desconto_centavos / 100:.2f}",
+                "vOutro": f"{pedido.acrescimo_centavos / 100:.2f}",
+                "vNF": f"{pedido.total_centavos / 100:.2f}",
+            }
+
             bytes_danfe = danfe_layout.danfe_nfce(
                 emitente={
                     "razao_social": cfg.razao_social,
                     "cnpj": cfg.cnpj,
                     "ie": cfg.inscricao_estadual,
                 },
-                nota={"numero": nota.numero, "serie": nota.serie,
-                      "ambiente": nota.ambiente, "emitida_em": nota.emitida_em or ""},
-                itens=[],
-                pagamentos=[],
-                totais={"vProd": "0.00", "vDesc": "0.00", "vOutro": "0.00", "vNF": "0.00"},
+                nota={
+                    "numero": nota.numero, "serie": nota.serie,
+                    "ambiente": nota.ambiente, "emitida_em": nota.emitida_em or "",
+                },
+                itens=itens,
+                pagamentos=pagamentos,
+                totais=totais,
                 chave_acesso=nota.chave_acesso or "",
                 protocolo=nota.protocolo,
+                url_qrcode=nota.url_qrcode,
                 contingencia=nota.status == "contingencia",
+                consumer_doc=pedido.cliente_cpf_cnpj,
             )
             fila_repo.enfileirar(self._conn, "caixa", bytes_danfe)
             self.sucesso.emit("DANFE enfileirado para impressão")

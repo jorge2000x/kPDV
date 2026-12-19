@@ -71,12 +71,15 @@ class CaixaController(QObject):
     # ---------- Slots ----------
 
     @Slot(int)
-    def abrirTurno(self, usuario_id: int, valor_inicial: int = 0):
+    def abrirTurno(self, valor_inicial: int = 0):
         if self._conn is None:
+            return
+        if self._usuario_atual_id is None:
+            self.erro.emit("Usuário não autenticado")
             return
         try:
             self._verificar("abrir_caixa")
-            tid = caixa_repo.abrir_turno(self._conn, self._usuario_atual_id or usuario_id, valor_inicial)
+            tid = caixa_repo.abrir_turno(self._conn, self._usuario_atual_id, valor_inicial)
             self._turno_atual_id = tid
             self._atualizar_resumo(tid)
             self.turnoAlterado.emit()
@@ -105,14 +108,17 @@ class CaixaController(QObject):
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
 
-    @Slot(int, int, int, str)
-    def fecharTurno(self, turno_id: int, usuario_id: int, valor_contado: int, observacao: str = ""):
+    @Slot(int, int, str)
+    def fecharTurno(self, turno_id: int, valor_contado: int, observacao: str = ""):
         if self._conn is None:
+            return
+        if self._usuario_atual_id is None:
+            self.erro.emit("Usuário não autenticado")
             return
         try:
             self._verificar("fechar_caixa")
             caixa_repo.fechar_turno(
-                self._conn, turno_id, self._usuario_atual_id or usuario_id, valor_contado, observacao or None
+                self._conn, turno_id, self._usuario_atual_id, valor_contado, observacao or None
             )
             self._turno_atual_id = None
             self._resumo = {}

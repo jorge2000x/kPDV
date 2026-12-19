@@ -48,7 +48,7 @@ Kirigami.ScrollablePage {
                     onClicked: {
                         var texto = fundoInicialField.text.replace(/\./g, "").replace(",", ".")
                         var valor = Math.round(parseFloat(texto || "0") * 100)
-                        caixaController.abrirTurno(0, valor)
+                        caixaController.abrirTurno(valor)
                     }
                 }
             }
@@ -140,11 +140,11 @@ Kirigami.ScrollablePage {
                 icon.name: "dialog-ok"
                 highlighted: true
                 onClicked: {
-                    var texto = contadosField.text.replace(".", "").replace(",", ".")
+                    var texto = contadosField.text.replace(/\./g, "").replace(",", ".")
                     var valor = Math.round(parseFloat(texto || "0") * 100)
                     if (caixaController.turnoAtualId) {
                         caixaController.fecharTurno(
-                            caixaController.turnoAtualId, 1, valor, obsField.text
+                            caixaController.turnoAtualId, valor, obsField.text
                         )
                     }
                 }
