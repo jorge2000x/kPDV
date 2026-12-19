@@ -9,6 +9,12 @@ Kirigami.ScrollablePage {
     id: page
     title: "Caixa"
 
+    function parseCentavos(texto) {
+        var limpo = (texto || "").replace(/\./g, "").replace(",", ".").trim()
+        var num = parseFloat(limpo)
+        return isNaN(num) ? 0 : Math.round(num * 100)
+    }
+
     Kirigami.InlineMessage {
         id: erroMsg
         visible: false
@@ -46,8 +52,7 @@ Kirigami.ScrollablePage {
                     highlighted: true
                     Layout.fillWidth: true
                     onClicked: {
-                        var texto = fundoInicialField.text.replace(/\./g, "").replace(",", ".")
-                        var valor = Math.round(parseFloat(texto || "0") * 100)
+                        var valor = page.parseCentavos(fundoInicialField.text)
                         caixaController.abrirTurno(valor)
                     }
                 }
@@ -140,8 +145,15 @@ Kirigami.ScrollablePage {
                 icon.name: "dialog-ok"
                 highlighted: true
                 onClicked: {
-                    var texto = contadosField.text.replace(/\./g, "").replace(",", ".")
-                    var valor = Math.round(parseFloat(texto || "0") * 100)
+                    var valor = page.parseCentavos(contadosField.text)
+                    var esperado = caixaController.dinheiroEsperado
+                    var diferenca = valor - esperado
+                    if (diferenca !== 0 && obsField.text.trim().length < 5) {
+                        erroMsg.text = "Observação obrigatória quando há diferença de caixa."
+                        erroMsg.visible = true
+                        return
+                    }
+                    erroMsg.visible = false
                     if (caixaController.turnoAtualId) {
                         caixaController.fecharTurno(
                             caixaController.turnoAtualId, valor, obsField.text
@@ -160,8 +172,7 @@ Kirigami.ScrollablePage {
         width: Kirigami.Units.gridUnit * 16
 
         onAccepted: {
-            var texto = valorSangria.text.replace(".", "").replace(",", ".")
-            var valor = Math.round(parseFloat(texto || "0") * 100)
+            var valor = page.parseCentavos(valorSangria.text)
             if (caixaController.turnoAtualId && valor > 0) {
                 caixaController.registrarSangria(
                     caixaController.turnoAtualId, valor, motivoSangria.text
@@ -183,8 +194,7 @@ Kirigami.ScrollablePage {
         width: Kirigami.Units.gridUnit * 16
 
         onAccepted: {
-            var texto = valorSuprimento.text.replace(".", "").replace(",", ".")
-            var valor = Math.round(parseFloat(texto || "0") * 100)
+            var valor = page.parseCentavos(valorSuprimento.text)
             if (caixaController.turnoAtualId && valor > 0) {
                 caixaController.registrarSuprimento(
                     caixaController.turnoAtualId, valor, motivoSuprimento.text
