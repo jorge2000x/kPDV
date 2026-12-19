@@ -55,4 +55,49 @@ Kirigami.ApplicationWindow {
             return parts.join("  |  ")
         }
     }
+
+    // Overlay de tela bloqueada por inatividade
+    Rectangle {
+        anchors.fill: parent
+        color: Kirigami.Theme.backgroundColor
+        visible: screenLock.bloqueada
+        z: 1000
+
+        ColumnLayout {
+            anchors.centerIn: parent
+            spacing: Kirigami.Units.largeSpacing
+
+            Kirigami.Icon {
+                source: "system-lock-screen"
+                width: Kirigami.Units.gridUnit * 4
+                height: Kirigami.Units.gridUnit * 4
+                Layout.alignment: Qt.AlignHCenter
+            }
+
+            QQC2.Label {
+                text: "Tela bloqueada por inatividade"
+                font.bold: true
+                font.pixelSize: Kirigami.Units.gridUnit * 1.5
+                Layout.alignment: Qt.AlignHCenter
+            }
+
+            QQC2.Label {
+                text: "Toque para desbloquear"
+                color: Kirigami.Theme.disabledTextColor
+                Layout.alignment: Qt.AlignHCenter
+            }
+
+            QQC2.Button {
+                text: "Desbloquear"
+                icon.name: "system-log-in"
+                Layout.fillWidth: true
+                onClicked: screenLock.registrarAtividade()
+            }
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            onClicked: screenLock.registrarAtividade()
+        }
+    }
 }

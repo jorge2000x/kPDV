@@ -7,7 +7,9 @@ import sqlite3
 from PySide6.QtCore import QObject, Signal, Slot
 from PySide6.QtQml import QmlElement
 
+from src.db.repos import auditoria as auditoria_repo
 from src.db.repos import produtos as produtos_repo
+from src.domain import seguranca as seg
 from src.domain.erros import RegraDeNegocioError
 
 QML_IMPORT_NAME = "KPdv"
@@ -23,9 +25,21 @@ class CadastrosController(QObject):
     def __init__(self, conn: sqlite3.Connection | None = None, parent=None):
         super().__init__(parent)
         self._conn = conn
+        self._usuario_atual_id: int | None = None
+        self._papel_atual: str = "garcom"
 
     def set_connection(self, conn: sqlite3.Connection):
         self._conn = conn
+
+    def set_usuario(self, usuario_id: int, papel: str):
+        self._usuario_atual_id = usuario_id
+        self._papel_atual = papel
+
+    def _verificar(self, acao: str):
+        """Verifica permissão do usuário atual."""
+        seg.exigir_papel(acao, self._papel_atual)
+        if self._conn is not None and self._usuario_atual_id is not None:
+            auditoria_repo.registrar(self._conn, self._usuario_atual_id, acao)
 
     # ---------- Categorias ----------
 
@@ -41,6 +55,7 @@ class CadastrosController(QObject):
         if self._conn is None:
             return
         try:
+            self._verificar("gerenciar_cadastros")
             produtos_repo.criar_categoria(self._conn, nome, ordem, setor)
             self.sucesso.emit(f"Categoria '{nome}' criada")
             self.cadastrosAlterados.emit()
@@ -52,6 +67,7 @@ class CadastrosController(QObject):
         if self._conn is None:
             return
         try:
+            self._verificar("gerenciar_cadastros")
             produtos_repo.excluir_categoria(self._conn, categoria_id)
             self.sucesso.emit("Categoria excluída")
             self.cadastrosAlterados.emit()
@@ -78,6 +94,7 @@ class CadastrosController(QObject):
         if self._conn is None:
             return
         try:
+            self._verificar("gerenciar_cadastros")
             self._validar_fiscal(ncm, cfop, csosn, preco_centavos)
             produtos_repo.criar_produto(
                 self._conn, categoria_id, nome, preco_centavos, ncm, csosn,
@@ -100,6 +117,7 @@ class CadastrosController(QObject):
         if self._conn is None:
             return
         try:
+            self._verificar("gerenciar_cadastros")
             self._validar_fiscal(ncm, cfop, csosn, preco_centavos)
             produtos_repo.atualizar_produto(
                 self._conn, produto_id, nome, preco_centavos, ncm, csosn, cfop,
@@ -118,9 +136,13 @@ class CadastrosController(QObject):
     def desativarProduto(self, produto_id: int):
         if self._conn is None:
             return
-        produtos_repo.desativar_produto(self._conn, produto_id)
-        self.sucesso.emit("Produto desativado")
-        self.cadastrosAlterados.emit()
+        try:
+            self._verificar("gerenciar_cadastros")
+            produtos_repo.desativar_produto(self._conn, produto_id)
+            self.sucesso.emit("Produto desativado")
+            self.cadastrosAlterados.emit()
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
 
     # ---------- Adicionais ----------
 
@@ -136,6 +158,7 @@ class CadastrosController(QObject):
         if self._conn is None:
             return
         try:
+            self._verificar("gerenciar_cadastros")
             produtos_repo.criar_adicional(
                 self._conn, nome, preco_centavos,
                 categoria_id=categoria_id or None,
@@ -149,6 +172,10 @@ class CadastrosController(QObject):
     def desativarAdicional(self, adicional_id: int):
         if self._conn is None:
             return
-        produtos_repo.desativar_adicional(self._conn, adicional_id)
-        self.sucesso.emit("Adicional desativado")
-        self.cadastrosAlterados.emit()
+        try:
+            self._verificar("gerenciar_cadastros")
+            produtos_repo.desativar_adicional(self._conn, adicional_id)
+            self.sucesso.emit("Adicional desativado")
+            self.cadastrosAlterados.emit()
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))

@@ -46,6 +46,17 @@ class PdvController(QObject):
     def set_motor(self, motor):
         self._motor_fiscal = motor
 
+    def set_supervisor_auth(self, supervisor_auth):
+        self._supervisor_auth = supervisor_auth
+
+    def _exigir_supervisor(self, acao: str):
+        """Exige authorization de supervisor para ações sensíveis."""
+        if self._supervisor_auth is not None and not self._supervisor_auth.esta_autorizado():
+            raise RegraDeNegocioError(
+                f"{acao} requer authorization de supervisor. "
+                "Peça a um admin para autorizar."
+            )
+
     def set_usuario(self, usuario_id: int, papel: str):
         self._usuario_atual_id = usuario_id
         self._papel_atual = papel
@@ -210,6 +221,7 @@ class PdvController(QObject):
                 percentual = (centavos / pedido.subtotal_centavos) * 100
                 if percentual > limite_pct:
                     self._verificar("desconto_grande")
+                    self._exigir_supervisor("Desconto grande")
                 else:
                     self._verificar("desconto_pequeno")
             pedidos_repo.recalcular(self._conn, self._pedido_atual_id, desconto_total=centavos)

@@ -62,6 +62,7 @@ def main() -> int:
     from src.controllers.config_controller import ConfigController
     from src.controllers.notas_controller import NotasController
     from src.controllers.pdv_controller import PdvController
+    from src.controllers.screen_lock import ScreenLock
     from src.controllers.supervisor_auth import SupervisorAuth
     from src.controllers.usuarios_controller import UsuariosController
     from src.models.auditoria_model import AuditoriaModel
@@ -72,6 +73,7 @@ def main() -> int:
 
     auth = AuthController(conn)
     supervisor_auth = SupervisorAuth(conn)
+    screen_lock = ScreenLock()
     cadastros_ctrl = CadastrosController(conn)
     usuarios_ctrl = UsuariosController(conn)
     notas_ctrl = NotasController(conn)
@@ -112,6 +114,9 @@ def main() -> int:
     pdv.set_motor(motor)
     config_ctrl.set_motor(motor)
     notas_ctrl.set_motor(motor)
+    pdv.set_supervisor_auth(supervisor_auth)
+    caixa.set_supervisor_auth(supervisor_auth)
+    notas_ctrl.set_supervisor_auth(supervisor_auth)
 
     # Propagação de usuário para controllers
     def on_usuario_alterado():
@@ -120,10 +125,12 @@ def main() -> int:
             pdv.set_usuario(user["id"], user["papel"])
             caixa.set_usuario(user["id"], user["papel"])
             usuarios_ctrl.set_usuario(user["id"], user["papel"])
+            cadastros_ctrl.set_usuario(user["id"], user["papel"])
         else:
             pdv.set_usuario(0, "garcom")
             caixa.set_usuario(0, "garcom")
             usuarios_ctrl.set_usuario(0, "garcom")
+            cadastros_ctrl.set_usuario(0, "garcom")
     auth.usuarioAlterado.connect(on_usuario_alterado)
 
     # Timer de backup diário (24h)
@@ -186,6 +193,7 @@ def main() -> int:
     ctx = engine.rootContext()
     ctx.setContextProperty("authController", auth)
     ctx.setContextProperty("supervisorAuth", supervisor_auth)
+    ctx.setContextProperty("screenLock", screen_lock)
     ctx.setContextProperty("cadastrosController", cadastros_ctrl)
     ctx.setContextProperty("usuariosController", usuarios_ctrl)
     ctx.setContextProperty("notasController", notas_ctrl)

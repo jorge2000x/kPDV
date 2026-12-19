@@ -174,6 +174,17 @@ class NotasController(QObject):
     def set_motor(self, motor):
         self._motor = motor
 
+    def set_supervisor_auth(self, supervisor_auth):
+        self._supervisor_auth = supervisor_auth
+
+    def _exigir_supervisor(self, acao: str):
+        """Exige authorization de supervisor para ações sensíveis."""
+        if getattr(self, "_supervisor_auth", None) is not None and not self._supervisor_auth.esta_autorizado():
+            raise RegraDeNegocioError(
+                f"{acao} requer authorization de supervisor. "
+                "Peça a um admin para autorizar."
+            )
+
     @Slot(int, str)
     def cancelarNota(self, nota_id: int, justificativa: str):
         if self._conn is None or self._motor is None:
@@ -181,6 +192,7 @@ class NotasController(QObject):
             return
         try:
             cont.validar_justificativa(justificativa)
+            self._exigir_supervisor("Cancelamento de NFC-e")
             nota = notas_repo.obter_nota(self._conn, nota_id)
             if nota.status != "autorizada":
                 self.erro.emit(f"Nota está {nota.status}, não pode ser cancelada")

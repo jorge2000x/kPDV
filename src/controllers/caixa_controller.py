@@ -33,6 +33,17 @@ class CaixaController(QObject):
         self._usuario_atual_id = usuario_id
         self._papel_atual = papel
 
+    def set_supervisor_auth(self, supervisor_auth):
+        self._supervisor_auth = supervisor_auth
+
+    def _exigir_supervisor(self, acao: str):
+        """Exige authorization de supervisor para ações sensíveis."""
+        if getattr(self, "_supervisor_auth", None) is not None and not self._supervisor_auth.esta_autorizado():
+            raise RegraDeNegocioError(
+                f"{acao} requer authorization de supervisor. "
+                "Peça a um admin para autorizar."
+            )
+
     def _verificar(self, acao: str):
         from src.db.repos import auditoria as auditoria_repo
         from src.domain import seguranca as seg
@@ -92,6 +103,7 @@ class CaixaController(QObject):
             return
         try:
             self._verificar("sangria")
+            self._exigir_supervisor("Sangria")
             caixa_repo.registrar_movimento(self._conn, turno_id, "sangria", valor, motivo)
             self._atualizar_resumo(turno_id)
         except RegraDeNegocioError as e:

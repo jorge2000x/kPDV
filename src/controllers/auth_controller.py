@@ -67,8 +67,22 @@ class AuthController(QObject):
 
     @Slot(str)
     def loginPin(self, pin: str):
-        """Login rápido por PIN (4–6 dígitos)."""
-        self.login("pin", pin)
+        """Login rápido por PIN. Busca usuário com login='pin' e valida o PIN."""
+        if self._conn is None:
+            return
+        if not pin or not pin.isdigit() or len(pin) < 4:
+            self.erro.emit("PIN deve ter 4–6 dígitos")
+            return
+        # Busca usuário com login "pin" (usuário especial para login rápido)
+        user = usuarios_repo.autenticar(self._conn, "pin", pin)
+        if user is None:
+            self.erro.emit("PIN inválido")
+            return
+        self._usuario_atual = UsuarioInfo(
+            id=user.id, nome=user.nome, login=user.login, papel=user.papel
+        )
+        self.usuarioAlterado.emit()
+        self.sucesso.emit(f"Bem-vindo, {user.nome}")
 
     @Slot()
     def logout(self):
