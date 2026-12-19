@@ -12,7 +12,7 @@ Kirigami.ScrollablePage {
 
     property var pagamentos: []
     property bool processando: false
-    property string modeloFiscal: "65"  // "65" = NFC-e, "55" = NF-e
+    property string modeloFiscal: "65"
 
     function parseCentavos(texto) {
         var limpo = (texto || "").replace(/\./g, "").replace(",", ".").trim()
@@ -23,6 +23,10 @@ Kirigami.ScrollablePage {
     function formatarBRL(centavos) {
         var v = (Number(centavos || 0) / 100).toFixed(2).replace(".", ",")
         return "R$ " + v.replace(/\B(?=(\d{3})+(?!\d))/g, ".")
+    }
+
+    function notificarSucesso(msg) {
+        applicationWindow().showPassiveNotification(msg, "short")
     }
 
     function totalPago() {
@@ -58,7 +62,6 @@ Kirigami.ScrollablePage {
             erroMsg.visible = true
             return
         }
-        // Validação: cartão/pix não podem ultrapassar o total
         var outros = 0
         for (var i = 0; i < pagamentos.length; i++) {
             if (pagamentos[i].forma !== "dinheiro") outros += pagamentos[i].valor
@@ -79,22 +82,13 @@ Kirigami.ScrollablePage {
         processando = false
     }
 
-    Kirigami.InlineMessage {
+    // ─── Header: erros persistentes ───
+    header: Kirigami.InlineMessage {
         id: erroMsg
         visible: false
         type: Kirigami.MessageType.Error
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.margins: Kirigami.Units.largeSpacing
-    }
-
-    Kirigami.InlineMessage {
-        id: sucessoMsg
-        visible: false
-        type: Kirigami.MessageType.Positive
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.margins: Kirigami.Units.largeSpacing
+        showCloseButton: true
+        Layout.fillWidth: true
     }
 
     ColumnLayout {
@@ -105,15 +99,18 @@ Kirigami.ScrollablePage {
         // ─── Resumo do total ───
         Kirigami.Card {
             Layout.fillWidth: true
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 40
+            Layout.alignment: Qt.AlignHCenter
             contentItem: ColumnLayout {
-                QQC2.Label {
+                Kirigami.Heading {
+                    level: 3
                     text: "Total a pagar"
                     Layout.alignment: Qt.AlignHCenter
                 }
-                QQC2.Label {
+                Kirigami.Heading {
+                    level: 1
+                    type: Kirigami.Heading.Primary
                     text: carrinhoModel.totalTexto
-                    font.bold: true
-                    font: Kirigami.Theme.defaultFont
                     color: Kirigami.Theme.highlightColor
                     Layout.alignment: Qt.AlignHCenter
                 }
@@ -148,7 +145,6 @@ Kirigami.ScrollablePage {
                         QQC2.Label {
                             text: formatarBRL(troco())
                             font.bold: true
-                            font: Kirigami.Theme.defaultFont
                             Layout.alignment: Qt.AlignHCenter
                             color: Kirigami.Theme.positiveTextColor
                             visible: troco() > 0
@@ -167,7 +163,6 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 spacing: Kirigami.Units.largeSpacing
 
-                // Taxa de serviço e desconto
                 FormCard.FormCard {
                     Layout.fillWidth: true
                     title: "Ajustes"
@@ -190,7 +185,6 @@ Kirigami.ScrollablePage {
                     }
                 }
 
-                // CPF na nota
                 FormCard.FormCard {
                     Layout.fillWidth: true
                     title: "Consumidor"
@@ -210,7 +204,6 @@ Kirigami.ScrollablePage {
                     }
                 }
 
-                // Modelo fiscal
                 FormCard.FormCard {
                     Layout.fillWidth: true
                     title: "Modelo Fiscal"
@@ -241,6 +234,7 @@ Kirigami.ScrollablePage {
                         Layout.preferredHeight: Kirigami.Units.gridUnit * 8
                         model: page.pagamentos
                         clip: true
+                        ScrollBar.vertical: QQC2.ScrollBar {}
 
                         delegate: Kirigami.Card {
                             width: pagList.width
@@ -268,9 +262,21 @@ Kirigami.ScrollablePage {
                                         copia.splice(index, 1)
                                         page.pagamentos = copia
                                     }
+                                    ToolTip.text: "Remover pagamento"
+                                    Accessible.name: "Remover pagamento"
                                 }
                             }
                         }
+                    }
+
+                    // Placeholder quando sem pagamentos
+                    Kirigami.PlaceholderMessage {
+                        visible: page.pagamentos.length === 0
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: Kirigami.Units.gridUnit * 6
+                        icon.name: "money"
+                        text: "Nenhum pagamento adicionado"
+                        explanation: "Use os botões abaixo para adicionar"
                     }
 
                     // Divisão de conta
@@ -381,10 +387,11 @@ Kirigami.ScrollablePage {
         QQC2.Button {
             Layout.fillWidth: true
             Layout.preferredHeight: Kirigami.Units.gridUnit * 3
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 40
+            Layout.alignment: Qt.AlignHCenter
             text: page.modeloFiscal === "55" ? "Fechar e Emitir NF-e (F9)" : "Fechar e Emitir NFC-e (F9)"
             icon.name: "document-send"
             highlighted: true
-            font: Kirigami.Theme.defaultFont
             enabled: !processando && restante() === 0
             onClicked: {
                 if (page.modeloFiscal === "55") {
@@ -397,11 +404,11 @@ Kirigami.ScrollablePage {
     }
 
     // ─── Diálogo de seleção de cliente para NF-e 55 ───
-    QQC2.Dialog {
+    Kirigami.Dialog {
         id: clienteNfeDialog
         title: "Selecionar cliente para NF-e 55"
-        standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
-        width: Kirigami.Units.gridUnit * 20
+        standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+        preferredWidth: Kirigami.Units.gridUnit * 20
 
         property var clientes: []
         property int clienteSelecionadoId: -1
@@ -416,10 +423,8 @@ Kirigami.ScrollablePage {
                 erroMsg.visible = true
                 return
             }
-            // Define o cliente no pedido
             var cliente = clientes[clienteSelecionadoId]
             pdvController.definirCpf(cliente.cpf_cnpj)
-            // Dispara emissão NF-e 55
             processando = true
             pdvController.emitirNfe55(cliente.id, page.pagamentos)
             clienteNfeDialog.close()
@@ -427,19 +432,28 @@ Kirigami.ScrollablePage {
 
         ColumnLayout {
             Layout.fillWidth: true
-            QQC2.Label { text: "Selecione o cliente PJ:"; font.bold: true }
+            Kirigami.Heading { level: 4; text: "Selecione o cliente PJ:" }
 
             ListView {
                 Layout.fillWidth: true
                 Layout.preferredHeight: Kirigami.Units.gridUnit * 10
                 model: clienteNfeDialog.clientes
                 clip: true
+                ScrollBar.vertical: QQC2.ScrollBar {}
                 delegate: QQC2.RadioButton {
                     text: modelData.nome + " (" + modelData.tipo + ")"
                     checked: index === clienteNfeDialog.clienteSelecionadoId
                     onClicked: clienteNfeDialog.clienteSelecionadoId = index
                     Layout.fillWidth: true
                 }
+            }
+
+            Kirigami.PlaceholderMessage {
+                visible: clienteNfeDialog.clientes.length === 0
+                Layout.fillWidth: true
+                icon.name: "user-info"
+                text: "Nenhum cliente cadastrado"
+                explanation: "Cadastre um cliente PJ em Cadastros"
             }
         }
     }
@@ -476,8 +490,8 @@ Kirigami.ScrollablePage {
         target: pdvController
         function onErroOcorrido(msg) { erroMsg.text = msg; erroMsg.visible = true; processando = false }
         function onErro(msg) { erroMsg.text = msg; erroMsg.visible = true; processando = false }
-        function onAvisoSucesso(msg) { sucessoMsg.text = msg; sucessoMsg.visible = true }
-        function onSucesso(msg) { sucessoMsg.text = msg; sucessoMsg.visible = true }
+        function onAvisoSucesso(msg) { page.notificarSucesso(msg) }
+        function onSucesso(msg) { page.notificarSucesso(msg) }
         function onPagamentoInsuficiente(restante) {
             erroMsg.text = "Pagamento insuficiente. Restante: " + formatarBRL(restante)
             erroMsg.visible = true
@@ -485,8 +499,7 @@ Kirigami.ScrollablePage {
         }
         function onNotaEmitida(pedidoId) {
             processando = false
-            sucessoMsg.text = "Nota emitida com sucesso!"
-            sucessoMsg.visible = true
+            page.notificarSucesso("Nota emitida com sucesso!")
         }
     }
 }
