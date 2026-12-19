@@ -8,9 +8,6 @@ Kirigami.Page {
     id: page
     title: "Login"
 
-    property var authController: null
-    property var onLoginSuccess: null
-
     Kirigami.InlineMessage {
         id: erroMsg
         visible: false
@@ -27,7 +24,7 @@ Kirigami.Page {
         width: Kirigami.Units.gridUnit * 16
         spacing: Kirigami.Units.largeSpacing
 
-        Kirigami Heading {
+        Kirigami.Heading {
             text: "kPDV"
             level: 1
             Layout.alignment: Qt.AlignHCenter
@@ -68,21 +65,16 @@ Kirigami.Page {
             font.pixelSize: Kirigami.Units.gridUnit * 1.2
             onClicked: {
                 erroMsg.visible = false
-                if (page.authController) {
-                    page.authController.login(loginField.text, senhaField.text)
-                }
+                authController.login(loginField.text, senhaField.text)
             }
         }
 
         // Conecta sinais do AuthController
         Connections {
-            target: page.authController
+            target: authController
             function onErro(msg) {
                 erroMsg.text = msg
                 erroMsg.visible = true
-            }
-            function onSucesso(msg) {
-                if (page.onLoginSuccess) page.onLoginSuccess()
             }
         }
     }

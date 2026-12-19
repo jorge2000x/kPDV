@@ -11,11 +11,6 @@ Kirigami.ApplicationWindow {
     width: 1100
     height: 720
 
-    // Controllers injetados via context property (definidos em main.py)
-    property var pdvController: null
-    property var caixaController: null
-    property var configController: null
-
     function irPara(pagina) {
         root.pageStack.clear()
         root.pageStack.push(Qt.resolvedUrl(pagina))
@@ -43,7 +38,7 @@ Kirigami.ApplicationWindow {
     pageStack.initialPage: Qt.resolvedUrl("MesasPage.qml")
 
     // Atalhos globais (plano 11)
-    Shortcut { sequence: "F2"; context: Qt.ApplicationShortcut; onActivated: { if (root.pdvController) root.pdvController.novaVendaBalcao(); root.irPara("VendaPage.qml") } }
+    Shortcut { sequence: "F2"; context: Qt.ApplicationShortcut; onActivated: { pdvController.novaVendaBalcao(); root.irPara("VendaPage.qml") } }
     Shortcut { sequence: "F4"; context: Qt.ApplicationShortcut; onActivated: { root.irPara("VendaPage.qml"); var page = root.pageStack.currentItem; if (page && page.focarBusca) page.focarBusca() } }
     Shortcut { sequence: "F8"; context: Qt.ApplicationShortcut; onActivated: root.irPara("FechamentoPage.qml") }
     Shortcut { sequence: "F9"; context: Qt.ApplicationShortcut; onActivated: { if (root.pageStack.currentItem && root.pageStack.currentItem.fecharEEmitir) root.pageStack.currentItem.fecharEEmitir() } }
@@ -55,9 +50,7 @@ Kirigami.ApplicationWindow {
         type: Kirigami.MessageType.Information
         text: {
             var parts = []
-            if (root.caixaController) {
-                parts.push(root.caixaController.turnoAberto ? "Caixa aberto" : "Caixa fechado")
-            }
+            parts.push(caixaController.turnoAberto ? "Caixa aberto" : "Caixa fechado")
             parts.push("SEFAZ: verificar")
             return parts.join("  |  ")
         }
