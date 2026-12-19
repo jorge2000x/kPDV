@@ -5,8 +5,6 @@ Funções puras para divisão de conta, validação de transferência e cálculo
 
 from __future__ import annotations
 
-from decimal import Decimal
-
 from src.domain.erros import ValidationError
 from src.domain.totais import ItemCalc
 
