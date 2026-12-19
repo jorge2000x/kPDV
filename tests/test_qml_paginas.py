@@ -23,6 +23,8 @@ RAIZ = Path(__file__).resolve().parent.parent
 RUIDO_ESPERADO = (
     "not placed in the graphics scene",  # página criada fora de uma janela
     "Binding loop detected for property \"bottomMargin\"",  # DrawerHandle do Kirigami
+    "Icon theme \"breeze-internal\" not found",  # tema de ícones ausente no CI
+    "No speller backends available",  # corretor ortográfico ausente no CI
 )
 
 SCRIPT = r"""

@@ -418,6 +418,7 @@ Kirigami.ScrollablePage {
             QQC2.Label { text: "Quantidade de cada cédula/moeda:"; font.bold: true }
 
             GridLayout {
+                id: countdownFields
                 columns: 3
                 Layout.fillWidth: true
                 Repeater {

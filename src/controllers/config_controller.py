@@ -217,7 +217,7 @@ class ConfigController(BaseViewModel):
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
 
-    @Slot(result="QVariant")
+    @Slot(str, str, result="QVariant")
     def obterParametro(self, chave: str, padrao: str = ""):
         if self._conn is None:
             return padrao
