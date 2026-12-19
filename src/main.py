@@ -116,6 +116,55 @@ def main() -> int:
         motor = MotorDummy()
     pdv.set_motor(motor)
     config_ctrl.set_motor(motor)
+
+    # Validação de certificado A1 — Fase 3: alerta 30/15/7 dias antes do vencimento
+    def _verificar_certificado():
+        import logging
+        logger = logging.getLogger("kpdv")
+        try:
+            from datetime import datetime
+            from pathlib import Path
+
+            from src.db.repos import config_emitente as config_repo
+
+            cfg = config_repo.obter(conn)
+            cert_path = cfg.caminho_certificado_a1
+            if not cert_path:
+                return
+            cert_file = Path(cert_path)
+            if not cert_file.exists():
+                return
+
+            import subprocess
+            try:
+                result = subprocess.run(
+                    ["openssl", "pkcs12", "-in", str(cert_file), "-nokeys", "-passin", "pass:"],
+                    capture_output=True, text=True, timeout=5, check=False,
+                )
+                if result.returncode != 0:
+                    result = subprocess.run(
+                        ["openssl", "pkcs12", "-in", str(cert_file), "-nokeys"],
+                        capture_output=True, text=True, timeout=5, check=False,
+                    )
+                if result.returncode == 0:
+                    for line in result.stdout.split("\n"):
+                        if "notAfter" in line:
+                            date_str = line.split("=", 1)[1].strip()
+                            venc = datetime.strptime(date_str, "%b %d %H:%M:%S %Y %Z")
+                            dias = (venc - datetime.now()).days
+                            if dias <= 7:
+                                logger.warning(f"CERTIFICADO A1 VENCE EM {dias} DIAS! Renove urgentemente.")
+                            elif dias <= 15:
+                                logger.warning(f"Certificado A1 vence em {dias} dias.")
+                            elif dias <= 30:
+                                logger.info(f"Certificado A1 vence em {dias} dias.")
+                            break
+            except (subprocess.SubprocessError, FileNotFoundError, ValueError) as e:
+                logger.debug(f"Não foi possível validar certificado A1: {e}")
+        except Exception as e:  # noqa: BLE001 — validação não pode crashar o boot
+            logger.debug(f"Erro na validação de certificado: {e}")
+
+    _verificar_certificado()
     notas_ctrl.set_motor(motor)
     pdv.set_supervisor_auth(supervisor_auth)
     caixa.set_supervisor_auth(supervisor_auth)
