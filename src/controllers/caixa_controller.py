@@ -88,6 +88,7 @@ class CaixaController(QObject):
             "vendas_dinheiro": resumo.vendas_dinheiro_liquido,
             "vendas_cartao": resumo.vendas_cartao,
             "vendas_pix": resumo.vendas_pix,
+            "vendas_vr": resumo.vendas_vr,
             "suprimentos": resumo.suprimentos,
             "sangrias": resumo.sangrias,
             "dinheiro_esperado": resumo.dinheiro_esperado,
@@ -463,3 +464,15 @@ class CaixaController(QObject):
         if self._caixa_cego_aplicavel():
             return "***"
         return formatar_brl(self._resumo.get("vendas_pix", 0))
+
+    @Property(int, notify=resumoAlterado)
+    def vendasVr(self) -> int:
+        if self._caixa_cego_aplicavel():
+            return 0
+        return self._resumo.get("vendas_vr", 0)
+
+    @Property(str, notify=resumoAlterado)
+    def vendasVrTexto(self) -> str:
+        if self._caixa_cego_aplicavel():
+            return "***"
+        return formatar_brl(self._resumo.get("vendas_vr", 0))

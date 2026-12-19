@@ -172,11 +172,53 @@ Kirigami.ScrollablePage {
             title: "Fechamento"
             visible: caixaController.turnoAberto
 
+            // Modo caixa cego: informar valor contado por forma
+            Kirigami.InlineMessage {
+                visible: caixaController.caixaCegoAtivo
+                type: Kirigami.MessageType.Information
+                text: "Caixa cego: informe o valor contado de cada forma de pagamento"
+                Layout.fillWidth: true
+            }
+
+            FormCard.FormTextFieldDelegate {
+                id: contadoDinheiroField
+                label: "Dinheiro contado (R$)"
+                placeholderText: "0,00"
+                inputMethodHints: Qt.ImhFormattedNumbersOnly
+                visible: caixaController.caixaCegoAtivo
+            }
+
+            FormCard.FormTextFieldDelegate {
+                id: contadoCartaoField
+                label: "Cartão contado (R$)"
+                placeholderText: "0,00"
+                inputMethodHints: Qt.ImhFormattedNumbersOnly
+                visible: caixaController.caixaCegoAtivo
+            }
+
+            FormCard.FormTextFieldDelegate {
+                id: contadoPixField
+                label: "Pix contado (R$)"
+                placeholderText: "0,00"
+                inputMethodHints: Qt.ImhFormattedNumbersOnly
+                visible: caixaController.caixaCegoAtivo
+            }
+
+            FormCard.FormTextFieldDelegate {
+                id: contadoVrField
+                label: "VR contado (R$)"
+                placeholderText: "0,00"
+                inputMethodHints: Qt.ImhFormattedNumbersOnly
+                visible: caixaController.caixaCegoAtivo
+            }
+
+            // Modo normal: apenas dinheiro contado
             FormCard.FormTextFieldDelegate {
                 id: contadosField
                 label: "Dinheiro contado (R$)"
                 placeholderText: "0,00"
                 inputMethodHints: Qt.ImhFormattedNumbersOnly
+                visible: !caixaController.caixaCegoAtivo
             }
 
             FormCard.FormTextFieldDelegate {
@@ -187,23 +229,59 @@ Kirigami.ScrollablePage {
 
             QQC2.Button {
                 Layout.fillWidth: true
-                text: "Fechar turno"
+                text: caixaController.caixaCegoAtivo ? "Fechar turno (conferência por forma)" : "Fechar turno"
                 icon.name: "dialog-ok"
                 highlighted: true
                 onClicked: {
-                    var valor = page.parseCentavos(contadosField.text)
-                    var esperado = caixaController.dinheiroEsperado
-                    var diferenca = valor - esperado
-                    if (diferenca !== 0 && obsField.text.trim().length < 5) {
-                        erroMsg.text = "Observação obrigatória quando há diferença de caixa."
-                        erroMsg.visible = true
-                        return
-                    }
-                    erroMsg.visible = false
-                    if (caixaController.turnoAtualId) {
-                        caixaController.fecharTurno(
-                            caixaController.turnoAtualId, valor, obsField.text
-                        )
+                    var obs = obsField.text
+                    if (caixaController.caixaCegoAtivo) {
+                        // Modo caixa cego: envia formas individually
+                        var formas = []
+                        var totalInformado = 0
+                        var totalEsperado = 0
+                        ;[
+                            {forma: "dinheiro", field: contadoDinheiroField, esperado: caixaController.vendasDinheiro},
+                            {forma: "cartao", field: contadoCartaoField, esperado: caixaController.vendasCartao},
+                            {forma: "pix", field: contadoPixField, esperado: caixaController.vendasPix},
+                            {forma: "vr", field: contadoVrField, esperado: caixaController.vendasVr}
+                        ].forEach(function(item) {
+                            var informado = page.parseCentavos(item.field.text)
+                            formas.push({
+                                forma: item.forma,
+                                esperado: item.esperado,
+                                informado: informado
+                            })
+                            totalInformado += informado
+                            totalEsperado += item.esperado
+                        })
+                        var diferenca = totalInformado - totalEsperado
+                        if (diferenca !== 0 && obs.trim().length < 5) {
+                            erroMsg.text = "Observação obrigatória quando há diferença de caixa."
+                            erroMsg.visible = true
+                            return
+                        }
+                        erroMsg.visible = false
+                        if (caixaController.turnoAtualId) {
+                            caixaController.fecharTurnoComFormas(
+                                caixaController.turnoAtualId, formas, obs
+                            )
+                        }
+                    } else {
+                        // Modo normal
+                        var valor = page.parseCentavos(contadosField.text)
+                        var esperado = caixaController.dinheiroEsperado
+                        var diferenca = valor - esperado
+                        if (diferenca !== 0 && obs.trim().length < 5) {
+                            erroMsg.text = "Observação obrigatória quando há diferença de caixa."
+                            erroMsg.visible = true
+                            return
+                        }
+                        erroMsg.visible = false
+                        if (caixaController.turnoAtualId) {
+                            caixaController.fecharTurno(
+                                caixaController.turnoAtualId, valor, obs
+                            )
+                        }
                     }
                 }
             }
