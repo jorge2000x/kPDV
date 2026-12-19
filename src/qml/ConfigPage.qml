@@ -9,22 +9,17 @@ FormCard.FormCardPage {
     id: page
     title: "Configurações"
 
-    Kirigami.InlineMessage {
-        id: sucessoMsg
-        visible: false
-        type: Kirigami.MessageType.Positive
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.margins: Kirigami.Units.largeSpacing
+    function notificarSucesso(msg) {
+        applicationWindow().showPassiveNotification(msg, "short")
     }
 
-    Kirigami.InlineMessage {
+    // ─── Header: erros ───
+    header: Kirigami.InlineMessage {
         id: erroMsg
         visible: false
         type: Kirigami.MessageType.Error
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.margins: Kirigami.Units.largeSpacing
+        Layout.fillWidth: true
+        showCloseButton: true
     }
 
     // Emitente
