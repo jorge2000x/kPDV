@@ -9,15 +9,29 @@ Kirigami.ScrollablePage {
     id: page
     title: "Cadastros"
 
-    property var produtosModel: null
-    property var conn: null
+    Kirigami.InlineMessage {
+        id: erroMsg
+        visible: false
+        type: Kirigami.MessageType.Error
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.margins: Kirigami.Units.largeSpacing
+    }
+
+    Kirigami.InlineMessage {
+        id: sucessoMsg
+        visible: false
+        type: Kirigami.MessageType.Positive
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.margins: Kirigami.Units.largeSpacing
+    }
 
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: Kirigami.Units.largeSpacing
         spacing: Kirigami.Units.largeSpacing
 
-        // Abas
         QQC2.TabBar {
             id: tabBar
             Layout.fillWidth: true
@@ -36,12 +50,12 @@ Kirigami.ScrollablePage {
                 Kirigami.SearchField {
                     Layout.fillWidth: true
                     placeholderText: "Buscar produto..."
-                    onTextChanged: page.produtosModel.busca = text
+                    onTextChanged: produtosModel.busca = text
                 }
                 ListView {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    model: page.produtosModel
+                    model: produtosModel
                     clip: true
                     delegate: Kirigami.Card {
                         width: ListView.view.width
@@ -51,8 +65,10 @@ Kirigami.ScrollablePage {
                                 QQC2.Label { text: model.nome; font.bold: true }
                                 QQC2.Label { text: model.precoTexto + "  |  " + model.codigoInterno }
                             }
-                            QQC2.ToolButton { icon.name: "edit"; onClicked: { /* editar */ } }
-                            QQC2.ToolButton { icon.name: "edit-delete"; onClicked: { /* desativar */ } }
+                            QQC2.ToolButton {
+                                icon.name: "edit-delete"
+                                onClicked: cadastrosController.desativarProduto(model.produtoId)
+                            }
                         }
                     }
                 }
@@ -70,8 +86,7 @@ Kirigami.ScrollablePage {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     model: ListModel {
-                        ListElement { nome: "Lanches"; setor: "cozinha" }
-                        ListElement { nome: "Bebidas"; setor: "bar" }
+                        // TODO: carregar do banco via controller
                     }
                     delegate: Kirigami.Card {
                         width: ListView.view.width
@@ -81,7 +96,12 @@ Kirigami.ScrollablePage {
                         }
                     }
                 }
-                QQC2.Button { text: "Nova categoria"; icon.name: "list-add"; Layout.fillWidth: true }
+                QQC2.Button {
+                    text: "Nova categoria"
+                    icon.name: "list-add"
+                    Layout.fillWidth: true
+                    onClicked: categoriaDialog.open()
+                }
             }
 
             // Adicionais
@@ -90,8 +110,7 @@ Kirigami.ScrollablePage {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     model: ListModel {
-                        ListElement { nome: "Bacon extra"; preco: "R$ 5,00" }
-                        ListElement { nome: "Queijo extra"; preco: "R$ 3,00" }
+                        // TODO: carregar do banco via controller
                     }
                     delegate: Kirigami.Card {
                         width: ListView.view.width
@@ -101,7 +120,12 @@ Kirigami.ScrollablePage {
                         }
                     }
                 }
-                QQC2.Button { text: "Novo adicional"; icon.name: "list-add"; Layout.fillWidth: true }
+                QQC2.Button {
+                    text: "Novo adicional"
+                    icon.name: "list-add"
+                    Layout.fillWidth: true
+                    onClicked: adicionalDialog.open()
+                }
             }
         }
     }
@@ -113,16 +137,63 @@ Kirigami.ScrollablePage {
         standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
         width: Kirigami.Units.gridUnit * 20
 
-        onAccepted: { /* salvar produto */ }
+        onAccepted: {
+            var preco = Math.round(parseFloat(precoField.text.replace(",", ".")) * 100)
+            cadastrosController.criarProduto(
+                1, nomeField.text, preco, ncmField.text, csosnField.text,
+                cfopField.text, codigoField.text, barrasField.text,
+                "UN", "", 0.0, 0.0, 0.0
+            )
+        }
 
         ColumnLayout {
-            QQC2.TextField { placeholderText: "Nome"; Layout.fillWidth: true }
-            QQC2.TextField { placeholderText: "Preço (R$)"; inputMethodHints: Qt.ImhFormattedNumbersOnly; Layout.fillWidth: true }
-            QQC2.TextField { placeholderText: "Código interno"; Layout.fillWidth: true }
-            QQC2.TextField { placeholderText: "Código de barras"; Layout.fillWidth: true }
-            QQC2.TextField { placeholderText: "NCM"; Layout.fillWidth: true }
-            QQC2.TextField { placeholderText: "CFOP"; text: "5102"; Layout.fillWidth: true }
-            QQC2.TextField { placeholderText: "CSOSN/CST"; text: "102"; Layout.fillWidth: true }
+            QQC2.TextField { id: nomeField; placeholderText: "Nome"; Layout.fillWidth: true }
+            QQC2.TextField { id: precoField; placeholderText: "Preço (R$)"; inputMethodHints: Qt.ImhFormattedNumbersOnly; Layout.fillWidth: true }
+            QQC2.TextField { id: codigoField; placeholderText: "Código interno"; Layout.fillWidth: true }
+            QQC2.TextField { id: barrasField; placeholderText: "Código de barras"; Layout.fillWidth: true }
+            QQC2.TextField { id: ncmField; placeholderText: "NCM"; Layout.fillWidth: true }
+            QQC2.TextField { id: cfopField; placeholderText: "CFOP"; text: "5102"; Layout.fillWidth: true }
+            QQC2.TextField { id: csosnField; placeholderText: "CSOSN/CST"; text: "102"; Layout.fillWidth: true }
         }
+    }
+
+    // Dialog de nova categoria
+    QQC2.Dialog {
+        id: categoriaDialog
+        title: "Nova categoria"
+        standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
+        width: Kirigami.Units.gridUnit * 16
+
+        onAccepted: {
+            cadastrosController.criarCategoria(catNomeField.text, "cozinha", 0)
+        }
+
+        ColumnLayout {
+            QQC2.TextField { id: catNomeField; placeholderText: "Nome da categoria"; Layout.fillWidth: true }
+        }
+    }
+
+    // Dialog de novo adicional
+    QQC2.Dialog {
+        id: adicionalDialog
+        title: "Novo adicional"
+        standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
+        width: Kirigami.Units.gridUnit * 16
+
+        onAccepted: {
+            var preco = Math.round(parseFloat(advPrecoField.text.replace(",", ".")) * 100)
+            cadastrosController.criarAdicional(advNomeField.text, preco, 0)
+        }
+
+        ColumnLayout {
+            QQC2.TextField { id: advNomeField; placeholderText: "Nome do adicional"; Layout.fillWidth: true }
+            QQC2.TextField { id: advPrecoField; placeholderText: "Preço (R$)"; inputMethodHints: Qt.ImhFormattedNumbersOnly; Layout.fillWidth: true }
+        }
+    }
+
+    Connections {
+        target: cadastrosController
+        function onErro(msg) { erroMsg.text = msg; erroMsg.visible = true }
+        function onSucesso(msg) { sucessoMsg.text = msg; sucessoMsg.visible = true }
     }
 }

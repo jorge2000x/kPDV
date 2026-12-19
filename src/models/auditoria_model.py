@@ -7,8 +7,6 @@ import sqlite3
 from PySide6.QtCore import QAbstractListModel, QModelIndex, Qt, Slot
 from PySide6.QtQml import QmlElement
 
-from src.db.repos import auditoria as auditoria_repo
-
 QML_IMPORT_NAME = "KPdv"
 QML_IMPORT_MAJOR_VERSION = 1
 

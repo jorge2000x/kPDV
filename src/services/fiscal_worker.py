@@ -81,8 +81,8 @@ class EmitirNfceWorker(QRunnable):
             from src.db.repos import config_emitente as config_repo
             from src.db.repos import pedidos as pedidos_repo
             from src.db.repos import produtos as produtos_repo
-            from src.domain import pagamento as pgto
             from src.domain import fiscal_payload as fp
+            from src.domain import pagamento as pgto
             from src.domain.totais import ItemCalc
 
             cfg = config_repo.obter(conn)
@@ -239,7 +239,7 @@ class EmitirNfceWorker(QRunnable):
             from src.db.repos import fila_impressao as fila_repo
             from src.services import danfe_layout
 
-            cfg = config_repo.obter(conn)
+            config_repo.obter(conn)  # valida config antes de enfileirar
             itens_danfe = [
                 {
                     "descricao": i["xProd"],

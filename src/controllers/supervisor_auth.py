@@ -5,12 +5,10 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-from PySide6.QtCore import QObject, Property, Slot, Signal
+from PySide6.QtCore import Property, QObject, Signal, Slot
 from PySide6.QtQml import QmlElement
 
 from src.db.repos import usuarios as usuarios_repo
-from src.domain import seguranca as seg
-from src.domain.erros import RegraDeNegocioError
 
 QML_IMPORT_NAME = "KPdv"
 QML_IMPORT_MAJOR_VERSION = 1

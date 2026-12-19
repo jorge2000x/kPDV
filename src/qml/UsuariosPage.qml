@@ -2,14 +2,20 @@ import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
-import org.kde.kirigamiaddons.formcard as FormCard
 import KPdv
 
 Kirigami.ScrollablePage {
     id: page
     title: "Usuários"
 
-    property var conn: null
+    Kirigami.InlineMessage {
+        id: erroMsg
+        visible: false
+        type: Kirigami.MessageType.Error
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.margins: Kirigami.Units.largeSpacing
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -27,7 +33,7 @@ Kirigami.ScrollablePage {
             Layout.fillWidth: true
             Layout.fillHeight: true
             model: ListModel {
-                ListElement { nome: "Administrador"; login: "admin"; papel: "admin"; ativo: true }
+                // TODO: carregar do banco via UsuariosController
             }
             clip: true
             delegate: Kirigami.Card {
@@ -39,8 +45,8 @@ Kirigami.ScrollablePage {
                         QQC2.Label { text: model.login + "  |  " + model.papel }
                     }
                     QQC2.ToolButton {
-                        icon.name: model.ativo ? "edit-delete" : "edit-undo"
-                        onClicked: { /* alternar ativo */ }
+                        icon.name: "edit-delete"
+                        onClicked: usuariosController.alternarAtivo(model.usuarioId)
                     }
                 }
             }
@@ -60,16 +66,27 @@ Kirigami.ScrollablePage {
         standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
         width: Kirigami.Units.gridUnit * 16
 
-        onAccepted: { /* criar usuário */ }
+        onAccepted: {
+            usuariosController.criarUsuario(
+                nomeField.text, loginField.text, senhaField.text,
+                papelCombo.currentText
+            )
+        }
 
         ColumnLayout {
-            QQC2.TextField { placeholderText: "Nome completo"; Layout.fillWidth: true }
-            QQC2.TextField { placeholderText: "Login"; Layout.fillWidth: true }
-            QQC2.TextField { placeholderText: "Senha"; echoMode: TextInput.Password; Layout.fillWidth: true }
+            QQC2.TextField { id: nomeField; placeholderText: "Nome completo"; Layout.fillWidth: true }
+            QQC2.TextField { id: loginField; placeholderText: "Login"; Layout.fillWidth: true }
+            QQC2.TextField { id: senhaField; placeholderText: "Senha"; echoMode: TextInput.Password; Layout.fillWidth: true }
             QQC2.ComboBox {
+                id: papelCombo
                 model: ["garcom", "caixa", "admin"]
                 Layout.fillWidth: true
             }
         }
+    }
+
+    Connections {
+        target: usuariosController
+        function onErro(msg) { erroMsg.text = msg; erroMsg.visible = true }
     }
 }

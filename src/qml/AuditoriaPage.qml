@@ -8,8 +8,6 @@ Kirigami.ScrollablePage {
     id: page
     title: "Auditoria"
 
-    property var conn: null
-
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: Kirigami.Units.largeSpacing
@@ -17,29 +15,31 @@ Kirigami.ScrollablePage {
 
         Kirigami.SearchField {
             Layout.fillWidth: true
-            placeholderText: "Buscar por ação ou usuário..."
+            placeholderText: "Buscar por ação, usuário ou detalhe..."
+            onTextChanged: auditoriaModel.buscar(text)
         }
 
         ListView {
             id: auditList
             Layout.fillWidth: true
             Layout.fillHeight: true
-            model: ListModel {
-                ListElement { usuario: "admin"; acao: "login"; detalhe: "Login bem-sucedido"; data: "2026-12-18 14:00" }
-                ListElement { usuario: "caixa1"; acao: "fechar_comanda"; detalhe: "Pedido #123"; data: "2026-12-18 14:05" }
-                ListElement { usuario: "admin"; acao: "config_fiscal"; detalhe: "Alterou ambiente para produção"; data: "2026-12-18 14:10" }
-            }
+            model: auditoriaModel
             clip: true
             delegate: Kirigami.Card {
                 width: auditList.width
-                contentItem: RowLayout {
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        RowLayout {
-                            QQC2.Label { text: model.acao; font.bold: true }
-                            QQC2.Label { text: model.data; color: Kirigami.Theme.disabledTextColor }
+                contentItem: ColumnLayout {
+                    RowLayout {
+                        QQC2.Label { text: model.acao; font.bold: true; Layout.fillWidth: true }
+                        QQC2.Label {
+                            text: model.criadoEm
+                            color: Kirigami.Theme.disabledTextColor
+                            font.pixelSize: Kirigami.Units.gridUnit * 0.8
                         }
-                        QQC2.Label { text: model.usuario + ": " + model.detalhe }
+                    }
+                    QQC2.Label {
+                        text: (model.usuarioNome || "Sistema") + ": " + (model.detalhe || "")
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: Kirigami.Units.gridUnit * 0.9
                     }
                 }
             }

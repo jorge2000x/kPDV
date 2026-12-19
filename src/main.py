@@ -14,9 +14,9 @@ from pathlib import Path
 # Force o tema Breeze (padrão visual KDE Plasma) explicitamente.
 os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "breeze")
 
-from PySide6.QtCore import QUrl, QTimer  # noqa: E402
-from PySide6.QtQml import QQmlApplicationEngine  # noqa: E402
-from PySide6.QtWidgets import QApplication  # noqa: E402  (qqc2-desktop-style exige QApplication)
+from PySide6.QtCore import QTimer, QUrl
+from PySide6.QtQml import QQmlApplicationEngine
+from PySide6.QtWidgets import QApplication
 
 from src import (  # noqa: F401  (importar registra os @QmlElement)
     config,
@@ -147,7 +147,7 @@ def main() -> int:
     contingencia_timer = QTimer()
     contingencia_timer.setInterval(5 * 60 * 1000)  # 5 min
     def reenviar_contingencia():
-        if motor is not None and not isinstance(motor, type(None)):
+        if motor is not None and not (motor is None):
             from PySide6.QtCore import QThreadPool
             worker = ReenviarContingenciaWorker(str(config.db_path()), motor)
             QThreadPool.globalInstance().start(worker)
@@ -155,9 +155,9 @@ def main() -> int:
     contingencia_timer.start()
 
     # Timer de fila de impressão (15s)
-    from src.services.fiscal_worker import ImpressaoWorker
-    from src.services import printer_service
     from src.db.repos import config_emitente as config_repo
+    from src.services import printer_service
+    from src.services.fiscal_worker import ImpressaoWorker
     impressao_timer = QTimer()
     impressao_timer.setInterval(15 * 1000)  # 15s
     def processar_fila_impressao():

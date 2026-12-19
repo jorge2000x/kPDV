@@ -8,7 +8,6 @@ from dataclasses import dataclass
 from src.db.database import transaction
 from src.domain.erros import DuplicateError, RegraDeNegocioError, ResourceNotFoundError
 
-
 # ---------- Categorias ----------
 
 @dataclass
@@ -167,15 +166,15 @@ def _row_para_produto(row: sqlite3.Row) -> Produto:
         codigo_interno=row["codigo_interno"], codigo_barras=row["codigo_barras"],
         unidade=row["unidade"], ncm=row["ncm"], cfop=row["cfop"],
         csosn_ou_cst=row["csosn_ou_cst"],
-        cest=row["cest"] if "cest" in row.keys() else None,
-        origem=row["origem"] if "origem" in row.keys() else 0,
-        aliquota_icms=row["aliquota_icms"] if "aliquota_icms" in row.keys() else 0.0,
-        aliquota_pis=row["aliquota_pis"] if "aliquota_pis" in row.keys() else 0.0,
-        aliquota_cofins=row["aliquota_cofins"] if "aliquota_cofins" in row.keys() else 0.0,
-        cst_ibs_cbs=row["cst_ibs_cbs"] if "cst_ibs_cbs" in row.keys() else None,
-        c_class_trib=row["c_class_trib"] if "c_class_trib" in row.keys() else None,
-        aliquota_ibs=row["aliquota_ibs"] if "aliquota_ibs" in row.keys() else 0.0,
-        aliquota_cbs=row["aliquota_cbs"] if "aliquota_cbs" in row.keys() else 0.0,
+        cest=row.get("cest", None),
+        origem=row.get("origem", 0),
+        aliquota_icms=row.get("aliquota_icms", 0.0),
+        aliquota_pis=row.get("aliquota_pis", 0.0),
+        aliquota_cofins=row.get("aliquota_cofins", 0.0),
+        cst_ibs_cbs=row.get("cst_ibs_cbs", None),
+        c_class_trib=row.get("c_class_trib", None),
+        aliquota_ibs=row.get("aliquota_ibs", 0.0),
+        aliquota_cbs=row.get("aliquota_cbs", 0.0),
     )
 
 

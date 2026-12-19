@@ -8,14 +8,19 @@ Kirigami.ScrollablePage {
     id: page
     title: "Notas fiscais"
 
-    property var notasModel: null
-    property var configController: null
-    property var motor: null
-
     Kirigami.InlineMessage {
         id: erroMsg
         visible: false
         type: Kirigami.MessageType.Error
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.margins: Kirigami.Units.largeSpacing
+    }
+
+    Kirigami.InlineMessage {
+        id: sucessoMsg
+        visible: false
+        type: Kirigami.MessageType.Positive
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.margins: Kirigami.Units.largeSpacing
@@ -29,16 +34,38 @@ Kirigami.ScrollablePage {
         Kirigami.SearchField {
             Layout.fillWidth: true
             placeholderText: "Buscar por número, chave ou CPF..."
+            onTextChanged: notasModel.buscar(text)
         }
 
         // Filtros de status
         RowLayout {
             Layout.fillWidth: true
-            QQC2.Button { text: "Todas"; checkable: true; checked: true }
-            QQC2.Button { text: "Autorizadas"; checkable: true }
-            QQC2.Button { text: "Contingência"; checkable: true }
-            QQC2.Button { text: "Rejeitadas"; checkable: true }
-            QQC2.Button { text: "Canceladas"; checkable: true }
+            QQC2.Button {
+                text: "Todas"
+                checkable: true
+                checked: true
+                onToggled: if (checked) notasModel.filtrarPorStatus("")
+            }
+            QQC2.Button {
+                text: "Autorizadas"
+                checkable: true
+                onToggled: if (checked) notasModel.filtrarPorStatus("autorizada")
+            }
+            QQC2.Button {
+                text: "Contingência"
+                checkable: true
+                onToggled: if (checked) notasModel.filtrarPorStatus("contingencia")
+            }
+            QQC2.Button {
+                text: "Rejeitadas"
+                checkable: true
+                onToggled: if (checked) notasModel.filtrarPorStatus("rejeitada")
+            }
+            QQC2.Button {
+                text: "Canceladas"
+                checkable: true
+                onToggled: if (checked) notasModel.filtrarPorStatus("cancelada")
+            }
         }
 
         // Lista de notas
@@ -46,7 +73,7 @@ Kirigami.ScrollablePage {
             id: notasList
             Layout.fillWidth: true
             Layout.fillHeight: true
-            model: page.notasModel
+            model: notasModel
             clip: true
             reuseItems: true
 
@@ -97,19 +124,22 @@ Kirigami.ScrollablePage {
                         QQC2.ToolButton {
                             icon.name: "document-print"
                             ToolTip.text: "Reimprimir DANFE"
-                            onClicked: { /* TODO: reimprimir */ }
+                            onClicked: notasController.reimprimirDanfe(model.id)
                         }
                         QQC2.ToolButton {
                             icon.name: "view-refresh"
                             ToolTip.text: "Reenviar contingência"
                             visible: model.status === "contingencia"
-                            onClicked: { /* TODO: reenviar */ }
+                            onClicked: notasController.reenviarNota(model.id)
                         }
                         QQC2.ToolButton {
                             icon.name: "edit-delete"
                             ToolTip.text: "Cancelar NFC-e"
                             visible: model.status === "autorizada"
-                            onClicked: cancelDialog.notaId = model.id; cancelDialog.open()
+                            onClicked: {
+                                cancelDialog.notaId = model.id
+                                cancelDialog.open()
+                            }
                         }
                     }
                 }
@@ -146,16 +176,22 @@ Kirigami.ScrollablePage {
         width: Kirigami.Units.gridUnit * 16
 
         onAccepted: {
-            // Chama motor.cancelar() via worker
-            if (page.motor && cancelDialog.notaId > 0) {
-                // TODO: implementar worker de cancelamento
+            if (cancelDialog.notaId > 0) {
+                var just = justificativaField.text.trim()
+                if (just.length < 15) {
+                    erroMsg.text = "Justificativa deve ter pelo menos 15 caracteres."
+                    erroMsg.visible = true
+                    return
+                }
+                notasController.cancelarNota(cancelDialog.notaId, just)
+                justificativaField.text = ""
             }
         }
 
         ColumnLayout {
             QQC2.Label { text: "Justificativa (15–255 caracteres):" }
             QQC2.TextArea {
-                id:justificativaField
+                id: justificativaField
                 placeholderText: "Motivo do cancelamento..."
                 Layout.fillWidth: true
                 Layout.preferredHeight: Kirigami.Units.gridUnit * 4
@@ -171,9 +207,8 @@ Kirigami.ScrollablePage {
         width: Kirigami.Units.gridUnit * 16
 
         onAccepted: {
-            if (page.configController) {
-                // Chama exportacao_xml.exportar_mes()
-                // TODO: implementar
+            if (mesField.text.length > 0) {
+                notasController.exportarMes(mesField.text)
             }
         }
 
@@ -194,15 +229,29 @@ Kirigami.ScrollablePage {
         width: Kirigami.Units.gridUnit * 16
 
         onAccepted: {
-            // Chama motor.inutilizar() via worker
-            // TODO: implementar
+            var serie = parseInt(serieField.text)
+            var numIni = parseInt(numIniField.text)
+            var numFim = parseInt(numFimField.text)
+            var just = inutJustField.text.trim()
+            if (isNaN(serie) || isNaN(numIni) || isNaN(numFim) || just.length < 15) {
+                erroMsg.text = "Preencha todos os campos. Justificativa mín. 15 caracteres."
+                erroMsg.visible = true
+                return
+            }
+            notasController.inutilizarFaixa(serie, numIni, numFim, just)
         }
 
         ColumnLayout {
-            QQC2.TextField { placeholderText: "Série"; Layout.fillWidth: true }
-            QQC2.TextField { placeholderText: "Número inicial"; Layout.fillWidth: true }
-            QQC2.TextField { placeholderText: "Número final"; Layout.fillWidth: true }
-            QQC2.TextArea { placeholderText: "Justificativa (mín. 15 caracteres)"; Layout.fillWidth: true; Layout.preferredHeight: Kirigami.Units.gridUnit * 3 }
+            QQC2.TextField { id: serieField; placeholderText: "Série"; Layout.fillWidth: true; inputMethodHints: Qt.ImhDigitsOnly }
+            QQC2.TextField { id: numIniField; placeholderText: "Número inicial"; Layout.fillWidth: true; inputMethodHints: Qt.ImhDigitsOnly }
+            QQC2.TextField { id: numFimField; placeholderText: "Número final"; Layout.fillWidth: true; inputMethodHints: Qt.ImhDigitsOnly }
+            QQC2.TextArea { id: inutJustField; placeholderText: "Justificativa (mín. 15 caracteres)"; Layout.fillWidth: true; Layout.preferredHeight: Kirigami.Units.gridUnit * 3 }
         }
+    }
+
+    Connections {
+        target: notasController
+        function onErro(msg) { erroMsg.text = msg; erroMsg.visible = true }
+        function onSucesso(msg) { sucessoMsg.text = msg; sucessoMsg.visible = true }
     }
 }

@@ -76,7 +76,7 @@ def gerar_pacote_suporte(conn: sqlite3.Connection,
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
         # Informações do sistema
         info = [
-            f"kPDV — Pacote de suporte",
+            "kPDV — Pacote de suporte",
             f"Gerado em: {datetime.now().isoformat()}",
             f"Python: {sys.version}",
             f"Platform: {platform.platform()}",

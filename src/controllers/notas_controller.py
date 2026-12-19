@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QRunnable, QThreadPool, Slot, Signal
+from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot
 from PySide6.QtQml import QmlElement
 
 from src.db import database
@@ -84,6 +84,48 @@ class _InutilizarWorker(QRunnable):
             conn.close()
 
 
+class _ReenviarNotaWorker(QRunnable):
+    def __init__(self, db_path: str, nota_id: int, motor):
+        super().__init__()
+        self._db_path = db_path
+        self._nota_id = nota_id
+        self._motor = motor
+        self.signals = _NotasSignals()
+
+    def run(self):
+        from src.services.fiscal_service import StatusNota
+        conn = database.connect(self._db_path)
+        try:
+            nota = notas_repo.obter_nota(conn, self._nota_id)
+            if not nota.caminho_xml:
+                self.signals.erro.emit("Nota sem XML salvo")
+                return
+            xml_path = Path(nota.caminho_xml)
+            if not xml_path.exists():
+                self.signals.erro.emit("Arquivo XML não encontrado")
+                return
+            xml = xml_path.read_text(encoding="utf-8")
+            resultado = self._motor.transmitir_contingencia(xml)
+            if resultado.status == StatusNota.AUTORIZADA:
+                if resultado.xml:
+                    xml_path.write_text(resultado.xml, encoding="utf-8")
+                notas_repo.atualizar_autorizada(
+                    conn, self._nota_id,
+                    chave_acesso=resultado.chave_acesso or nota.chave_acesso or "",
+                    protocolo=resultado.protocolo or "",
+                    url_qrcode=resultado.url_qrcode,
+                    caminho_xml=str(xml_path),
+                )
+                self.signals.resultado.emit({"ok": True, "nota_id": self._nota_id})
+            else:
+                notas_repo.incrementar_tentativa(conn, self._nota_id)
+                self.signals.erro.emit(resultado.motivo_sefaz or "Falha no reenvio")
+        except Exception as e:  # noqa: BLE001
+            self.signals.erro.emit(str(e))
+        finally:
+            conn.close()
+
+
 @QmlElement
 class NotasController(QObject):
     notasAlteradas = Signal()
@@ -102,7 +144,7 @@ class NotasController(QObject):
     def set_motor(self, motor):
         self._motor = motor
 
-    @Slot(int)
+    @Slot(int, str)
     def cancelarNota(self, nota_id: int, justificativa: str):
         if self._conn is None or self._motor is None:
             self.erro.emit("Motor fiscal não configurado")
@@ -145,6 +187,25 @@ class NotasController(QObject):
         try:
             path = exportar_mes(self._conn, ano_mes)
             self.sucesso.emit(f"XMLs exportados para {path}")
+        except Exception as e:  # noqa: BLE001
+            self.erro.emit(str(e))
+
+    @Slot(int)
+    def reenviarNota(self, nota_id: int):
+        """Reenvia uma nota em contingência para a SEFAZ."""
+        if self._conn is None or self._motor is None:
+            self.erro.emit("Motor fiscal não configurado")
+            return
+        try:
+            nota = notas_repo.obter_nota(self._conn, nota_id)
+            if nota.status != "contingencia":
+                self.erro.emit(f"Nota está {nota.status}, não está em contingência")
+                return
+            from src import config
+            worker = _ReenviarNotaWorker(str(config.db_path()), nota_id, self._motor)
+            worker.signals.resultado.connect(lambda _: self.sucesso.emit("Nota reenviada"))
+            worker.signals.erro.connect(self.erro.emit)
+            self._threadpool.start(worker)
         except Exception as e:  # noqa: BLE001
             self.erro.emit(str(e))
 

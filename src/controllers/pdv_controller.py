@@ -151,8 +151,8 @@ class PdvController(QObject):
             from src import config
             from src.db.repos import fila_impressao as fila_repo
             from src.services import escpos_layout as lay
-            from src.services.fiscal_worker import ImpressaoWorker
             from src.services import printer_service
+            from src.services.fiscal_worker import ImpressaoWorker
 
             grupos = pedidos_repo.listar_itens_nao_impressos(self._conn, self._pedido_atual_id)
             item_ids = []
@@ -179,7 +179,6 @@ class PdvController(QObject):
                     pedidos_repo.marcar_itens_impressos(self._conn, item_ids)
 
                 # Dispara ImpressaoWorker para cada setor
-                cfg = config_repo.obter(self._conn) if False else None
                 from src.db.repos import config_emitente as config_repo
                 cfg = config_repo.obter(self._conn)
                 for g in grupos:
@@ -305,4 +304,3 @@ class PdvController(QObject):
         return self._mesa_atual_id
 
 
-from datetime import datetime
