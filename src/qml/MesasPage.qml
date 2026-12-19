@@ -8,10 +8,21 @@ Kirigami.ScrollablePage {
     id: page
     title: "Mesas"
 
+    property int mesaSelecionada: -1
+
     Kirigami.InlineMessage {
         id: erroMsg
         visible: false
         type: Kirigami.MessageType.Error
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.margins: Kirigami.Units.largeSpacing
+    }
+
+    Kirigami.InlineMessage {
+        id: sucessoMsg
+        visible: false
+        type: Kirigami.MessageType.Positive
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.margins: Kirigami.Units.largeSpacing
@@ -22,7 +33,7 @@ Kirigami.ScrollablePage {
         anchors.fill: parent
         anchors.margins: Kirigami.Units.largeSpacing
         cellWidth: width / 4
-        cellHeight: Kirigami.Units.gridUnit * 8
+        cellHeight: Kirigami.Units.gridUnit * 10
         model: mesasModel
         cacheBuffer: 200
 
@@ -78,9 +89,46 @@ Kirigami.ScrollablePage {
                     font.pixelSize: Kirigami.Units.gridUnit * 0.8
                     Layout.alignment: Qt.AlignHCenter
                 }
+
+                // Botões de ação para mesas ocupadas
+                RowLayout {
+                    visible: model.status === "ocupada"
+                    Layout.fillWidth: true
+                    spacing: Kirigami.Units.smallSpacing
+
+                    QQC2.ToolButton {
+                        icon.name: "go-jump"
+                        ToolTip.text: "Transferir para outra mesa"
+                        onClicked: {
+                            page.mesaSelecionada = model.mesaId
+                            sucessoMsg.text = "Selecione a mesa de destino"
+                            sucessoMsg.visible = true
+                        }
+                    }
+                    QQC2.ToolButton {
+                        icon.name: "edit-join"
+                        ToolTip.text: "Juntar com outra mesa"
+                        onClicked: {
+                            page.mesaSelecionada = model.mesaId
+                            sucessoMsg.text = "Selecione a mesa de destino para juntar"
+                            sucessoMsg.visible = true
+                        }
+                    }
+                }
             }
 
             onClicked: {
+                if (page.mesaSelecionada >= 0 && page.mesaSelecionada !== model.mesaId) {
+                    // Está selecionando destino
+                    if (model.status === "livre") {
+                        pdvController.transferirMesa(page.mesaSelecionada, model.mesaId)
+                        page.mesaSelecionada = -1
+                    } else {
+                        pdvController.juntarMesas(page.mesaSelecionada, model.mesaId)
+                        page.mesaSelecionada = -1
+                    }
+                    return
+                }
                 if (model.status === "livre" || model.status === "ocupada") {
                     pdvController.abrirMesa(model.mesaId)
                     applicationWindow().irPara("VendaPage.qml")
@@ -100,4 +148,14 @@ Kirigami.ScrollablePage {
             }
         }
     ]
+
+    Connections {
+        target: pdvController
+        function onErro(msg) { erroMsg.text = msg; erroMsg.visible = true }
+        function onSucesso(msg) {
+            sucessoMsg.text = msg
+            sucessoMsg.visible = true
+            mesasModel.refresh()
+        }
+    }
 }

@@ -26,6 +26,7 @@ QML_IMPORT_MAJOR_VERSION = 1
 class PdvController(QObject):
     pedidoAlterado = Signal()
     erro = Signal(str)
+    sucesso = Signal(str)
     notaEmitida = Signal(int)  # pedidoId
     pagamentoInsuficiente = Signal(int)  # restante em centavos
     mesaAlterada = Signal()
@@ -106,6 +107,34 @@ class PdvController(QObject):
             self._pedido_atual_id = pid
             self._mesa_atual_id = None
             self.pedidoAlterado.emit()
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    @Slot(int, int)
+    def transferirMesa(self, pedido_id: int, nova_mesa_id: int):
+        """Transfere um pedido aberto de uma mesa para outra."""
+        if self._conn is None:
+            return
+        try:
+            self._verificar("transferir_mesa")
+            pedidos_repo.transferir_mesa(self._conn, pedido_id, nova_mesa_id)
+            self.mesaAlterada.emit()
+            self.sucesso.emit("Mesa transferida")
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    @Slot(int, int)
+    def juntarMesas(self, mesa_origem_id: int, mesa_destino_id: int):
+        """Junta dois pedidos de mesas diferentes."""
+        if self._conn is None:
+            return
+        try:
+            self._verificar("juntar_mesas")
+            novo_id = pedidos_repo.juntar_mesas(self._conn, mesa_origem_id, mesa_destino_id)
+            self._pedido_atual_id = novo_id
+            self.mesaAlterada.emit()
+            self.pedidoAlterado.emit()
+            self.sucesso.emit("Mesas unidas")
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
 
