@@ -34,12 +34,11 @@ class _CancelarNotaWorker(QRunnable):
 
     def run(self):
         from datetime import datetime
-        from src.db.repos import config_emitente as config_repo
+
         from src import config
         conn = database.connect(self._db_path)
         try:
             nota = notas_repo.obter_nota(conn, self._nota_id)
-            cfg = config_repo.obter(conn)
 
             # Valida janela de 30 min
             from src.domain.contingencia import NotaCancelamentoInfo, pode_cancelar

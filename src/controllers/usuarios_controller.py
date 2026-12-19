@@ -9,7 +9,6 @@ from PySide6.QtQml import QmlElement
 
 from src.db.repos import auditoria as auditoria_repo
 from src.db.repos import usuarios as usuarios_repo
-from src.domain import seguranca as seg
 from src.domain.erros import RegraDeNegocioError
 
 QML_IMPORT_NAME = "KPdv"

@@ -164,10 +164,11 @@ class ConfigController(QObject):
         import platform
         import sqlite3
         import sys
-        from pathlib import Path
-        from src import config
+
         from PySide6 import __version__ as pyside_version
         from PySide6.QtCore import qVersion
+
+        from src import config
 
         info = {
             "versao_app": "0.1.0",
