@@ -295,10 +295,10 @@ Kirigami.ScrollablePage {
             }
         }
         // ─── Extrato do turno ───
+        FormCard.FormHeader { title: "Extrato do turno"; visible: caixaController.turnoAberto }
         FormCard.FormCard {
             Layout.fillWidth: true
             visible: caixaController.turnoAberto
-            title: "Extrato do turno"
 
             ListView {
                 Layout.fillWidth: true

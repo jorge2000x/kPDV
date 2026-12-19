@@ -621,7 +621,7 @@ Kirigami.Page {
     Kirigami.PromptDialog {
         id: pendenteDialog
         title: "Itens pendentes da cozinha"
-        text: "Há " + carrinhoModel.itensPendentesCozinha + " item(ns) ainda não enviado(s) à cozinha. Enviar antes de fechar?"
+        subtitle: "Há " + carrinhoModel.itensPendentesCozinha + " item(ns) ainda não enviado(s) à cozinha. Enviar antes de fechar?"
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
 
         onAccepted: {

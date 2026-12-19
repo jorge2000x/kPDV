@@ -228,10 +228,10 @@ Kirigami.ScrollablePage {
                 Layout.fillHeight: true
                 spacing: Kirigami.Units.largeSpacing
 
+                FormCard.FormHeader { title: "Pagamentos" }
                 FormCard.FormCard {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    title: "Pagamentos"
 
                     ListView {
                         id: pagList

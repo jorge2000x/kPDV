@@ -125,9 +125,9 @@ Kirigami.ScrollablePage {
         }
 
         // Auditoria de cancelamentos/descontos
+        FormCard.FormHeader { title: "Auditoria — Cancelamentos e Descontos" }
         FormCard.FormCard {
             Layout.fillWidth: true
-            title: "Auditoria — Cancelamentos e Descontos"
 
             ListView {
                 Layout.fillWidth: true
