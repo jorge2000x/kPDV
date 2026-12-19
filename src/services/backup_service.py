@@ -78,6 +78,38 @@ def rotacionar_backups(diretorio: Path, diarios: int = 7,
     return removidos
 
 
+def backup_completo(conn: sqlite3.Connection, destino_externo: Path | None = None) -> dict:
+    """Backup de ponta a ponta (fase 2, passo 9).
+
+    1. Snapshot do SQLite
+    2. Cópia de XMLs novos para destino externo (se informado)
+    3. Verificação de integridade
+    4. Rotação de backups antigos
+    Retorna dict com resultados.
+    """
+    resultado = {"backup_db": None, "xmls_copiados": 0, "integridade": False, "rotacionados": 0}
+    
+    # 1. Backup do banco
+    path = backup_db(conn)
+    resultado["backup_db"] = str(path)
+    
+    # 2. Copia XMLs para destino externo
+    if destino_externo:
+        xml_origem = config.data_dir() / "xml"
+        xml_destino = destino_externo / "xml"
+        resultado["xmls_copiados"] = copiar_xmls_novos(xml_origem, xml_destino)
+        # Copia também o DB para o destino externo
+        shutil.copy2(path, destino_externo / path.name)
+    
+    # 3. Verificação de integridade
+    resultado["integridade"] = verificar_integridade(path)
+    
+    # 4. Rotação
+    resultado["rotacionados"] = rotacionar_backups(config.backup_dir())
+    
+    return resultado
+
+
 def restaurar(arquivo: Path, data_dir: Path | None = None) -> Path:
     """Restaura um backup. Guarda o banco atual como .antes-restore antes de substituir."""
     data_dir = data_dir or config.data_dir()

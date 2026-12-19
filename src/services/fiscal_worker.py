@@ -353,6 +353,20 @@ class ReenviarContingenciaWorker(QRunnable):
                     continue
                 xml = xml_path.read_text(encoding="utf-8")
                 resultado = self._motor.transmitir_contingencia(xml)
+                # Fase 2, passo 6: cStat 204 (duplicidade) → consultar e sincronizar
+                if resultado.codigo_status_sefaz == "204":
+                    consulta = self._motor.consultar(nota.chave_acesso or "")
+                    if consulta.status == StatusNota.AUTORIZADA:
+                        notas_repo.atualizar_autorizada(
+                            conn, nota.id,
+                            chave_acesso=nota.chave_acesso or "",
+                            protocolo=consulta.protocolo or "",
+                            url_qrcode=consulta.url_qrcode,
+                            caminho_xml=str(xml_path),
+                            autorizada_em=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                        )
+                        logger.info(f"Nota {nota.id} já autorizada (204) — sincronizada")
+                        continue
                 if resultado.status == StatusNota.AUTORIZADA:
                     # Atualiza o arquivo XML com o XML autorizado/protocolado
                     if resultado.xml:
@@ -661,3 +675,42 @@ class ReconciliarPendentesWorker(QRunnable):
             self.signals.resultado.emit({"reconciliadas": reconciliadas})
         finally:
             conn.close()
+
+
+class ImpressaoWorkerMulti(QRunnable):
+    """Processa múltiplos destinos que compartilham a mesma impressora física.
+
+    Fase 2, passo 2: um worker por impressora física (chave tipo+endereço),
+    processando todos os destinos que a utilizam em sequência.
+    """
+
+    def __init__(self, db_path: str, destinos: list[str],
+                 transporte: printer_service.Transporte, chave: str):
+        super().__init__()
+        self._db_path = db_path
+        self._destinos = destinos
+        self._transporte = transporte
+        self._chave = chave
+        self.signals = _WorkerSignals()
+
+    @Slot()
+    def run(self):
+        conn = database.connect(self._db_path)
+        try:
+            fila_repo.recuperar_enviando(conn)
+            for destino in self._destinos:
+                jobs = fila_repo.jobs_prontos(conn, destino, limite=10)
+                for job in jobs:
+                    if not fila_repo.reservar_job(conn, job.id):
+                        continue
+                    try:
+                        self._transporte.enviar(job.conteudo_escpos)
+                        fila_repo.marcar_impresso(conn, job.id)
+                        logger.info(f"Impresso job {job.id} em {destino} (via {self._chave})")
+                    except printer_service.ErroImpressao as e:
+                        fila_repo.registrar_erro(conn, job.id, str(e))
+                        logger.warning(f"Falha ao imprimir job {job.id}: {e}")
+                        self.signals.erro.emit(str(e))
+        finally:
+            conn.close()
+        self.signals.resultado.emit({"chave": self._chave, "ok": True})

@@ -233,25 +233,43 @@ def main() -> int:
     contingencia_timer.timeout.connect(reenviar_contingencia)
     contingencia_timer.start()
 
-    # Timer de fila de impressão (15s)
+    # Timer de fila de impressão (15s) — Fase 2, passo 2: um worker por impressora física
     from src.db.repos import config_emitente as config_repo
     from src.services import printer_service
-    from src.services.fiscal_worker import ImpressaoWorker
+    from src.services.fiscal_worker import ImpressaoWorkerMulti
+    _workers_impressao_ativos: dict[str, bool] = {}  # chave -> ativo
     impressao_timer = QTimer()
     impressao_timer.setInterval(15 * 1000)  # 15s
     def processar_fila_impressao():
         try:
             cfg = config_repo.obter(conn)
-            for destino, (tipo, address) in {
+            # Mapeia destino -> (tipo, endereço) e agrupa por impressora física
+            destinos = {
                 "caixa": (cfg.impressora_caixa_tipo, cfg.impressora_caixa_destino),
                 "cozinha": (cfg.impressora_cozinha_tipo, cfg.impressora_cozinha_destino),
                 "bar": (cfg.impressora_cozinha_tipo, cfg.impressora_cozinha_destino),
-            }.items():
+            }
+            # Grupo por chave tipo+endereço (mesma impressora física)
+            por_impressora: dict[str, list[str]] = {}
+            for destino, (tipo, address) in destinos.items():
                 if not address:
                     continue
+                chave = f"{tipo}://{address}"
+                por_impressora.setdefault(chave, []).append(destino)
+            
+            from PySide6.QtCore import QThreadPool
+            for chave, dests in por_impressora.items():
+                if _workers_impressao_ativos.get(chave):
+                    continue  # worker já rodando nesta impressora
+                tipo, address = destinos[dests[0]]
+                _workers_impressao_ativos[chave] = True
                 transporte = printer_service.transporte_por_config(tipo, address)
-                worker = ImpressaoWorker(str(config.db_path()), destino, transporte)
-                from PySide6.QtCore import QThreadPool
+                # Processa todos os destinos que compartilham a impressora
+                worker = ImpressaoWorkerMulti(str(config.db_path()), dests, transporte, chave)
+                def _on_done(_, k=chave):
+                    _workers_impressao_ativos[k] = False
+                worker.signals.resultado.connect(_on_done)
+                worker.signals.erro.connect(lambda _: _on_done(None))
                 QThreadPool.globalInstance().start(worker)
         except Exception as e:  # noqa: BLE001 — timer não pode crashar o app
             import logging

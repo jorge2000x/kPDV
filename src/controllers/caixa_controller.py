@@ -411,16 +411,21 @@ class CaixaController(QObject):
             self.erro.emit(str(e))
 
     def _fazer_backup_automatico(self):
-        """Faz backup automático do banco ao fechar turno."""
+        """Faz backup completo ao fechar turno (fase 2, passo 9)."""
         try:
             from src import config
             from src.services import backup_service
             conn_backup = __import__("sqlite3").connect(config.db_path())
-            path = backup_service.backup_db(conn_backup)
+            resultado = backup_service.backup_completo(conn_backup)
             conn_backup.close()
-            if backup_service.verificar_integridade(path):
+            if resultado["integridade"]:
                 import logging
-                logging.getLogger("kpdv").info(f"Backup automático OK: {path}")
+                logging.getLogger("kpdv").info(
+                    f"Backup completo OK: {resultado['backup_db']}"
+                )
+            else:
+                import logging
+                logging.getLogger("kpdv").warning("Backup com integridade inválida!")
         except Exception as e:  # noqa: BLE001
             import logging
             logging.getLogger("kpdv").warning(f"Falha no backup automático: {e}")

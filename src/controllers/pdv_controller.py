@@ -805,3 +805,11 @@ class PdvController(QObject):
         return turno is not None
 
 
+
+    @Property(int, notify=contextoAlterado)
+    def impressaoPendentes(self) -> int:
+        """Numero de jobs pendentes na fila de impressao (fase 2, passo 4)."""
+        if self._conn is None:
+            return 0
+        from src.db.repos import fila_impressao as fila_repo
+        return fila_repo.contar_pendentes(self._conn)

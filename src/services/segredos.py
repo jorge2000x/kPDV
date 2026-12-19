@@ -86,3 +86,13 @@ def salvar_senha_certificado(senha: str) -> str:
 def obter_senha_certificado(marcador: str | None) -> str | None:
     """Obtém senha do certificado a partir do marcador do banco."""
     return obter_segredo_com_fallback(marcador)
+
+
+def salvar_csc_token(token: str) -> str:
+    """Salva CSC token. Retorna marcador para o banco."""
+    return salvar_segredo_com_fallback("csc_token", token)
+
+
+def obter_csc_token(marcador: str | None) -> str | None:
+    """Obtém CSC token a partir do marcador do banco."""
+    return obter_segredo_com_fallback(marcador)

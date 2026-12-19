@@ -126,9 +126,12 @@ class ConfigController(QObject):
             return
         try:
             self._exigir_permissao("config_fiscal", "CSC")
+            from src.services import segredos
             cfg = config_repo.obter(self._conn)
             cfg.csc_id = csc_id
-            cfg.csc_token = csc_token
+            # Fase 2, passo 10: salva token no keyring/arquivo, marcador no banco
+            marcador = segredos.salvar_segredo_com_fallback("csc_token", csc_token)
+            cfg.csc_token = marcador
             config_repo.salvar(self._conn, cfg)
             self.carregar()
             self.sucesso.emit("CSC salvo")

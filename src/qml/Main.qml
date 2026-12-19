@@ -70,6 +70,25 @@ Kirigami.ApplicationWindow {
 
             Item { Layout.fillWidth: true }
 
+            // Contador de impressão pendente (fase 2, passo 4)
+            Kirigami.Icon {
+                source: pdvController.impressaoPendentes > 0 ? "document-print" : "document-print"
+                width: Kirigami.Units.iconSizes.small
+                height: Kirigami.Units.iconSizes.small
+                visible: pdvController.impressaoPendentes > 0
+                opacity: pdvController.impressaoPendentes > 0 ? 1.0 : 0.3
+            }
+
+            QQC2.Label {
+                text: pdvController.impressaoPendentes > 0 
+                    ? "Impressão: " + pdvController.impressaoPendentes + " pendente(s)" 
+                    : ""
+                color: pdvController.impressaoPendentes > 0 
+                    ? Kirigami.Theme.warningTextColor 
+                    : Kirigami.Theme.disabledTextColor
+                visible: pdvController.impressaoPendentes > 0
+            }
+
             QQC2.Label {
                 text: "SEFAZ: verificar"
                 color: Kirigami.Theme.disabledTextColor

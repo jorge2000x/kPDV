@@ -42,6 +42,26 @@ class NotasModel(QAbstractListModel):
     def count(self) -> int:
         return len(self._notas)
 
+    @Property(int, notify=numerosContingenciaChanged)
+    def contingenciaVencendo(self) -> int:
+        """Notas em contingência próximas do prazo de transmissão (fase 2, passo 7)."""
+        from datetime import datetime
+
+        from src.domain.contingencia import prazo_contingencia_vencendo
+        agora = datetime.now()
+        count = 0
+        for n in self._notas:
+            if n.status != "contingencia" or not n.emitida_em:
+                continue
+            try:
+                emitida = datetime.fromisoformat(n.emitida_em)
+                nivel = prazo_contingencia_vencendo(emitida, agora)
+                if nivel in ("alerta", "vencido"):
+                    count += 1
+            except (ValueError, TypeError):
+                pass
+        return count
+
     # ---------- Propriedades QML ----------
 
     @Property(int, notify=numerosContingenciaChanged)

@@ -144,6 +144,20 @@ class _ReenviarNotaWorker(QRunnable):
                 return
             xml = xml_path.read_text(encoding="utf-8")
             resultado = self._motor.transmitir_contingencia(xml)
+            # Fase 2, passo 6: cStat 204 (duplicidade) → consultar e sincronizar
+            if resultado.codigo_status_sefaz == "204":
+                consulta = self._motor.consultar(nota.chave_acesso or "")
+                if consulta.status == StatusNota.AUTORIZADA:
+                    notas_repo.atualizar_autorizada(
+                        conn, self._nota_id,
+                        chave_acesso=nota.chave_acesso or "",
+                        protocolo=consulta.protocolo or "",
+                        url_qrcode=consulta.url_qrcode,
+                        caminho_xml=str(xml_path),
+                        autorizada_em=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                    )
+                    self.signals.resultado.emit({"ok": True, "nota_id": self._nota_id})
+                    return
             if resultado.status == StatusNota.AUTORIZADA:
                 if resultado.xml:
                     xml_path.write_text(resultado.xml, encoding="utf-8")
@@ -337,3 +351,17 @@ class NotasController(QObject):
             self.sucesso.emit("DANFE enfileirado para impressão")
         except Exception as e:  # noqa: BLE001
             self.erro.emit(str(e))
+
+    @Slot(int, int, result="QVariant")
+    def detectarBuracos(self, serie: int, ambiente: int) -> list:
+        """Detecta faixas de numeração ausentes (fase 2, passo 8)."""
+        if self._conn is None:
+            return []
+        from src.domain.contingencia import detectar_buracos
+        rows = self._conn.execute(
+            "SELECT numero FROM notas_fiscais WHERE serie = ? AND ambiente = ? AND status != 'inutilizada'",
+            (serie, ambiente),
+        ).fetchall()
+        numeros = [r["numero"] for r in rows]
+        buracos = detectar_buracos(numeros, serie, ambiente)
+        return [{"inicial": b[0], "final": b[1]} for b in buracos]
