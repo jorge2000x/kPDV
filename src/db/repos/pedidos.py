@@ -414,8 +414,6 @@ def juntar_mesas(conn: sqlite3.Connection, mesa_origem_id: int, mesa_destino_id:
         )
         # Libera a mesa origem
         mesas_repo.atualizar_status(conn, mesa_origem_id, "livre")
-        # Recalcula o pedido destino
-        recalcular(conn, pedido_destino["id"])
         # Grava histórico de junção
         conn.execute(
             """INSERT INTO pedidos_transferencias
@@ -432,7 +430,9 @@ def juntar_mesas(conn: sqlite3.Connection, mesa_origem_id: int, mesa_destino_id:
                 conn, usuario_id, "juntar_mesas",
                 f"origem={pedido_origem['id']} destino={pedido_destino['id']}",
             )
-        return {
+    # Recalcula FORA da transação (recalcular abre sua própria transação)
+    recalcular(conn, pedido_destino["id"])
+    return {
             "pedido_destino_id": pedido_destino["id"],
             "mesa_origem_numero": mesa_origem.numero,
             "mesa_destino_numero": mesa_destino.numero,
@@ -472,9 +472,6 @@ def transferir_item(conn: sqlite3.Connection, item_id: int, pedido_destino_id: i
             "UPDATE itens_pedido_adicionais SET item_id = ? WHERE item_id = ?",
             (item_id, item_id),  # No-op, mas mantém referência
         )
-        # Recalcula ambos os pedidos
-        recalcular(conn, pedido_origem_id)
-        recalcular(conn, pedido_destino_id)
         # Grava histórico
         conn.execute(
             """INSERT INTO pedidos_transferencias
@@ -488,6 +485,9 @@ def transferir_item(conn: sqlite3.Connection, item_id: int, pedido_destino_id: i
                 conn, usuario_id, "transferir_item",
                 f"item={item_id} origem={pedido_origem_id} destino={pedido_destino_id}",
             )
+    # Recalcula FORA da transação
+    recalcular(conn, pedido_origem_id)
+    recalcular(conn, pedido_destino_id)
 
 
 def cancelar_item_pos_envio(conn: sqlite3.Connection, item_id: int,
@@ -518,15 +518,15 @@ def cancelar_item_pos_envio(conn: sqlite3.Connection, item_id: int,
                WHERE id = ?""",
             (motivo, usuario_id, item_id),
         )
-        # Recalcula o pedido
-        recalcular(conn, item["pedido_id"])
         # Auditoria
         from src.db.repos import auditoria as auditoria_repo
         auditoria_repo.registrar(
             conn, usuario_id, "cancelar_item_pos_envio",
             f"item={item_id} motivo={motivo}",
         )
-        return {
+    # Recalcula FORA da transação
+    recalcular(conn, item["pedido_id"])
+    return {
             "item_id": item_id,
             "pedido_id": item["pedido_id"],
             "produto_nome": item["produto_nome"],
