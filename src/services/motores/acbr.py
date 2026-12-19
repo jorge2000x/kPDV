@@ -420,6 +420,7 @@ class AcbrMotor:
 
     def _ler_xml_gerado(self, payload: dict) -> str | None:
         """Lê o XML gerado pela ACBrLib do diretório de salvamento."""
+        import logging
         try:
             from src import config
             numero = payload.get("numero", 0)
@@ -428,6 +429,6 @@ class AcbrMotor:
             xml_path = xml_dir / f"nfe-{serie}-{numero}.xml"
             if xml_path.exists():
                 return xml_path.read_text(encoding="utf-8")
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as e:  # noqa: BLE001
+            logging.getLogger("kpdv").debug(f"Falha ao ler XML gerado: {e}")
         return None
