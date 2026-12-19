@@ -64,7 +64,7 @@ Kirigami.Page {
                         QQC2.Label { text: modelData.nome; font.bold: true }
                         QQC2.Label {
                             text: modelData.login + "  |  " + modelData.papel + (modelData.ativo ? "" : "  |  INATIVO")
-                            font: Kirigami.Theme.smallFont
+                            font.pixelSize: Kirigami.Theme.smallFont.pixelSize
                             color: modelData.ativo ? Kirigami.Theme.textColor : Kirigami.Theme.disabledTextColor
                         }
                     }

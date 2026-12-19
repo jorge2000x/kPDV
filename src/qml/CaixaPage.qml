@@ -142,10 +142,10 @@ Kirigami.ScrollablePage {
         }
 
         // ─── Ações rápidas ───
+        FormCard.FormHeader { title: "Movimentações"; visible: caixaController.turnoAberto }
         FormCard.FormCard {
             Layout.fillWidth: true
             visible: caixaController.turnoAberto
-            title: "Movimentações"
 
             RowLayout {
                 Layout.fillWidth: true

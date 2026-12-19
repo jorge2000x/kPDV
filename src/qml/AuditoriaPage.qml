@@ -40,7 +40,7 @@ Kirigami.Page {
                         QQC2.Label {
                             text: model.criadoEm
                             color: Kirigami.Theme.disabledTextColor
-                            font: Kirigami.Theme.smallFont
+                            font.pixelSize: Kirigami.Theme.smallFont.pixelSize
                         }
                     }
                     QQC2.Label {

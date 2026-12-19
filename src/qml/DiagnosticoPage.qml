@@ -64,9 +64,9 @@ Kirigami.ScrollablePage {
         }
 
         // Últimas linhas do log
+        FormCard.FormHeader { title: "Últimas linhas do log" }
         FormCard.FormCard {
             Layout.fillWidth: true
-            title: "Últimas linhas do log"
 
             ListView {
                 id: logList
@@ -78,7 +78,7 @@ Kirigami.ScrollablePage {
                 delegate: QQC2.Label {
                     text: modelData
                     font.family: "monospace"
-                    font: Kirigami.Theme.smallFont
+                    font.pixelSize: Kirigami.Theme.smallFont.pixelSize
                     wrapMode: Text.WordWrap
                 }
             }

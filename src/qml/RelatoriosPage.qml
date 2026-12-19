@@ -89,9 +89,9 @@ Kirigami.ScrollablePage {
         }
 
         // Vendas por forma de pagamento
+        FormCard.FormHeader { title: "Vendas por Forma de Pagamento" }
         FormCard.FormCard {
             Layout.fillWidth: true
-            title: "Vendas por Forma de Pagamento"
 
             ListView {
                 Layout.fillWidth: true

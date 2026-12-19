@@ -161,7 +161,7 @@ Kirigami.Page {
                                     QQC2.Label {
                                         text: model.ativo ? "" : "Inativo"
                                         color: Kirigami.Theme.negativeTextColor
-                                        font: Kirigami.Theme.smallFont
+                                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize
                                         visible: !model.ativo
                                     }
                                 }
@@ -393,7 +393,7 @@ Kirigami.Page {
                                 QQC2.Label { text: modelData.nome; font.bold: true }
                                 QQC2.Label {
                                     text: modelData.tipo + "  |  " + modelData.cpf_cnpj
-                                    font: Kirigami.Theme.smallFont
+                                    font.pixelSize: Kirigami.Theme.smallFont.pixelSize
                                     color: Kirigami.Theme.disabledTextColor
                                 }
                             }

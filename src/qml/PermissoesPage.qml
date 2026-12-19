@@ -72,7 +72,7 @@ Kirigami.Page {
                         QQC2.Label { text: cardItem.perm.chave; font.bold: true }
                         QQC2.Label {
                             text: cardItem.perm.descricao
-                            font: Kirigami.Theme.smallFont
+                            font.pixelSize: Kirigami.Theme.smallFont.pixelSize
                             color: Kirigami.Theme.disabledTextColor
                         }
                     }

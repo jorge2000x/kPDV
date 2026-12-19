@@ -47,12 +47,14 @@ Kirigami.Page {
             type: Kirigami.MessageType.Warning
             text: notasModel.numerosContingencia + " nota(s) em contingência — transmissão pendente"
             Layout.fillWidth: true
-            icon: Kirigami.Icon { source: "data-warning" }
-            actions: QQC2.Button {
-                text: "Transmitir todas"
-                icon.name: "network-transmit-receive"
-                onClicked: notasModel.transmitirContingencia()
-            }
+            icon.name: "data-warning"
+            actions: [
+                Kirigami.Action {
+                    text: "Transmitir todas"
+                    icon.name: "network-transmit-receive"
+                    onTriggered: notasModel.transmitirContingencia()
+                }
+            ]
         }
         Kirigami.InlineMessage {
             id: erroMsg

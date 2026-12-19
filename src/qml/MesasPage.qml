@@ -139,7 +139,7 @@ Kirigami.Page {
                     QQC2.Label {
                         visible: model.comandas > 1
                         text: model.comandas + " comandas"
-                        font: Kirigami.Theme.smallFont
+                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize
                         font.bold: true
                         Layout.alignment: Qt.AlignHCenter
                     }

@@ -102,7 +102,7 @@ Kirigami.Dialog {
         root.produtoSalvo(dados)
     }
 
-    ScrollView {
+    QQC2.ScrollView {
         anchors.fill: parent
         clip: true
 

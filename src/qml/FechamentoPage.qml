@@ -190,9 +190,9 @@ Kirigami.ScrollablePage {
                     }
                 }
 
+                FormCard.FormHeader { title: "Consumidor" }
                 FormCard.FormCard {
                     Layout.fillWidth: true
-                    title: "Consumidor"
 
                     RowLayout {
                         Layout.fillWidth: true

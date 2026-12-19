@@ -47,7 +47,7 @@ Kirigami.Page {
             type: Kirigami.MessageType.Warning
             text: abaixoMinimo.length + " insumo(s) abaixo do estoque mínimo"
             Layout.fillWidth: true
-            icon: Kirigami.Icon { source: "data-warning" }
+            icon.name: "data-warning"
         }
         Kirigami.InlineMessage {
             id: erroMsg
