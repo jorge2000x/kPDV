@@ -16,7 +16,7 @@ Kirigami.ScrollablePage {
         anchors.margins: Kirigami.Units.largeSpacing
         spacing: Kirigami.Units.largeSpacing
 
-        Label {
+        QQC2.Label {
             text: "Gerenciar usuários do sistema"
             font.bold: true
             font.pixelSize: Kirigami.Units.gridUnit * 1.2
@@ -35,8 +35,8 @@ Kirigami.ScrollablePage {
                 contentItem: RowLayout {
                     ColumnLayout {
                         Layout.fillWidth: true
-                        Label { text: model.nome; font.bold: true }
-                        Label { text: model.login + "  |  " + model.papel }
+                        QQC2.Label { text: model.nome; font.bold: true }
+                        QQC2.Label { text: model.login + "  |  " + model.papel }
                     }
                     QQC2.ToolButton {
                         icon.name: model.ativo ? "edit-delete" : "edit-undo"

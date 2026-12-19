@@ -26,6 +26,19 @@ class CaixaController(QObject):
         self._conn = conn
         self._turno_atual_id: int | None = None
         self._resumo: dict = {}
+        self._usuario_atual_id: int | None = None
+        self._papel_atual: str = "garcom"
+
+    def set_usuario(self, usuario_id: int, papel: str):
+        self._usuario_atual_id = usuario_id
+        self._papel_atual = papel
+
+    def _verificar(self, acao: str):
+        from src.domain import seguranca as seg
+        from src.db.repos import auditoria as auditoria_repo
+        seg.exigir_papel(acao, self._papel_atual)
+        if self._conn is not None and self._usuario_atual_id is not None:
+            auditoria_repo.registrar(self._conn, self._usuario_atual_id, acao)
 
     def set_connection(self, conn: sqlite3.Connection):
         self._conn = conn
@@ -62,7 +75,8 @@ class CaixaController(QObject):
         if self._conn is None:
             return
         try:
-            tid = caixa_repo.abrir_turno(self._conn, usuario_id, valor_inicial)
+            self._verificar("abrir_caixa")
+            tid = caixa_repo.abrir_turno(self._conn, self._usuario_atual_id or usuario_id, valor_inicial)
             self._turno_atual_id = tid
             self._atualizar_resumo(tid)
             self.turnoAlterado.emit()
@@ -74,6 +88,7 @@ class CaixaController(QObject):
         if self._conn is None:
             return
         try:
+            self._verificar("sangria")
             caixa_repo.registrar_movimento(self._conn, turno_id, "sangria", valor, motivo)
             self._atualizar_resumo(turno_id)
         except RegraDeNegocioError as e:
@@ -84,6 +99,7 @@ class CaixaController(QObject):
         if self._conn is None:
             return
         try:
+            self._verificar("sangria")  # suprimento usa mesma permissão
             caixa_repo.registrar_movimento(self._conn, turno_id, "suprimento", valor, motivo)
             self._atualizar_resumo(turno_id)
         except RegraDeNegocioError as e:
@@ -94,8 +110,9 @@ class CaixaController(QObject):
         if self._conn is None:
             return
         try:
+            self._verificar("fechar_caixa")
             caixa_repo.fechar_turno(
-                self._conn, turno_id, usuario_id, valor_contado, observacao or None
+                self._conn, turno_id, self._usuario_atual_id or usuario_id, valor_contado, observacao or None
             )
             self._turno_atual_id = None
             self._resumo = {}

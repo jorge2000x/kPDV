@@ -13,9 +13,9 @@ from pathlib import Path
 # Precisa estar definido ANTES de criar a aplicação/engine.
 os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "org.kde.desktop")
 
-from PySide6.QtCore import QUrl
-from PySide6.QtQml import QQmlApplicationEngine
-from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QUrl, QTimer  # noqa: E402
+from PySide6.QtQml import QQmlApplicationEngine  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402  (qqc2-desktop-style exige QApplication)
 
 from src import (  # noqa: F401  (importar registra os @QmlElement)
     config,
@@ -25,6 +25,13 @@ from src import (  # noqa: F401  (importar registra os @QmlElement)
 from src.db import database
 
 QML_DIR = Path(__file__).parent / "qml"
+
+# Fallback de import path QML do sistema
+QML_SYSTEM_PATHS = [
+    "/usr/lib/qt6/qml",
+    "/usr/lib64/qt6/qml",
+    "/usr/lib/x86_64-linux-gnu/qt6/qml",
+]
 
 
 def main() -> int:
@@ -37,9 +44,15 @@ def main() -> int:
     app.setOrganizationName("kPDV")
 
     engine = QQmlApplicationEngine()
+    # Import paths QML: env var ou fallback automático
     extra_qml = os.environ.get("KPDV_QML_IMPORT_PATH")
     if extra_qml:
         engine.addImportPath(extra_qml)
+    else:
+        for path in QML_SYSTEM_PATHS:
+            if Path(path).exists():
+                engine.addImportPath(path)
+                break
 
     # Instanciar controllers e models
     from src.controllers.auth_controller import AuthController
@@ -48,6 +61,7 @@ def main() -> int:
     from src.controllers.pdv_controller import PdvController
     from src.models.carrinho_model import CarrinhoModel
     from src.models.mesas_model import MesasModel
+    from src.models.notas_model import NotasModel
     from src.models.produtos_model import ProdutosModel
 
     auth = AuthController(conn)
@@ -57,8 +71,9 @@ def main() -> int:
     produtos_model = ProdutosModel(conn)
     mesas_model = MesasModel(conn)
     carrinho_model = CarrinhoModel(conn)
+    notas_model = NotasModel(conn)
 
-    # Motor fiscal (PyNFe como fallback se ACBrLib não disponível)
+    # Motor fiscal (ACBrLib se disponível, senão dummy)
     motor = None
     try:
         from src.services.motores.acbr import AcbrMotor
@@ -69,12 +84,11 @@ def main() -> int:
     except (OSError, ImportError):
         pass
     if motor is None:
-        # Fallback: motor dummy que retorna erro de rede (contingência)
         from src.services.fiscal_service import MotorFiscal, ResultadoFiscal, StatusNota
         class MotorDummy(MotorFiscal):
             def emitir(self, payload, *, contingencia=False):
                 return ResultadoFiscal(status=StatusNota.CONTINGENCIA, erro_de_rede=True,
-                                       motivo_sefaz="Motor fiscal não configurado")
+                                       motivo_sefaz="Motor fiscal não configurado — instale ACBrLib")
             def transmitir_contingencia(self, xml):
                 return ResultadoFiscal(status=StatusNota.REJEITADA, motivo_sefaz="Não configurado")
             def cancelar(self, chave, protocolo, justificativa):
@@ -85,22 +99,23 @@ def main() -> int:
                 return ResultadoFiscal(status=StatusNota.REJEITADA, erro_de_rede=True)
         motor = MotorDummy()
     pdv.set_motor(motor)
+    config_ctrl.set_motor(motor)
 
-    # Conecta autenticação aos controllers
+    # Propagação de usuário para controllers
     def on_usuario_alterado():
         user = auth.usuarioAtual
         if user:
             pdv.set_usuario(user["id"], user["papel"])
+            caixa.set_usuario(user["id"], user["papel"])
         else:
             pdv.set_usuario(0, "garcom")
+            caixa.set_usuario(0, "garcom")
     auth.usuarioAlterado.connect(on_usuario_alterado)
 
-    # Backup agendado diário (04:00) — plano 13
-    from PySide6.QtCore import QTimer
-
+    # Timer de backup diário (24h)
     from src.services import backup_service
     backup_timer = QTimer()
-    backup_timer.setInterval(24 * 60 * 60 * 1000)  # 24h
+    backup_timer.setInterval(24 * 60 * 60 * 1000)
     def fazer_backup_diario():
         try:
             conn_backup = database.connect(config.db_path())
@@ -115,9 +130,44 @@ def main() -> int:
     backup_timer.timeout.connect(fazer_backup_diario)
     backup_timer.start()
 
-    # Injeta motor no ConfigController para testes
-    config_ctrl.set_motor(motor)
+    # Timer de reenvio de contingência (5 min)
+    from src.services.fiscal_worker import ReenviarContingenciaWorker
+    contingencia_timer = QTimer()
+    contingencia_timer.setInterval(5 * 60 * 1000)  # 5 min
+    def reenviar_contingencia():
+        if motor is not None and not isinstance(motor, type(None)):
+            from PySide6.QtCore import QThreadPool
+            worker = ReenviarContingenciaWorker(str(config.db_path()), motor)
+            QThreadPool.globalInstance().start(worker)
+    contingencia_timer.timeout.connect(reenviar_contingencia)
+    contingencia_timer.start()
 
+    # Timer de fila de impressão (15s)
+    from src.services.fiscal_worker import ImpressaoWorker
+    from src.services import printer_service
+    from src.db.repos import config_emitente as config_repo
+    impressao_timer = QTimer()
+    impressao_timer.setInterval(15 * 1000)  # 15s
+    def processar_fila_impressao():
+        try:
+            cfg = config_repo.obter(conn)
+            for destino, (tipo, address) in {
+                "caixa": (cfg.impressora_caixa_tipo, cfg.impressora_caixa_destino),
+                "cozinha": (cfg.impressora_cozinha_tipo, cfg.impressora_cozinha_destino),
+                "bar": (cfg.impressora_cozinha_tipo, cfg.impressora_cozinha_destino),
+            }.items():
+                if not address:
+                    continue
+                transporte = printer_service.transporte_por_config(tipo, address)
+                worker = ImpressaoWorker(str(config.db_path()), destino, transporte)
+                from PySide6.QtCore import QThreadPool
+                QThreadPool.globalInstance().start(worker)
+        except Exception:
+            pass
+    impressao_timer.timeout.connect(processar_fila_impressao)
+    impressao_timer.start()
+
+    # Injeta no contexto QML
     ctx = engine.rootContext()
     ctx.setContextProperty("authController", auth)
     ctx.setContextProperty("pdvController", pdv)
@@ -126,6 +176,7 @@ def main() -> int:
     ctx.setContextProperty("produtosModel", produtos_model)
     ctx.setContextProperty("mesasModel", mesas_model)
     ctx.setContextProperty("carrinhoModel", carrinho_model)
+    ctx.setContextProperty("notasModel", notas_model)
 
     # Começa na tela de login
     engine.load(QUrl.fromLocalFile(str(QML_DIR / "LoginPage.qml")))

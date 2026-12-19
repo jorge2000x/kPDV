@@ -56,7 +56,7 @@ Kirigami.ScrollablePage {
                     ColumnLayout {
                         Layout.fillWidth: true
                         RowLayout {
-                            Label {
+                            QQC2.Label {
                                 text: "NFC-e nº " + model.numero + " / série " + model.serie
                                 font.bold: true
                             }
@@ -73,19 +73,19 @@ Kirigami.ScrollablePage {
                                     default: return Kirigami.Theme.backgroundColor
                                     }
                                 }
-                                Label {
+                                QQC2.Label {
                                     anchors.centerIn: parent
                                     text: model.status
                                     font.pixelSize: Kirigami.Units.gridUnit * 0.7
                                 }
                             }
                         }
-                        Label {
+                        QQC2.Label {
                             text: "Ped #" + model.pedidoId + "  |  " + model.emitidaEm
                             font.pixelSize: Kirigami.Units.gridUnit * 0.8
                             color: Kirigami.Theme.disabledTextColor
                         }
-                        Label {
+                        QQC2.Label {
                             visible: model.status === "contingencia"
                             text: "⚠ Pendente de transmissão"
                             color: Kirigami.Theme.warningTextColor
@@ -153,7 +153,7 @@ Kirigami.ScrollablePage {
         }
 
         ColumnLayout {
-            Label { text: "Justificativa (15–255 caracteres):" }
+            QQC2.Label { text: "Justificativa (15–255 caracteres):" }
             QQC2.TextArea {
                 id:justificativaField
                 placeholderText: "Motivo do cancelamento..."

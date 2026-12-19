@@ -36,14 +36,14 @@ Kirigami.ScrollablePage {
             contentItem: ColumnLayout {
                 spacing: Kirigami.Units.smallSpacing
 
-                Label {
+                QQC2.Label {
                     text: "Mesa " + model.numero
                     font.bold: true
                     font.pixelSize: Kirigami.Units.gridUnit * 1.5
                     Layout.alignment: Qt.AlignHCenter
                 }
 
-                Label {
+                QQC2.Label {
                     text: model.identificacao
                     font.pixelSize: Kirigami.Units.gridUnit
                     Layout.alignment: Qt.AlignHCenter
@@ -63,19 +63,19 @@ Kirigami.ScrollablePage {
                     radius: Kirigami.Units.smallSpacing
                 }
 
-                Label {
+                QQC2.Label {
                     text: model.status.charAt(0).toUpperCase() + model.status.slice(1)
                     Layout.alignment: Qt.AlignHCenter
                 }
 
-                Label {
+                QQC2.Label {
                     visible: model.status !== "livre"
                     text: model.totalTexto
                     font.bold: true
                     Layout.alignment: Qt.AlignHCenter
                 }
 
-                Label {
+                QQC2.Label {
                     visible: model.abertaDesde !== ""
                     text: model.itens + " item(s)"
                     font.pixelSize: Kirigami.Units.gridUnit * 0.8
@@ -87,7 +87,7 @@ Kirigami.ScrollablePage {
                 if (model.status === "livre" || model.status === "ocupada") {
                     if (page.pdvController) {
                         page.pdvController.abrirMesa(model.mesaId)
-                        page.parent.irPara("VendaPage.qml")
+                        applicationWindow().irPara("VendaPage.qml")
                     }
                 }
             }
@@ -102,7 +102,7 @@ Kirigami.ScrollablePage {
             onTriggered: {
                 if (page.pdvController) {
                     page.pdvController.novaVendaBalcao()
-                    page.parent.irPara("VendaPage.qml")
+                    applicationWindow().irPara("VendaPage.qml")
                 }
             }
         }

@@ -15,7 +15,7 @@ Kirigami.ScrollablePage {
 
     function fecharEEmitir() {
         // Delegação para a FechamentoPage
-        page.parent.irPara("FechamentoPage.qml")
+        applicationWindow().irPara("FechamentoPage.qml")
     }
 
     Kirigami.InlineMessage {
@@ -72,13 +72,13 @@ Kirigami.ScrollablePage {
                     height: productGrid.cellHeight - Kirigami.Units.smallSpacing
 
                     contentItem: ColumnLayout {
-                        Label {
+                        QQC2.Label {
                             text: model.nome
                             elide: Text.ElideRight
                             Layout.fillWidth: true
                             Layout.alignment: Qt.AlignHCenter
                         }
-                        Label {
+                        QQC2.Label {
                             text: model.precoTexto
                             font.bold: true
                             Layout.alignment: Qt.AlignHCenter
@@ -100,7 +100,7 @@ Kirigami.ScrollablePage {
             Layout.fillHeight: true
             spacing: Kirigami.Units.smallSpacing
 
-            Label {
+            QQC2.Label {
                 text: "Comanda"
                 font.bold: true
                 font.pixelSize: Kirigami.Units.gridUnit * 1.2
@@ -119,19 +119,19 @@ Kirigami.ScrollablePage {
                     contentItem: RowLayout {
                         ColumnLayout {
                             Layout.fillWidth: true
-                            Label { text: model.nome; elide: Text.ElideRight; Layout.fillWidth: true }
-                            Label {
+                            QQC2.Label { text: model.nome; elide: Text.ElideRight; Layout.fillWidth: true }
+                            QQC2.Label {
                                 text: model.qtd + "x " + model.precoUnitTexto
                                 font.pixelSize: Kirigami.Units.gridUnit * 0.8
                             }
-                            Label {
+                            QQC2.Label {
                                 visible: model.observacao !== ""
                                 text: "Obs: " + model.observacao
                                 font.pixelSize: Kirigami.Units.gridUnit * 0.7
                                 color: Kirigami.Theme.highlightColor
                             }
                         }
-                        Label {
+                        QQC2.Label {
                             text: model.subtotalTexto
                             font.bold: true
                         }
@@ -149,19 +149,19 @@ Kirigami.ScrollablePage {
                 columns: 2
                 columnSpacing: Kirigami.Units.largeSpacing
 
-                Label { text: "Subtotal:" }
-                Label { text: page.carrinhoModel ? page.carrinhoModel.subtotalTexto : "R$ 0,00"; font.bold: true }
+                QQC2.Label { text: "Subtotal:" }
+                QQC2.Label { text: page.carrinhoModel ? page.carrinhoModel.subtotalTexto : "R$ 0,00"; font.bold: true }
 
-                Label { text: "Desconto:" }
-                Label { text: page.carrinhoModel ? page.carrinhoModel.descontoTexto : "R$ 0,00" }
+                QQC2.Label { text: "Desconto:" }
+                QQC2.Label { text: page.carrinhoModel ? page.carrinhoModel.descontoTexto : "R$ 0,00" }
 
-                Label { text: "Taxa de serviço:" }
-                Label { text: page.carrinhoModel ? page.carrinhoModel.taxaServicoTexto : "R$ 0,00" }
+                QQC2.Label { text: "Taxa de serviço:" }
+                QQC2.Label { text: page.carrinhoModel ? page.carrinhoModel.taxaServicoTexto : "R$ 0,00" }
 
                 Kirigami.Separator { Layout.columnSpan: 2; Layout.fillWidth: true }
 
-                Label { text: "TOTAL:"; font.bold: true; font.pixelSize: Kirigami.Units.gridUnit * 1.2 }
-                Label {
+                QQC2.Label { text: "TOTAL:"; font.bold: true; font.pixelSize: Kirigami.Units.gridUnit * 1.2 }
+                QQC2.Label {
                     text: page.carrinhoModel ? page.carrinhoModel.totalTexto : "R$ 0,00"
                     font.bold: true
                     font.pixelSize: Kirigami.Units.gridUnit * 1.2
@@ -179,7 +179,7 @@ Kirigami.ScrollablePage {
                     icon.name: "document-send"
                     Layout.fillWidth: true
                     onClicked: {
-                        if (page.carrinhoModel) page.carrinhoModel.enviarParaCozinha()
+                        // Fonte única de verdade: pdvController
                         if (page.pdvController) page.pdvController.enviarParaCozinha()
                     }
                 }
@@ -189,7 +189,7 @@ Kirigami.ScrollablePage {
                     icon.name: "go-next"
                     Layout.fillWidth: true
                     highlighted: true
-                    onClicked: page.parent.irPara("FechamentoPage.qml")
+                    onClicked: applicationWindow().irPara("FechamentoPage.qml")
                 }
             }
         }

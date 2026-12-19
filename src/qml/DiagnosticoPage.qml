@@ -13,7 +13,7 @@ Kirigami.ScrollablePage {
         anchors.margins: Kirigami.Units.largeSpacing
         spacing: Kirigami.Units.largeSpacing
 
-        Label {
+        QQC2.Label {
             text: "Diagnóstico do sistema"
             font.bold: true
             font.pixelSize: Kirigami.Units.gridUnit * 1.2
@@ -46,7 +46,7 @@ Kirigami.ScrollablePage {
                     ListElement { linha: "2026-12-18 14:05:00 INFO kpdv: NFC-e autorizada" }
                 }
                 clip: true
-                delegate: Label {
+                delegate: QQC2.Label {
                     text: model.linha
                     font.family: "monospace"
                     font.pixelSize: Kirigami.Units.gridUnit * 0.8

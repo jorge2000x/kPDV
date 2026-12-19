@@ -15,6 +15,13 @@ Kirigami.ScrollablePage {
 
     property var pagamentos: []
 
+    // Parser monetário brasileiro (suporta múltiplos pontos de milhar)
+    function parseCentavos(texto) {
+        var limpo = (texto || "").replace(/\./g, "").replace(",", ".").trim()
+        var num = parseFloat(limpo)
+        return isNaN(num) ? 0 : Math.round(num * 100)
+    }
+
     function fecharEEmitir() {
         if (!page.carrinhoModel) return
         var total = page.carrinhoModel.totalCentavos
@@ -27,7 +34,20 @@ Kirigami.ScrollablePage {
             erroMsg.visible = true
             return
         }
-        if (page.pdvController) page.pdvController.fecharEEmitir()
+        erroMsg.visible = false
+        if (page.pdvController) page.pdvController.fecharEEmitir(page.pagamentos)
+    }
+
+    // Reset ao abrir nova venda
+    onPedidosChanged: {
+        if (page.carrinhoModel && page.carrinhoModel.pedidoId !== undefined) {
+            // Limpa estado quando muda de pedido
+        }
+    }
+
+    Component.onCompleted: {
+        page.pagamentos = []
+        erroMsg.visible = false
     }
 
     Kirigami.InlineMessage {
@@ -48,11 +68,11 @@ Kirigami.ScrollablePage {
         Kirigami.Card {
             Layout.fillWidth: true
             contentItem: ColumnLayout {
-                Label {
+                QQC2.Label {
                     text: "Total a pagar"
                     Layout.alignment: Qt.AlignHCenter
                 }
-                Label {
+                QQC2.Label {
                     text: page.carrinhoModel ? page.carrinhoModel.totalTexto : "R$ 0,00"
                     font.bold: true
                     font.pixelSize: Kirigami.Units.gridUnit * 2.5
@@ -81,9 +101,7 @@ Kirigami.ScrollablePage {
                 placeholderText: "0,00"
                 inputMethodHints: Qt.ImhFormattedNumbersOnly
                 onAccepted: {
-                    var valor = 0
-                    var texto = text.replace(".", "").replace(",", ".")
-                    if (texto) valor = Math.round(parseFloat(texto) * 100)
+                    var valor = page.parseCentavos(text)
                     if (page.carrinhoModel) page.carrinhoModel.definirDescontoTotal(valor)
                 }
             }
@@ -120,11 +138,16 @@ Kirigami.ScrollablePage {
 
                 delegate: RowLayout {
                     width: pagList.width
-                    Label { text: modelData.forma; Layout.fillWidth: true }
-                    Label { text: (modelData.valor / 100).toFixed(2); Layout.alignment: Qt.AlignRight }
+                    QQC2.Label { text: modelData.forma; Layout.fillWidth: true }
+                    QQC2.Label { text: (modelData.valor / 100).toFixed(2); Layout.alignment: Qt.AlignRight }
                     QQC2.ToolButton {
                         icon.name: "edit-delete"
-                        onClicked: page.pagamentos.splice(index, 1)
+                        onClicked: {
+                            // Remoção reativa do array
+                            var copia = page.pagamentos.slice()
+                            copia.splice(index, 1)
+                            page.pagamentos = copia
+                        }
                     }
                 }
             }
@@ -152,11 +175,11 @@ Kirigami.ScrollablePage {
                     icon.name: "list-add"
                     onClicked: {
                         var formas = ["dinheiro", "pix", "credito", "debito", "vr"]
-                        var texto = valorField.text.replace(".", "").replace(",", ".")
-                        var valor = Math.round(parseFloat(texto || "0") * 100)
+                        var valor = page.parseCentavos(valorField.text)
                         if (valor > 0) {
-                            page.pagamentos.push({ forma: formas[formaCombo.currentIndex], valor: valor })
-                            page.pagamentos = page.pagamentos // trigger update
+                            var copia = page.pagamentos.slice()
+                            copia.push({ forma: formas[formaCombo.currentIndex], valor: valor })
+                            page.pagamentos = copia
                             valorField.text = ""
                         }
                     }

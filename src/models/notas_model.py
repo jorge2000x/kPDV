@@ -1,0 +1,121 @@
+"""NotasModel — lista reativa de notas fiscais para QML. Plano 08/11."""
+
+from __future__ import annotations
+
+import sqlite3
+
+from PySide6.QtCore import QAbstractListModel, QModelIndex, Qt, Slot
+from PySide6.QtQml import QmlElement
+
+from src.db.repos import notas as notas_repo
+
+QML_IMPORT_NAME = "KPdv"
+QML_IMPORT_MAJOR_VERSION = 1
+
+
+class NotasRoles:
+    NotaId = Qt.ItemDataRole.UserRole + 1
+    PedidoId = Qt.ItemDataRole.UserRole + 2
+    Serie = Qt.ItemDataRole.UserRole + 3
+    Numero = Qt.ItemDataRole.UserRole + 4
+    Status = Qt.ItemDataRole.UserRole + 5
+    EmitidaEm = Qt.ItemDataRole.UserRole + 6
+    ChaveAcesso = Qt.ItemDataRole.UserRole + 7
+    MotivoSefaz = Qt.ItemDataRole.UserRole + 8
+    TentativasEnvio = Qt.ItemDataRole.UserRole + 9
+
+
+@QmlElement
+class NotasModel(QAbstractListModel):
+    def __init__(self, conn: sqlite3.Connection | None = None, parent=None):
+        super().__init__(parent)
+        self._conn = conn
+        self._notas: list[notas_repo.NotaFiscal] = []
+        self._status_filtro: str | None = None
+        self._busca: str = ""
+
+    # ---------- Qt model interface ----------
+
+    def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:  # noqa: B008 — padrão Qt
+        if parent.isValid():
+            return 0
+        return len(self._notas)
+
+    def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole):
+        if not index.isValid() or index.row() >= len(self._notas):
+            return None
+        n = self._notas[index.row()]
+        if role == NotasRoles.NotaId:
+            return n.id
+        if role == NotasRoles.PedidoId:
+            return n.pedido_id
+        if role == NotasRoles.Serie:
+            return n.serie
+        if role == NotasRoles.Numero:
+            return n.numero
+        if role == NotasRoles.Status:
+            return n.status
+        if role == NotasRoles.EmitidaEm:
+            return n.emitida_em or ""
+        if role == NotasRoles.ChaveAcesso:
+            return n.chave_acesso or ""
+        if role == NotasRoles.MotivoSefaz:
+            return n.motivo_sefaz or ""
+        if role == NotasRoles.TentativasEnvio:
+            return n.tentativas_envio
+        if role == Qt.ItemDataRole.DisplayRole:
+            return f"NFC-e {n.numero}"
+        return None
+
+    def roleNames(self) -> dict:
+        return {
+            NotasRoles.NotaId: b"id",
+            NotasRoles.PedidoId: b"pedidoId",
+            NotasRoles.Serie: b"serie",
+            NotasRoles.Numero: b"numero",
+            NotasRoles.Status: b"status",
+            NotasRoles.EmitidaEm: b"emitidaEm",
+            NotasRoles.ChaveAcesso: b"chaveAcesso",
+            NotasRoles.MotivoSefaz: b"motivoSefaz",
+            NotasRoles.TentativasEnvio: b"tentativasEnvio",
+        }
+
+    # ---------- Slots QML ----------
+
+    @Slot(str)
+    def filtrarPorStatus(self, status: str):
+        self._status_filtro = status if status else None
+        self._recarregar()
+
+    @Slot(str)
+    def buscar(self, texto: str):
+        self._busca = texto
+        self._recarregar()
+
+    @Slot()
+    def refresh(self):
+        self._recarregar()
+
+    # ---------- Interno ----------
+
+    def set_connection(self, conn: sqlite3.Connection):
+        self._conn = conn
+        self._recarregar()
+
+    def _recarregar(self):
+        if self._conn is None:
+            return
+        self.beginResetModel()
+        if self._status_filtro:
+            self._notas = notas_repo.listar_notas(self._conn, status=self._status_filtro)
+        else:
+            self._notas = notas_repo.listar_notas(self._conn)
+        if self._busca:
+            termo = self._busca.lower()
+            self._notas = [
+                n for n in self._notas
+                if termo in str(n.numero).lower()
+                or termo in (n.chave_acesso or "").lower()
+                or termo in (n.motivo_sefaz or "").lower()
+            ]
+        self.endResetModel()

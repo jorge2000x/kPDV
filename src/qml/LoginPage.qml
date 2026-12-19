@@ -33,7 +33,7 @@ Kirigami.Page {
             Layout.alignment: Qt.AlignHCenter
         }
 
-        Label {
+        QQC2.Label {
             text: "Entre com seu usuário e senha"
             Layout.alignment: Qt.AlignHCenter
             color: Kirigami.Theme.disabledTextColor

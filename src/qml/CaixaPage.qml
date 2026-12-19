@@ -29,7 +29,7 @@ Kirigami.ScrollablePage {
         Kirigami.Card {
             Layout.fillWidth: true
             contentItem: ColumnLayout {
-                Label {
+                QQC2.Label {
                     text: page.caixaController && page.caixaController.turnoAberto ? "Turno ABERTO" : "Turno FECHADO"
                     font.bold: true
                     font.pixelSize: Kirigami.Units.gridUnit * 1.5
@@ -38,7 +38,7 @@ Kirigami.ScrollablePage {
                     Layout.alignment: Qt.AlignHCenter
                 }
 
-                Label {
+                QQC2.Label {
                     visible: page.caixaController && page.caixaController.turnoAberto
                     text: "Dinheiro esperado: " + (page.caixaController ? page.caixaController.dinheiroEsperadoTexto : "R$ 0,00")
                     font.pixelSize: Kirigami.Units.gridUnit * 1.2

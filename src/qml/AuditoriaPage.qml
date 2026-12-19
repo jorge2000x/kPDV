@@ -36,10 +36,10 @@ Kirigami.ScrollablePage {
                     ColumnLayout {
                         Layout.fillWidth: true
                         RowLayout {
-                            Label { text: model.acao; font.bold: true }
-                            Label { text: model.data; color: Kirigami.Theme.disabledTextColor }
+                            QQC2.Label { text: model.acao; font.bold: true }
+                            QQC2.Label { text: model.data; color: Kirigami.Theme.disabledTextColor }
                         }
-                        Label { text: model.usuario + ": " + model.detalhe }
+                        QQC2.Label { text: model.usuario + ": " + model.detalhe }
                     }
                 }
             }

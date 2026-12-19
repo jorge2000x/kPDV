@@ -48,8 +48,8 @@ Kirigami.ScrollablePage {
                         contentItem: RowLayout {
                             ColumnLayout {
                                 Layout.fillWidth: true
-                                Label { text: model.nome; font.bold: true }
-                                Label { text: model.precoTexto + "  |  " + model.codigoInterno }
+                                QQC2.Label { text: model.nome; font.bold: true }
+                                QQC2.Label { text: model.precoTexto + "  |  " + model.codigoInterno }
                             }
                             QQC2.ToolButton { icon.name: "edit"; onClicked: { /* editar */ } }
                             QQC2.ToolButton { icon.name: "edit-delete"; onClicked: { /* desativar */ } }
@@ -76,8 +76,8 @@ Kirigami.ScrollablePage {
                     delegate: Kirigami.Card {
                         width: ListView.view.width
                         contentItem: RowLayout {
-                            Label { text: model.nome; Layout.fillWidth: true }
-                            Label { text: model.setor }
+                            QQC2.Label { text: model.nome; Layout.fillWidth: true }
+                            QQC2.Label { text: model.setor }
                         }
                     }
                 }
@@ -96,8 +96,8 @@ Kirigami.ScrollablePage {
                     delegate: Kirigami.Card {
                         width: ListView.view.width
                         contentItem: RowLayout {
-                            Label { text: model.nome; Layout.fillWidth: true }
-                            Label { text: model.preco }
+                            QQC2.Label { text: model.nome; Layout.fillWidth: true }
+                            QQC2.Label { text: model.preco }
                         }
                     }
                 }
