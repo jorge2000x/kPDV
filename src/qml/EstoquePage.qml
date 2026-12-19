@@ -47,7 +47,7 @@ Kirigami.ScrollablePage {
         QQC2.Label {
             text: "Controle de Estoque"
             font.bold: true
-            font.pixelSize: Kirigami.Units.gridUnit * 1.2
+            font: Kirigami.Theme.defaultFont * 1.2
         }
 
         // Alerta de insumos abaixo do mínimo
@@ -208,8 +208,8 @@ Kirigami.ScrollablePage {
                         QQC2.Label { text: modelData.tipo; font.bold: true; Layout.fillWidth: true }
                         QQC2.Label { text: modelData.quantidade; Layout.alignment: Qt.AlignRight }
                     }
-                    QQC2.Label { text: modelData.motivo; font.pixelSize: Kirigami.Units.gridUnit * 0.9 }
-                    QQC2.Label { text: modelData.criado_em; font.pixelSize: Kirigami.Units.gridUnit * 0.8; color: Kirigami.Theme.disabledTextColor }
+                    QQC2.Label { text: modelData.motivo; font: Kirigami.Theme.smallFont }
+                    QQC2.Label { text: modelData.criado_em; font: Kirigami.Theme.smallFont; color: Kirigami.Theme.disabledTextColor }
                 }
             }
             RowLayout {

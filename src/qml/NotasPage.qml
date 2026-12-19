@@ -177,7 +177,7 @@ Kirigami.ScrollablePage {
                                 id: statusLabel
                                 anchors.centerIn: parent
                                 text: model.status
-                                font.pixelSize: Kirigami.Units.gridUnit * 0.75
+                                font: Kirigami.Theme.smallFont5
                             }
                         }
                     }
@@ -185,7 +185,7 @@ Kirigami.ScrollablePage {
                     // Linha 2: pedido, data, modelo
                     QQC2.Label {
                         text: "Ped #" + model.pedidoId + "  |  " + model.emitidaEm + "  |  Modelo " + (model.modelo || "65")
-                        font.pixelSize: Kirigami.Units.gridUnit * 0.8
+                        font: Kirigami.Theme.smallFont
                         color: Kirigami.Theme.disabledTextColor
                         Layout.fillWidth: true
                     }
@@ -321,7 +321,7 @@ Kirigami.ScrollablePage {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
                     font.family: "monospace"
-                    font.pixelSize: Kirigami.Units.gridUnit * 0.8
+                    font: Kirigami.Theme.smallFont
                 }
                 QQC2.Button {
                     text: "Copiar"

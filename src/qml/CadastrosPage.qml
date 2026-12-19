@@ -111,7 +111,7 @@ Kirigami.ScrollablePage {
                                     QQC2.Label {
                                         text: model.ativo ? "" : "Inativo"
                                         color: Kirigami.Theme.negativeTextColor
-                                        font.pixelSize: Kirigami.Units.gridUnit * 0.8
+                                        font: Kirigami.Theme.smallFont
                                         visible: !model.ativo
                                     }
                                 }
@@ -228,7 +228,7 @@ Kirigami.ScrollablePage {
                             ColumnLayout {
                                 Layout.fillWidth: true
                                 QQC2.Label { text: modelData.nome; font.bold: true }
-                                QQC2.Label { text: "Setor: " + modelData.setor + "  |  Ordem: " + modelData.ordem; font.pixelSize: Kirigami.Units.gridUnit * 0.8; color: Kirigami.Theme.disabledTextColor }
+                                QQC2.Label { text: "Setor: " + modelData.setor + "  |  Ordem: " + modelData.ordem; font: Kirigami.Theme.smallFont; color: Kirigami.Theme.disabledTextColor }
                             }
                             QQC2.ToolButton {
                                 icon.name: "go-up"
@@ -297,7 +297,7 @@ Kirigami.ScrollablePage {
                                 QQC2.Label { text: modelData.nome; Layout.fillWidth: true }
                                 QQC2.Label {
                                     text: formatarBRL(modelData.preco) + "  |  " + (modelData.categoriaId > 0 ? "Cat #" + modelData.categoriaId : "Global")
-                                    font.pixelSize: Kirigami.Units.gridUnit * 0.8
+                                    font: Kirigami.Theme.smallFont
                                     color: Kirigami.Theme.disabledTextColor
                                 }
                             }
@@ -369,7 +369,7 @@ Kirigami.ScrollablePage {
                                 QQC2.Label { text: modelData.nome; font.bold: true }
                                 QQC2.Label {
                                     text: modelData.tipo + "  |  " + modelData.cpf_cnpj
-                                    font.pixelSize: Kirigami.Units.gridUnit * 0.8
+                                    font: Kirigami.Theme.smallFont
                                     color: Kirigami.Theme.disabledTextColor
                                 }
                             }

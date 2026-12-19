@@ -33,13 +33,13 @@ Kirigami.ScrollablePage {
                         QQC2.Label {
                             text: model.criadoEm
                             color: Kirigami.Theme.disabledTextColor
-                            font.pixelSize: Kirigami.Units.gridUnit * 0.8
+                            font: Kirigami.Theme.smallFont
                         }
                     }
                     QQC2.Label {
                         text: (model.usuarioNome || "Sistema") + ": " + (model.detalhe || "")
                         wrapMode: Text.WordWrap
-                        font.pixelSize: Kirigami.Units.gridUnit * 0.9
+                        font: Kirigami.Theme.smallFont
                     }
                 }
             }

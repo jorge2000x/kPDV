@@ -121,7 +121,7 @@ Rectangle {
         QQC2.Label {
             visible: root.observacao.length > 0
             text: "Obs: " + root.observacao
-            font.pixelSize: Kirigami.Units.gridUnit * 0.85
+            font: Kirigami.Theme.smallFont5
             color: Kirigami.Theme.disabledTextColor
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
@@ -134,7 +134,7 @@ Rectangle {
                 model: root.adicionais
                 delegate: QQC2.Label {
                     text: "+ " + modelData.nome
-                    font.pixelSize: Kirigami.Units.gridUnit * 0.85
+                    font: Kirigami.Theme.smallFont5
                     color: Kirigami.Theme.disabledTextColor
                 }
             }
@@ -144,7 +144,7 @@ Rectangle {
         QQC2.Label {
             visible: root.descontoCentavos > 0
             text: "Desc: " + root.descontoTexto
-            font.pixelSize: Kirigami.Units.gridUnit * 0.85
+            font: Kirigami.Theme.smallFont5
             color: Kirigami.Theme.negativeTextColor
             Layout.fillWidth: true
         }

@@ -77,7 +77,7 @@ Kirigami.ScrollablePage {
                 QQC2.Label {
                     text: "Abrir turno de caixa"
                     font.bold: true
-                    font.pixelSize: Kirigami.Units.gridUnit * 1.2
+                    font: Kirigami.Theme.defaultFont * 1.2
                     Layout.alignment: Qt.AlignHCenter
                 }
                 QQC2.TextField {
@@ -110,7 +110,7 @@ Kirigami.ScrollablePage {
                     QQC2.Label {
                         text: "Turno ABERTO #" + caixaController.turnoAtualId
                         font.bold: true
-                        font.pixelSize: Kirigami.Units.gridUnit * 1.3
+                        font: Kirigami.Theme.defaultFont * 1.3
                         color: Kirigami.Theme.positiveTextColor
                         Layout.fillWidth: true
                     }
@@ -312,7 +312,7 @@ Kirigami.ScrollablePage {
                     QQC2.Label {
                         text: modelData.data
                         Layout.preferredWidth: Kirigami.Units.gridUnit * 10
-                        font.pixelSize: Kirigami.Units.gridUnit * 0.8
+                        font: Kirigami.Theme.smallFont
                         color: Kirigami.Theme.disabledTextColor
                     }
                     QQC2.Label {
@@ -361,7 +361,7 @@ Kirigami.ScrollablePage {
                     QQC2.Label {
                         text: modelData.fechado_em
                         Layout.preferredWidth: Kirigami.Units.gridUnit * 10
-                        font.pixelSize: Kirigami.Units.gridUnit * 0.8
+                        font: Kirigami.Theme.smallFont
                     }
                     QQC2.Label {
                         text: modelData.operador
@@ -445,7 +445,7 @@ Kirigami.ScrollablePage {
             QQC2.Label {
                 text: "Total contado: " + page.formatarBRL(contagemDialog.calcularTotal())
                 font.bold: true
-                font.pixelSize: Kirigami.Units.gridUnit * 1.2
+                font: Kirigami.Theme.defaultFont * 1.2
                 color: Kirigami.Theme.highlightColor
             }
         }

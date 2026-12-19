@@ -113,7 +113,7 @@ Kirigami.ScrollablePage {
                 QQC2.Label {
                     text: carrinhoModel.totalTexto
                     font.bold: true
-                    font.pixelSize: Kirigami.Units.gridUnit * 2.5
+                    font: Kirigami.Theme.defaultFont * 2.5
                     color: Kirigami.Theme.highlightColor
                     Layout.alignment: Qt.AlignHCenter
                 }
@@ -124,7 +124,7 @@ Kirigami.ScrollablePage {
                     Layout.topMargin: Kirigami.Units.largeSpacing
 
                     ColumnLayout {
-                        QQC2.Label { text: "Pago"; font.pixelSize: Kirigami.Units.gridUnit * 0.9; Layout.alignment: Qt.AlignHCenter }
+                        QQC2.Label { text: "Pago"; font: Kirigami.Theme.smallFont; Layout.alignment: Qt.AlignHCenter }
                         QQC2.Label {
                             text: formatarBRL(totalPago())
                             font.bold: true
@@ -134,7 +134,7 @@ Kirigami.ScrollablePage {
                     }
                     Kirigami.Separator { Layout.fillHeight: true; Layout.preferredWidth: 1 }
                     ColumnLayout {
-                        QQC2.Label { text: "Restante"; font.pixelSize: Kirigami.Units.gridUnit * 0.9; Layout.alignment: Qt.AlignHCenter }
+                        QQC2.Label { text: "Restante"; font: Kirigami.Theme.smallFont; Layout.alignment: Qt.AlignHCenter }
                         QQC2.Label {
                             text: formatarBRL(restante())
                             font.bold: true
@@ -144,11 +144,11 @@ Kirigami.ScrollablePage {
                     }
                     Kirigami.Separator { Layout.fillHeight: true; Layout.preferredWidth: 1 }
                     ColumnLayout {
-                        QQC2.Label { text: "Troco"; font.pixelSize: Kirigami.Units.gridUnit * 0.9; Layout.alignment: Qt.AlignHCenter }
+                        QQC2.Label { text: "Troco"; font: Kirigami.Theme.smallFont; Layout.alignment: Qt.AlignHCenter }
                         QQC2.Label {
                             text: formatarBRL(troco())
                             font.bold: true
-                            font.pixelSize: Kirigami.Units.gridUnit * 1.3
+                            font: Kirigami.Theme.defaultFont * 1.3
                             Layout.alignment: Qt.AlignHCenter
                             color: Kirigami.Theme.positiveTextColor
                             visible: troco() > 0
@@ -350,12 +350,12 @@ Kirigami.ScrollablePage {
                     RowLayout {
                         Layout.fillWidth: true
                         visible: restante() > 0
-                        QQC2.Label { text: "Cédulas:"; font.pixelSize: Kirigami.Units.gridUnit * 0.9 }
+                        QQC2.Label { text: "Cédulas:"; font: Kirigami.Theme.smallFont }
                         Repeater {
                             model: [10, 20, 50, 100, 200]
                             delegate: QQC2.Button {
                                 text: "R$ " + modelData
-                                font.pixelSize: Kirigami.Units.gridUnit * 0.9
+                                font: Kirigami.Theme.smallFont
                                 onClicked: {
                                     var copia = page.pagamentos.slice()
                                     copia.push({ forma: "dinheiro", valor: modelData * 100, bandeira: "", autorizacao: "" })
@@ -365,7 +365,7 @@ Kirigami.ScrollablePage {
                         }
                         QQC2.Button {
                             text: "Exato"
-                            font.pixelSize: Kirigami.Units.gridUnit * 0.9
+                            font: Kirigami.Theme.smallFont
                             onClicked: {
                                 var copia = page.pagamentos.slice()
                                 copia.push({ forma: "dinheiro", valor: restante(), bandeira: "", autorizacao: "" })
@@ -384,7 +384,7 @@ Kirigami.ScrollablePage {
             text: page.modeloFiscal === "55" ? "Fechar e Emitir NF-e (F9)" : "Fechar e Emitir NFC-e (F9)"
             icon.name: "document-send"
             highlighted: true
-            font.pixelSize: Kirigami.Units.gridUnit * 1.2
+            font: Kirigami.Theme.defaultFont * 1.2
             enabled: !processando && restante() === 0
             onClicked: {
                 if (page.modeloFiscal === "55") {

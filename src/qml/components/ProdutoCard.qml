@@ -39,7 +39,7 @@ Rectangle {
             color: Kirigami.Theme.positiveTextColor === Kirigami.Theme.backgroundColor
                 ? Kirigami.Theme.textColor : Kirigami.Theme.backgroundColor
             font.bold: true
-            font.pixelSize: Kirigami.Units.gridUnit * 0.9
+            font: Kirigami.Theme.smallFont
         }
     }
 
@@ -51,7 +51,7 @@ Rectangle {
         QQC2.Label {
             text: root.nome
             font.bold: true
-            font.pixelSize: Kirigami.Units.gridUnit * 1.1
+            font: Kirigami.Theme.defaultFont * 1.1
             wrapMode: Text.WordWrap
             maximumLineCount: 2
             Layout.fillWidth: true
@@ -65,13 +65,13 @@ Rectangle {
             QQC2.Label {
                 text: root.precoTexto
                 font.bold: true
-                font.pixelSize: Kirigami.Units.gridUnit * 1.2
+                font: Kirigami.Theme.defaultFont * 1.2
                 color: Kirigami.Theme.highlightColor
                 Layout.fillWidth: true
             }
             QQC2.Label {
                 text: root.unidade !== "UN" ? root.unidade : ""
-                font.pixelSize: Kirigami.Units.gridUnit * 0.8
+                font: Kirigami.Theme.smallFont
                 color: Kirigami.Theme.disabledTextColor
                 visible: root.unidade !== "UN"
             }

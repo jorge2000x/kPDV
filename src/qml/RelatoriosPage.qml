@@ -56,7 +56,7 @@ Kirigami.ScrollablePage {
         QQC2.Label {
             text: "Relatórios Gerenciais"
             font.bold: true
-            font.pixelSize: Kirigami.Units.gridUnit * 1.2
+            font: Kirigami.Theme.defaultFont * 1.2
         }
 
         // Seletor de período
@@ -148,7 +148,7 @@ Kirigami.ScrollablePage {
                     }
                     QQC2.Label {
                         text: modelData.usuario + ": " + modelData.detalhes
-                        font.pixelSize: Kirigami.Units.gridUnit * 0.9
+                        font: Kirigami.Theme.smallFont
                         wrapMode: Text.WordWrap
                         Layout.fillWidth: true
                     }

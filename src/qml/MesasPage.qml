@@ -67,7 +67,7 @@ Kirigami.ScrollablePage {
                     QQC2.Label {
                         text: "Mesa " + model.numero
                         font.bold: true
-                        font.pixelSize: Kirigami.Units.gridUnit * 1.5
+                        font: Kirigami.Theme.defaultFont * 1.5
                         Layout.fillWidth: true
                     }
                     // Badge de status
@@ -86,14 +86,14 @@ Kirigami.ScrollablePage {
                         QQC2.Label {
                             anchors.centerIn: parent
                             text: model.status.charAt(0).toUpperCase()
-                            font.pixelSize: Kirigami.Units.gridUnit * 0.7
+                            font: Kirigami.Theme.smallFont
                         }
                     }
                 }
 
                 QQC2.Label {
                     text: model.identificacao
-                    font.pixelSize: Kirigami.Units.gridUnit
+                    font: Kirigami.Theme.defaultFont
                     Layout.alignment: Qt.AlignHCenter
                 }
 
@@ -107,14 +107,14 @@ Kirigami.ScrollablePage {
                 QQC2.Label {
                     visible: model.abertaDesde !== ""
                     text: model.itens + " item(s)"
-                    font.pixelSize: Kirigami.Units.gridUnit * 0.8
+                    font: Kirigami.Theme.smallFont
                     Layout.alignment: Qt.AlignHCenter
                 }
 
                 QQC2.Label {
                     visible: model.abertaDesde !== ""
                     text: "Aberta: " + model.abertaDesde
-                    font.pixelSize: Kirigami.Units.gridUnit * 0.7
+                    font: Kirigami.Theme.smallFont
                     color: Kirigami.Theme.disabledTextColor
                     Layout.alignment: Qt.AlignHCenter
                 }

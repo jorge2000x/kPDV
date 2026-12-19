@@ -74,7 +74,7 @@ Kirigami.ScrollablePage {
             QQC2.Label {
                 text: pdvController.mesaIdentificacao
                 font.bold: true
-                font.pixelSize: Kirigami.Units.gridUnit * 1.1
+                font: Kirigami.Theme.defaultFont * 1.1
             }
             QQC2.Label {
                 text: pdvController.pessoasQtd + " pessoas"
@@ -244,7 +244,7 @@ Kirigami.ScrollablePage {
                     QQC2.Label {
                         text: "Comanda"
                         font.bold: true
-                        font.pixelSize: Kirigami.Units.gridUnit * 1.2
+                        font: Kirigami.Theme.defaultFont * 1.2
                         Layout.fillWidth: true
                     }
                     Kirigami.InlineMessage {
@@ -351,11 +351,11 @@ Kirigami.ScrollablePage {
 
                     Kirigami.Separator { Layout.columnSpan: 2; Layout.fillWidth: true }
 
-                    QQC2.Label { text: "TOTAL:"; font.bold: true; font.pixelSize: Kirigami.Units.gridUnit * 1.3 }
+                    QQC2.Label { text: "TOTAL:"; font.bold: true; font: Kirigami.Theme.defaultFont * 1.3 }
                     QQC2.Label {
                         text: carrinhoModel.totalTexto
                         font.bold: true
-                        font.pixelSize: Kirigami.Units.gridUnit * 1.3
+                        font: Kirigami.Theme.defaultFont * 1.3
                         color: Kirigami.Theme.highlightColor
                     }
                 }
@@ -403,7 +403,7 @@ Kirigami.ScrollablePage {
         Kirigami.Separator { Layout.fillWidth: true }
         QQC2.Label {
             text: "Atalhos: F2 Qtd | F4 Busca | F5 Cozinha | F7 CPF | F8 Fechar | F9 Desc | Esc Limpar"
-            font.pixelSize: Kirigami.Units.gridUnit * 0.8
+            font: Kirigami.Theme.smallFont
             color: Kirigami.Theme.disabledTextColor
             Layout.alignment: Qt.AlignHCenter
         }
