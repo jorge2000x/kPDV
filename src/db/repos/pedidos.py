@@ -333,3 +333,66 @@ def _row_para_pedido(conn: sqlite3.Connection, row: sqlite3.Row) -> Pedido:
         acrescimo_centavos=row["acrescimo_centavos"], total_centavos=row["total_centavos"],
         itens=itens,
     )
+
+
+def transferir_mesa(conn: sqlite3.Connection, pedido_id: int, nova_mesa_id: int) -> None:
+    """Transfere um pedido aberto de uma mesa para outra (mesma transação)."""
+    with transaction(conn):
+        pedido = conn.execute(
+            "SELECT * FROM pedidos WHERE id = ? AND status = 'aberto'", (pedido_id,)
+        ).fetchone()
+        if pedido is None:
+            raise ResourceNotFoundError(f"pedido id={pedido_id} não encontrado ou não aberto")
+        if pedido["mesa_id"] is None:
+            raise RegraDeNegocioError("pedido é de balcão, não de mesa")
+        nova_mesa = mesas_repo.obter_mesa(conn, nova_mesa_id)
+        if nova_mesa.status != "livre":
+            raise StateError(f"mesa destino está {nova_mesa.status}, não livre")
+        # Libera a mesa original
+        mesas_repo.atualizar_status(conn, pedido["mesa_id"], "livre")
+        # Ocupa a nova mesa
+        mesas_repo.atualizar_status(conn, nova_mesa_id, "ocupada")
+        # Move o pedido
+        conn.execute("UPDATE pedidos SET mesa_id = ? WHERE id = ?", (nova_mesa_id, pedido_id))
+
+
+def juntar_mesas(conn: sqlite3.Connection, mesa_origem_id: int, mesa_destino_id: int) -> int:
+    """Junta dois pedidos de mesas diferentes no pedido da mesa destino.
+
+    Retorna o id do pedido destino. A mesa origem fica livre.
+    """
+    with transaction(conn):
+        pedido_origem = conn.execute(
+            "SELECT * FROM pedidos WHERE mesa_id = ? AND status = 'aberto'",
+            (mesa_origem_id,),
+        ).fetchone()
+        pedido_destino = conn.execute(
+            "SELECT * FROM pedidos WHERE mesa_id = ? AND status = 'aberto'",
+            (mesa_destino_id,),
+        ).fetchone()
+        if pedido_origem is None:
+            raise ResourceNotFoundError("mesa origem sem pedido aberto")
+        if pedido_destino is None:
+            raise ResourceNotFoundError("mesa destino sem pedido aberto")
+        # Move itens do pedido origem para o destino
+        conn.execute(
+            "UPDATE itens_pedido SET pedido_id = ? WHERE pedido_id = ?",
+            (pedido_destino["id"], pedido_origem["id"]),
+        )
+        # Move adicionais dos itens movidos
+        conn.execute(
+            """UPDATE itens_pedido_adicionais SET item_id = (
+                   SELECT id FROM itens_pedido WHERE pedido_id = ? AND produto_id = itens_pedido_adicionais.item_id
+               ) WHERE item_id IN (SELECT id FROM itens_pedido WHERE pedido_id = ?)""",
+            (pedido_destino["id"], pedido_origem["id"]),
+        )
+        # Cancela o pedido origem
+        conn.execute(
+            "UPDATE pedidos SET status = 'cancelado', fechado_em = datetime('now','localtime') WHERE id = ?",
+            (pedido_origem["id"],),
+        )
+        # Libera a mesa origem
+        mesas_repo.atualizar_status(conn, mesa_origem_id, "livre")
+        # Recalcula o pedido destino
+        recalcular(conn, pedido_destino["id"])
+        return pedido_destino["id"]

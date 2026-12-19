@@ -136,18 +136,63 @@ Kirigami.ScrollablePage {
                 model: page.pagamentos
                 clip: true
 
-                delegate: RowLayout {
+                delegate: Kirigami.Card {
                     width: pagList.width
-                    QQC2.Label { text: modelData.forma; Layout.fillWidth: true }
-                    QQC2.Label { text: (modelData.valor / 100).toFixed(2); Layout.alignment: Qt.AlignRight }
-                    QQC2.ToolButton {
-                        icon.name: "edit-delete"
-                        onClicked: {
-                            // Remoção reativa do array
-                            var copia = page.pagamentos.slice()
-                            copia.splice(index, 1)
-                            page.pagamentos = copia
+                    contentItem: ColumnLayout {
+                        RowLayout {
+                            QQC2.Label { text: modelData.forma; Layout.fillWidth: true; font.bold: true }
+                            QQC2.Label { text: (modelData.valor / 100).toFixed(2); Layout.alignment: Qt.AlignRight }
+                            QQC2.ToolButton {
+                                icon.name: "edit-delete"
+                                onClicked: {
+                                    var copia = page.pagamentos.slice()
+                                    copia.splice(index, 1)
+                                    page.pagamentos = copia
+                                }
+                            }
                         }
+                        // Campos de cartão/Pix
+                        RowLayout {
+                            visible: modelData.forma === "credito" || modelData.forma === "debito" || modelData.forma === "pix"
+                            QQC2.Label { text: "Bandeira:"; font.pixelSize: Kirigami.Units.gridUnit * 0.8 }
+                            QQC2.Label { text: modelData.bandeira || "—"; font.pixelSize: Kirigami.Units.gridUnit * 0.8; color: Kirigami.Theme.disabledTextColor }
+                            QQC2.Label { text: "Aut:"; font.pixelSize: Kirigami.Units.gridUnit * 0.8 }
+                            QQC2.Label { text: modelData.autorizacao || "—"; font.pixelSize: Kirigami.Units.gridUnit * 0.8; color: Kirigami.Theme.disabledTextColor }
+                        }
+                        QQC2.Label {
+                            visible: modelData.troco > 0
+                            text: "Troco: R$ " + (modelData.troco / 100).toFixed(2)
+                            font.pixelSize: Kirigami.Units.gridUnit * 0.8
+                            color: Kirigami.Theme.positiveTextColor
+                        }
+                    }
+                }
+            }
+
+            // Divisão de conta
+            RowLayout {
+                Layout.fillWidth: true
+                QQC2.Label { text: "Dividir conta entre:" }
+                QQC2.SpinBox {
+                    id: pessoasSpin
+                    from: 1; to: 20; value: 1
+                    editable: true
+                }
+                QQC2.Button {
+                    text: "Calcular"
+                    icon.name: "view-list-text"
+                    onClicked: {
+                        if (!page.carrinhoModel) return
+                        var total = page.carrinhoModel.totalCentavos
+                        var n = pessoasSpin.value
+                        var base = Math.floor(total / n)
+                        var resto = total % n
+                        var copia = []
+                        for (var i = 0; i < n; i++) {
+                            var valor = base + (i < resto ? 1 : 0)
+                            copia.push({ forma: "dinheiro", valor: valor })
+                        }
+                        page.pagamentos = copia
                     }
                 }
             }
@@ -170,6 +215,21 @@ Kirigami.ScrollablePage {
                     Layout.fillWidth: true
                 }
 
+                // Campos de cartão/Pix (visíveis conforme forma)
+                QQC2.TextField {
+                    id: bandeiraField
+                    placeholderText: "Bandeira"
+                    visible: formaCombo.currentIndex >= 1 && formaCombo.currentIndex <= 3
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * 6
+                }
+
+                QQC2.TextField {
+                    id: autField
+                    placeholderText: "Autorização"
+                    visible: formaCombo.currentIndex >= 1 && formaCombo.currentIndex <= 3
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * 6
+                }
+
                 QQC2.Button {
                     text: "Adicionar"
                     icon.name: "list-add"
@@ -178,9 +238,17 @@ Kirigami.ScrollablePage {
                         var valor = page.parseCentavos(valorField.text)
                         if (valor > 0) {
                             var copia = page.pagamentos.slice()
-                            copia.push({ forma: formas[formaCombo.currentIndex], valor: valor })
+                            copia.push({
+                                forma: formas[formaCombo.currentIndex],
+                                valor: valor,
+                                bandeira: bandeiraField.visible ? bandeiraField.text : "",
+                                autorizacao: autField.visible ? autField.text : "",
+                                troco: 0
+                            })
                             page.pagamentos = copia
                             valorField.text = ""
+                            bandeiraField.text = ""
+                            autField.text = ""
                         }
                     }
                 }
