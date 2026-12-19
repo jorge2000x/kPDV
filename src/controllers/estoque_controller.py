@@ -38,7 +38,7 @@ class EstoqueController(BaseViewModel):
 
     def _exigir(self) -> None:
         """Escritas de estoque exigem papel admin/caixa (antes: nenhum check)."""
-        seg.exigir_papel("gerenciar_estoque", self._papel_atual)
+        seg.exigir_papel("gerenciar_estoque", self._papel_atual, self._conn)
         if self._conn is not None and self._usuario_atual_id:
             auditoria_repo.registrar(self._conn, self._usuario_atual_id, "gerenciar_estoque")
 

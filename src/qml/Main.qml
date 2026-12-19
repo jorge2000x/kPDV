@@ -29,6 +29,7 @@ Kirigami.ApplicationWindow {
             Kirigami.Separator { },
             Kirigami.Action { text: qsTr("Cadastros"); icon.name: "view-list-textfiles"; onTriggered: root.irPara("CadastrosPage.qml") },
             Kirigami.Action { text: qsTr("Usuários"); icon.name: "contact-new"; onTriggered: root.irPara("UsuariosPage.qml") },
+            Kirigami.Action { text: qsTr("Permissões"); icon.name: "system-lock-screen"; onTriggered: root.irPara("PermissoesPage.qml") },
             Kirigami.Action { text: qsTr("Auditoria"); icon.name: "document-page-preview"; onTriggered: root.irPara("AuditoriaPage.qml") },
             Kirigami.Action { text: qsTr("Relatórios"); icon.name: "office-chart-bar"; onTriggered: root.irPara("RelatoriosPage.qml") },
             Kirigami.Action { text: qsTr("Diagnóstico"); icon.name: "help-about"; onTriggered: root.irPara("DiagnosticoPage.qml") },

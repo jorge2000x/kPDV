@@ -201,15 +201,35 @@ class CarrinhoModel(QAbstractListModel):
             return
         from src.db.repos import produtos as produtos_repo
         p = produtos_repo.obter_produto(self._conn, produto_id)
-        # Se já existe item com mesmo produto, obs vazia e não enviado, incrementa
+        # Se já existe item com mesmo produto/preço, obs vazia e não enviado, incrementa
         for i, item in enumerate(self._itens):
             if (item.produto_id == produto_id and not item.observacao
-                    and not item.enviado_cozinha):
+                    and not item.enviado_cozinha
+                    and item.preco_unit_centavos == p.preco_centavos):
                 self.alterarQuantidade(i, float(item.qtd + Decimal(str(qtd))))
                 return
         novo = CarrinhoItem(
             produto_id=p.id, nome=p.nome, qtd=Decimal(str(qtd)),
             preco_unit_centavos=p.preco_centavos,
+        )
+        self.beginInsertRows(QModelIndex(), len(self._itens), len(self._itens))
+        self._itens.append(novo)
+        self.endInsertRows()
+        self._recalcular_e_persistir()
+
+    @Slot(int, float, str)
+    def adicionarComGrade(self, produto_id: int, qtd: float = 1.0, chave: str = ""):
+        """Adiciona pela chave da grade (P/M/G…): o preço vem da grade do produto."""
+        if self._conn is None:
+            return
+        from src.db.repos import produtos as produtos_repo
+        p = produtos_repo.obter_produto(self._conn, produto_id)
+        preco = produtos_repo.preco_da_grade(p, chave or None)
+        novo = CarrinhoItem(
+            produto_id=p.id,
+            nome=f"{p.nome} ({chave})" if chave else p.nome,
+            qtd=Decimal(str(qtd)),
+            preco_unit_centavos=preco,
         )
         self.beginInsertRows(QModelIndex(), len(self._itens), len(self._itens))
         self._itens.append(novo)

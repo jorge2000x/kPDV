@@ -109,7 +109,7 @@ class AuthController(BaseViewModel):
             self.erro.emit("Usuário não autenticado")
             return False
         try:
-            seg.exigir_papel(acao, self._usuario_atual.papel)
+            seg.exigir_papel(acao, self._usuario_atual.papel, self._conn)
             return True
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))

@@ -15,6 +15,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtQml import QmlElement
 
+from src import config
 from src.db.repos import produtos as produtos_repo
 from src.domain.dinheiro import formatar_brl
 
@@ -35,6 +36,21 @@ class ProdutosRoles:
     MargemPercentual = Qt.ItemDataRole.UserRole + 10
     ControlaEstoque = Qt.ItemDataRole.UserRole + 11
     CodigoBarras = Qt.ItemDataRole.UserRole + 12
+    PrecoGrade = Qt.ItemDataRole.UserRole + 13
+    FotoPath = Qt.ItemDataRole.UserRole + 14
+    Ativo = Qt.ItemDataRole.UserRole + 15
+    Ncm = Qt.ItemDataRole.UserRole + 16
+    Cest = Qt.ItemDataRole.UserRole + 17
+    Cfop = Qt.ItemDataRole.UserRole + 18
+    CsosnOuCst = Qt.ItemDataRole.UserRole + 19
+    Origem = Qt.ItemDataRole.UserRole + 20
+    AliquotaIcms = Qt.ItemDataRole.UserRole + 21
+    AliquotaPis = Qt.ItemDataRole.UserRole + 22
+    AliquotaCofins = Qt.ItemDataRole.UserRole + 23
+    CstIbsCbs = Qt.ItemDataRole.UserRole + 24
+    CClassTrib = Qt.ItemDataRole.UserRole + 25
+    AliquotaIbs = Qt.ItemDataRole.UserRole + 26
+    AliquotaCbs = Qt.ItemDataRole.UserRole + 27
 
 
 @QmlElement
@@ -119,6 +135,39 @@ class ProdutosModel(QAbstractListModel):
             return item.controla_estoque
         if role == ProdutosRoles.CodigoBarras:
             return item.codigo_barras or ""
+        if role == ProdutosRoles.PrecoGrade:
+            return item.preco_grade_json or ""
+        if role == ProdutosRoles.FotoPath:
+            if not item.foto_path:
+                return ""
+            caminho = config.data_dir() / item.foto_path
+            return str(caminho) if caminho.exists() else ""
+        if role == ProdutosRoles.Ativo:
+            return item.ativo
+        if role == ProdutosRoles.Ncm:
+            return item.ncm
+        if role == ProdutosRoles.Cest:
+            return item.cest or ""
+        if role == ProdutosRoles.Cfop:
+            return item.cfop
+        if role == ProdutosRoles.CsosnOuCst:
+            return item.csosn_ou_cst
+        if role == ProdutosRoles.Origem:
+            return item.origem
+        if role == ProdutosRoles.AliquotaIcms:
+            return item.aliquota_icms
+        if role == ProdutosRoles.AliquotaPis:
+            return item.aliquota_pis
+        if role == ProdutosRoles.AliquotaCofins:
+            return item.aliquota_cofins
+        if role == ProdutosRoles.CstIbsCbs:
+            return item.cst_ibs_cbs or ""
+        if role == ProdutosRoles.CClassTrib:
+            return item.c_class_trib or ""
+        if role == ProdutosRoles.AliquotaIbs:
+            return item.aliquota_ibs
+        if role == ProdutosRoles.AliquotaCbs:
+            return item.aliquota_cbs
         if role == Qt.ItemDataRole.DisplayRole:
             return item.nome
         return None
@@ -137,6 +186,21 @@ class ProdutosModel(QAbstractListModel):
             ProdutosRoles.MargemPercentual: b"margemPercentual",
             ProdutosRoles.ControlaEstoque: b"controlaEstoque",
             ProdutosRoles.CodigoBarras: b"codigoBarras",
+            ProdutosRoles.PrecoGrade: b"precoGrade",
+            ProdutosRoles.FotoPath: b"fotoPath",
+            ProdutosRoles.Ativo: b"ativo",
+            ProdutosRoles.Ncm: b"ncm",
+            ProdutosRoles.Cest: b"cest",
+            ProdutosRoles.Cfop: b"cfop",
+            ProdutosRoles.CsosnOuCst: b"csosnOuCst",
+            ProdutosRoles.Origem: b"origem",
+            ProdutosRoles.AliquotaIcms: b"aliquotaIcms",
+            ProdutosRoles.AliquotaPis: b"aliquotaPis",
+            ProdutosRoles.AliquotaCofins: b"aliquotaCofins",
+            ProdutosRoles.CstIbsCbs: b"cstIbsCbs",
+            ProdutosRoles.CClassTrib: b"cClassTrib",
+            ProdutosRoles.AliquotaIbs: b"aliquotaIbs",
+            ProdutosRoles.AliquotaCbs: b"aliquotaCbs",
         }
 
     # ---------- Slots QML ----------

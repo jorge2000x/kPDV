@@ -20,6 +20,21 @@ Kirigami.Page {
         return "R$ " + v.replace(/\B(?=(\d{3})+(?!\d))/g, ".")
     }
 
+    // "P=29,90; M=39,90" -> '{"P":2990,"M":3990}' para a grade de preço
+    function gradeJsonDe(texto) {
+        var g = {}
+        if (texto) {
+            texto.split(";").forEach(function(parte) {
+                var kv = parte.split("=")
+                if (kv.length === 2) {
+                    var c = Math.round((parseFloat(kv[1].trim().replace(",", ".")) || 0) * 100)
+                    if (c > 0) g[kv[0].trim()] = c
+                }
+            })
+        }
+        return JSON.stringify(g)
+    }
+
     function notificarSucesso(msg) {
         applicationWindow().showPassiveNotification(msg, "short")
     }
@@ -217,6 +232,8 @@ Kirigami.Page {
                                             aliquotaCbs: model.aliquotaCbs || 0,
                                             controlaEstoque: model.controlaEstoque,
                                             ativo: model.ativo,
+                                            precoGrade: model.precoGrade || "",
+                                            fotoPath: model.fotoPath || "",
                                         })
                                         produtoDialog.open()
                                     }
@@ -399,22 +416,30 @@ Kirigami.Page {
     ProdutoDialog {
         id: produtoDialog
         onProdutoSalvo: function(dados) {
+            var gradeJson = page.gradeJsonDe(dados.precoGradeTexto)
             if (dados.produtoId < 0) {
-                cadastrosController.criarProduto(
+                var novoId = cadastrosController.criarProduto(
                     dados.categoriaId, dados.nome, dados.precoCentavos,
                     dados.ncm, dados.csosnOuCst, dados.cfop,
                     dados.codigoInterno, dados.codigoBarras,
                     dados.unidade, "", dados.aliquotaIcms, dados.aliquotaPis, dados.aliquotaCofins,
-                    dados.cstIbsCbs, dados.cClassTrib, dados.aliquotaIbs, dados.aliquotaCbs
+                    dados.cstIbsCbs, dados.cClassTrib, dados.aliquotaIbs, dados.aliquotaCbs,
+                    gradeJson
                 )
+                if (novoId > 0 && dados.fotoCaminho)
+                    cadastrosController.definirFotoProduto(novoId, dados.fotoCaminho)
             } else {
                 cadastrosController.atualizarProduto(
                     dados.produtoId, dados.nome, dados.precoCentavos,
                     dados.ncm, dados.csosnOuCst, dados.cfop,
                     dados.codigoInterno, dados.codigoBarras,
                     dados.unidade, dados.cest,
-                    dados.aliquotaIcms, dados.aliquotaPis, dados.aliquotaCofins
+                    dados.aliquotaIcms, dados.aliquotaPis, dados.aliquotaCofins,
+                    dados.cstIbsCbs, dados.cClassTrib, dados.aliquotaIbs, dados.aliquotaCbs,
+                    gradeJson
                 )
+                if (dados.fotoCaminho)
+                    cadastrosController.definirFotoProduto(dados.produtoId, dados.fotoCaminho)
             }
             produtosModel.refresh()
         }

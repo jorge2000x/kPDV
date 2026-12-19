@@ -3,6 +3,7 @@ import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import KPdv
+import "components"
 
 Kirigami.Page {
     id: page
@@ -61,6 +62,21 @@ Kirigami.Page {
             onClicked: {
                 erroMsg.visible = false
                 authController.login(loginField.text, senhaField.text)
+            }
+        }
+
+        QQC2.Label {
+            text: qsTr("Entrar com PIN pessoal")
+            color: Kirigami.Theme.disabledTextColor
+            Layout.alignment: Qt.AlignHCenter
+        }
+
+        PinPad {
+            Layout.alignment: Qt.AlignHCenter
+            Layout.preferredWidth: Kirigami.Units.gridUnit * 13
+            onPinEntered: function(pinDigitado) {
+                erroMsg.visible = false
+                authController.loginPin(pinDigitado)
             }
         }
 

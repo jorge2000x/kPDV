@@ -34,6 +34,8 @@ class ConfigEmitente:
     impressora_caixa_destino: str | None = None
     impressora_cozinha_tipo: str = "tcp"
     impressora_cozinha_destino: str | None = None
+    impressora_bar_tipo: str = "tcp"
+    impressora_bar_destino: str | None = None
     serie_nfe: int = 1
     proximo_numero_nfe: int = 1
     nfe_habilitada: int = 0

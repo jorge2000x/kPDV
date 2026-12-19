@@ -13,6 +13,7 @@ Rectangle {
     property string unidade: "UN"
     property int quantidadeNoCarrinho: 0
     property bool selecionado: false
+    property string fotoPath: ""
 
     signal clicado(int produtoId)
 
@@ -47,6 +48,15 @@ Rectangle {
         anchors.fill: parent
         anchors.margins: Kirigami.Units.smallSpacing
         spacing: Kirigami.Units.smallSpacing
+
+        Image {
+            visible: root.fotoPath.length > 0
+            Layout.fillWidth: true
+            Layout.preferredHeight: Kirigami.Units.gridUnit * 1.8
+            source: root.fotoPath.length > 0 ? "file://" + root.fotoPath : ""
+            fillMode: Image.PreserveAspectCrop
+            smooth: true
+        }
 
         QQC2.Label {
             text: root.nome

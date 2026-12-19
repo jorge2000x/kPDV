@@ -26,7 +26,8 @@ def conn(tmp_path):
 class TestSeguranca:
     def test_hash_e_verificar_senha(self):
         h = seg.hash_senha("minhasenha")
-        assert h.startswith("scrypt$")
+        # Argon2id quando a lib está presente; scrypt legado como fallback
+        assert h.startswith(("scrypt$", "argon2id$"))
         assert seg.verificar_senha("minhasenha", h) is True
         assert seg.verificar_senha("errada", h) is False
 

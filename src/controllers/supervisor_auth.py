@@ -40,34 +40,63 @@ class SupervisorAuth(BaseViewModel):
     def set_connection(self, conn: sqlite3.Connection):
         self._conn = conn
 
-    @Slot(str, str, result=bool)
-    def autorizar(self, login: str, senha: str) -> bool:
-        """Valida credenciais de admin. Retorna True se autorizado."""
+    def _checar_bloqueio(self, agora: datetime) -> bool:
+        """True se bloqueado agora; expiração do bloqueio zera o contador."""
+        if self._bloqueado_ate is None:
+            return False
+        if agora < self._bloqueado_ate:
+            return True
+        self._tentativas = 0
+        self._bloqueado_ate = None
+        return False
+
+    def _registrar_falha(self, agora: datetime) -> None:
+        self._tentativas += 1
+        if self._tentativas >= 5:
+            from datetime import timedelta
+            self._bloqueado_ate = agora + timedelta(minutes=5)
+
+    def _concluir_sucesso(self, user) -> bool:
+        self._tentativas = 0
+        self._bloqueado_ate = None
+        self._autorizado_ate = datetime.now()
+        # Override registrado no audit_log junto do supervisor que autorizou.
+        try:
+            from src.db.repos import auditoria as auditoria_repo
+            auditoria_repo.registrar(
+                self._conn, user.id, "supervisor_override", f"login={user.login}"
+            )
+        except Exception:  # noqa: BLE001 — auditoria não pode impedir a ação já autorizada
+            pass
+        self.autorizado.emit(True)
+        return True
+
+    def _tentar(self, buscar_usuario) -> bool:
+        """Fluxo comum de login/senha e PIN do supervisor."""
         if self._conn is None:
             self.erro.emit("Conexão não disponível")
             return False
         agora = datetime.now()
-        if self._bloqueado_ate is not None:
-            if agora < self._bloqueado_ate:
-                self.erro.emit("Muitas tentativas. Aguarde e tente novamente.")
-                return False
-            # Bloqueio temporário expirou: zera o contador (não é lockout eterno).
-            self._tentativas = 0
-            self._bloqueado_ate = None
-        user = usuarios_repo.autenticar(self._conn, login, senha)
+        if self._checar_bloqueio(agora):
+            self.erro.emit("Muitas tentativas. Aguarde e tente novamente.")
+            return False
+        user = buscar_usuario()
         if user is None or user.papel != "admin":
-            self._tentativas += 1
-            if self._tentativas >= 5:
-                from datetime import timedelta
-                self._bloqueado_ate = agora + timedelta(minutes=5)
+            self._registrar_falha(agora)
             self.erro.emit("Credenciais de supervisor inválidas")
             self.autorizado.emit(False)
             return False
-        self._tentativas = 0
-        self._bloqueado_ate = None
-        self._autorizado_ate = datetime.now()
-        self.autorizado.emit(True)
-        return True
+        return self._concluir_sucesso(user)
+
+    @Slot(str, str, result=bool)
+    def autorizar(self, login: str, senha: str) -> bool:
+        """Valida credenciais de admin. Retorna True se autorizado."""
+        return self._tentar(lambda: usuarios_repo.autenticar(self._conn, login, senha))
+
+    @Slot(str, result=bool)
+    def autorizarPin(self, pin: str) -> bool:
+        """Override pelo PIN pessoal do supervisor (PinPad em modo override)."""
+        return self._tentar(lambda: usuarios_repo.autenticar_pin(self._conn, pin))
 
     @Slot(result=bool)
     def esta_autorizado(self) -> bool:

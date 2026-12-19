@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from dataclasses import dataclass
 
@@ -94,6 +95,8 @@ class Produto:
     aliquota_cbs: float = 0.0
     controla_estoque: int = 0
     custo_centavos: int = 0
+    foto_path: str | None = None
+    preco_grade_json: str | None = None
 
 
 def criar_produto(conn: sqlite3.Connection, categoria_id: int, nome: str,
@@ -227,6 +230,8 @@ def _row_para_produto(row: sqlite3.Row) -> Produto:
         aliquota_cbs=d.get("aliquota_cbs", 0.0),
         controla_estoque=d.get("controla_estoque", 0),
         custo_centavos=d.get("custo_centavos", 0),
+        foto_path=d.get("foto_path"),
+        preco_grade_json=d.get("preco_grade_json"),
     )
 
 
@@ -283,3 +288,213 @@ def listar_adicionais(conn: sqlite3.Connection, categoria_id: int | None = None)
 
 def desativar_adicional(conn: sqlite3.Connection, adicional_id: int) -> None:
     conn.execute("UPDATE adicionais SET ativo = 0 WHERE id = ?", (adicional_id,))
+
+
+# ---------- Grade de preço (F-038) e foto (F-035) ----------
+
+def _normalizar_grade(grade) -> dict[str, int] | None:
+    """Valida/normaliza a grade: JSON/dict ``{"P": centavos, ...}`` -> dict ou None."""
+    if grade is None:
+        return None
+    if isinstance(grade, str):
+        texto = grade.strip()
+        if not texto:
+            return None
+        try:
+            grade = json.loads(texto)
+        except json.JSONDecodeError:
+            raise RegraDeNegocioError(
+                "grade de preço inválida: esperado JSON como {\"P\": 2990, \"M\": 3990}"
+            ) from None
+    if not isinstance(grade, dict):
+        raise RegraDeNegocioError("grade de preço deve ser um objeto {tamanho: centavos}")
+    normalizada: dict[str, int] = {}
+    for chave_bruta, valor in grade.items():
+        chave = str(chave_bruta).strip()
+        if not chave or len(chave) > 20:
+            raise RegraDeNegocioError(f"tamanho inválido na grade: {chave_bruta!r}")
+        if isinstance(valor, bool) or not isinstance(valor, int):
+            if isinstance(valor, float) and valor.is_integer():
+                valor = int(valor)
+            else:
+                raise RegraDeNegocioError(
+                    f"preço da grade para '{chave}' deve ser centavos inteiros"
+                )
+        if valor <= 0:
+            raise RegraDeNegocioError(f"preço da grade para '{chave}' deve ser maior que zero")
+        normalizada[chave] = valor
+    return normalizada or None
+
+
+def definir_grade_preco(conn: sqlite3.Connection, produto_id: int, grade) -> None:
+    """Grava (ou limpa, com None/vazio) a grade de preço do produto."""
+    obter_produto(conn, produto_id)  # levanta se não existir
+    normalizada = _normalizar_grade(grade)
+    conn.execute(
+        "UPDATE produtos SET preco_grade_json = ? WHERE id = ?",
+        (json.dumps(normalizada, sort_keys=True) if normalizada else None, produto_id),
+    )
+
+
+def preco_da_grade(produto: Produto, chave: str | None) -> int:
+    """Preço pela chave da grade (P/M/G…); sem chave/sem grade, o preço base."""
+    if not chave:
+        return produto.preco_centavos
+    grade = _normalizar_grade(produto.preco_grade_json) or {}
+    if chave not in grade:
+        raise RegraDeNegocioError(
+            f"tamanho '{chave}' não está na grade do produto {produto.nome}"
+        )
+    return grade[chave]
+
+
+def definir_foto_path(conn: sqlite3.Connection, produto_id: int,
+                      caminho_relativo: str | None) -> None:
+    """Grava o caminho relativo da foto (relativo ao data_dir), ou limpa com None."""
+    obter_produto(conn, produto_id)  # levanta se não existir
+    conn.execute(
+        "UPDATE produtos SET foto_path = ? WHERE id = ?", (caminho_relativo, produto_id)
+    )
+
+
+# ---------- Grupos de modificadores (F-039) ----------
+
+@dataclass
+class GrupoModificador:
+    id: int
+    nome: str
+    min_select: int
+    max_select: int
+    free_qty: int
+    ativo: bool = True
+
+
+def _validar_contadores_grupo(min_select: int, max_select: int, free_qty: int) -> None:
+    if min_select < 0 or max_select < 0 or free_qty < 0:
+        raise RegraDeNegocioError("contadores do grupo não podem ser negativos")
+    if max_select < min_select:
+        raise RegraDeNegocioError("max_select deve ser maior ou igual a min_select")
+    if free_qty > max_select:
+        raise RegraDeNegocioError("free_qty não pode exceder max_select")
+
+
+def criar_grupo_modificador(conn: sqlite3.Connection, nome: str, min_select: int = 0,
+                            max_select: int = 1, free_qty: int = 0) -> int:
+    if not nome.strip():
+        raise RegraDeNegocioError("nome do grupo é obrigatório")
+    _validar_contadores_grupo(min_select, max_select, free_qty)
+    try:
+        cur = conn.execute(
+            """INSERT INTO grupos_modificadores (nome, min_select, max_select, free_qty)
+               VALUES (?, ?, ?, ?)""",
+            (nome.strip(), min_select, max_select, free_qty),
+        )
+    except sqlite3.IntegrityError:
+        raise DuplicateError(f"grupo de modificadores {nome!r} já existe") from None
+    return cur.lastrowid
+
+
+def listar_grupos_modificadores(conn: sqlite3.Connection,
+                                apenas_ativos: bool = True) -> list[GrupoModificador]:
+    sql = "SELECT * FROM grupos_modificadores"
+    if apenas_ativos:
+        sql += " WHERE ativo = 1"
+    sql += " ORDER BY nome"
+    return [
+        GrupoModificador(id=r["id"], nome=r["nome"], min_select=r["min_select"],
+                         max_select=r["max_select"], free_qty=r["free_qty"],
+                         ativo=bool(r["ativo"]))
+        for r in conn.execute(sql)
+    ]
+
+
+def _contar_opcoes_grupo(conn: sqlite3.Connection, grupo_id: int) -> int:
+    return conn.execute(
+        "SELECT COUNT(*) AS c FROM adicionais WHERE grupo_id = ? AND ativo = 1",
+        (grupo_id,),
+    ).fetchone()["c"]
+
+
+def _validar_regra_obrigatorios(conn: sqlite3.Connection, produto_id: int) -> None:
+    """UX touch: grupos obrigatórios (min>0) do produto somam no máx. 6 opções."""
+    rows = conn.execute(
+        """SELECT g.id, g.nome, g.min_select FROM produto_grupos_modificadores pg
+           JOIN grupos_modificadores g ON g.id = pg.grupo_id
+           WHERE pg.produto_id = ? AND g.min_select > 0""",
+        (produto_id,),
+    ).fetchall()
+    total = sum(_contar_opcoes_grupo(conn, r["id"]) for r in rows)
+    if total > 6:
+        nomes = ", ".join(r["nome"] for r in rows)
+        raise RegraDeNegocioError(
+            f"grupos obrigatórios ({nomes}) somam {total} opções; "
+            "o máximo sem paginação é 6"
+        )
+
+
+def vincular_grupo_produto(conn: sqlite3.Connection, produto_id: int, grupo_id: int,
+                           ordem: int = 0) -> None:
+    obter_produto(conn, produto_id)  # levanta se não existir
+    if conn.execute(
+        "SELECT 1 FROM grupos_modificadores WHERE id = ?", (grupo_id,)
+    ).fetchone() is None:
+        raise ResourceNotFoundError(f"grupo id={grupo_id} não encontrado")
+    with transaction(conn):
+        conn.execute(
+            """INSERT OR IGNORE INTO produto_grupos_modificadores
+               (produto_id, grupo_id, ordem) VALUES (?, ?, ?)""",
+            (produto_id, grupo_id, ordem),
+        )
+        _validar_regra_obrigatorios(conn, produto_id)
+
+
+def atribuir_adicional_grupo(conn: sqlite3.Connection, adicional_id: int,
+                             grupo_id: int | None) -> None:
+    if conn.execute(
+        "SELECT 1 FROM adicionais WHERE id = ?", (adicional_id,)
+    ).fetchone() is None:
+        raise ResourceNotFoundError(f"adicional id={adicional_id} não encontrado")
+    if grupo_id is not None and conn.execute(
+        "SELECT 1 FROM grupos_modificadores WHERE id = ?", (grupo_id,)
+    ).fetchone() is None:
+        raise ResourceNotFoundError(f"grupo id={grupo_id} não encontrado")
+    with transaction(conn):
+        conn.execute(
+            "UPDATE adicionais SET grupo_id = ? WHERE id = ?", (grupo_id, adicional_id)
+        )
+        if grupo_id is not None:
+            produtos = conn.execute(
+                "SELECT produto_id FROM produto_grupos_modificadores WHERE grupo_id = ?",
+                (grupo_id,),
+            ).fetchall()
+            for r in produtos:
+                _validar_regra_obrigatorios(conn, r["produto_id"])
+
+
+def listar_grupos_do_produto(conn: sqlite3.Connection, produto_id: int) -> list[dict]:
+    """Grupos vinculados ao produto com seus adicionais (dicts p/ QML)."""
+    rows = conn.execute(
+        """SELECT g.id, g.nome, g.min_select, g.max_select, g.free_qty
+           FROM produto_grupos_modificadores pg
+           JOIN grupos_modificadores g ON g.id = pg.grupo_id
+           WHERE pg.produto_id = ? AND g.ativo = 1
+           ORDER BY pg.ordem, g.nome""",
+        (produto_id,),
+    ).fetchall()
+    grupos: list[dict] = []
+    for r in rows:
+        advs = conn.execute(
+            """SELECT id, nome, preco_centavos FROM adicionais
+               WHERE grupo_id = ? AND ativo = 1 ORDER BY nome""",
+            (r["id"],),
+        ).fetchall()
+        grupos.append({
+            "grupoId": r["id"], "nome": r["nome"],
+            "minSelect": r["min_select"], "maxSelect": r["max_select"],
+            "freeQty": r["free_qty"],
+            "adicionais": [
+                {"id": a["id"], "nome": a["nome"], "precoCentavos": a["preco_centavos"]}
+                for a in advs
+            ],
+        })
+    return grupos

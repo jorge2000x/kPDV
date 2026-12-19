@@ -13,6 +13,8 @@ license = { text = "AGPL-3.0-or-later" }
 # do Kirigami instalado pelo sistema) ou um venv com --system-site-packages.
 dependencies = [
     "keyring>=24",
+    "pillow>=10",
+    "argon2-cffi>=23",
 ]
 
 [project.optional-dependencies]

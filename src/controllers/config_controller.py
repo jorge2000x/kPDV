@@ -41,7 +41,7 @@ class ConfigController(BaseViewModel):
         self._papel_atual = papel
 
     def _exigir_permissao(self, acao: str, detalhe: str = ""):
-        seg.exigir_papel(acao, self._papel_atual)
+        seg.exigir_papel(acao, self._papel_atual, self._conn)
         if self._conn is not None and self._usuario_atual_id is not None:
             auditoria_repo.registrar(self._conn, self._usuario_atual_id, acao, detalhe)
 
@@ -70,6 +70,8 @@ class ConfigController(BaseViewModel):
             "impressora_caixa_destino": cfg.impressora_caixa_destino or "",
             "impressora_cozinha_tipo": cfg.impressora_cozinha_tipo,
             "impressora_cozinha_destino": cfg.impressora_cozinha_destino or "",
+            "impressora_bar_tipo": getattr(cfg, "impressora_bar_tipo", "tcp"),
+            "impressora_bar_destino": getattr(cfg, "impressora_bar_destino", None) or "",
         }
         self.configAlterada.emit()
 
@@ -115,6 +117,8 @@ class ConfigController(BaseViewModel):
             cfg.impressora_caixa_destino = atual.impressora_caixa_destino
             cfg.impressora_cozinha_tipo = atual.impressora_cozinha_tipo
             cfg.impressora_cozinha_destino = atual.impressora_cozinha_destino
+            cfg.impressora_bar_tipo = getattr(atual, "impressora_bar_tipo", "tcp")
+            cfg.impressora_bar_destino = getattr(atual, "impressora_bar_destino", None)
             config_repo.salvar(self._conn, cfg)
             self.carregar()
             self.sucesso.emit("Emitente salvo com sucesso")
@@ -139,9 +143,10 @@ class ConfigController(BaseViewModel):
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
 
-    @Slot(str, str, str, str)
+    @Slot(str, str, str, str, str, str)
     def salvarImpressoras(self, caixa_tipo: str, caixa_destino: str,
-                           cozinha_tipo: str, cozinha_destino: str):
+                           cozinha_tipo: str, cozinha_destino: str,
+                           bar_tipo: str = "tcp", bar_destino: str = ""):
         if self._conn is None:
             return
         try:
@@ -151,6 +156,8 @@ class ConfigController(BaseViewModel):
             cfg.impressora_caixa_destino = caixa_destino or None
             cfg.impressora_cozinha_tipo = cozinha_tipo
             cfg.impressora_cozinha_destino = cozinha_destino or None
+            cfg.impressora_bar_tipo = bar_tipo or "tcp"
+            cfg.impressora_bar_destino = bar_destino or None
             config_repo.salvar(self._conn, cfg)
             self.carregar()
             self.sucesso.emit("Impressoras salvas")
@@ -203,6 +210,50 @@ class ConfigController(BaseViewModel):
             self.sucesso.emit("Página de teste enviada à impressora")
         except (OSError, Exception) as e:  # noqa: BLE001 — qualquer falha de impressora deve ser reportada
             self.erro.emit(f"Falha na impressão: {e}")
+
+    @Slot(str)
+    def testarImpressoraSetor(self, setor: str):
+        """Teste na hora da impressora do setor (caixa/cozinha/bar, com fallback)."""
+        if self._conn is None:
+            return
+        try:
+            self._exigir_permissao("config_impressoras", setor)
+            from src.services import printer_service
+            transporte = printer_service.transporte_por_setor(self._conn, setor)
+            printer_service.teste_impressao(transporte)
+            self.sucesso.emit(f"Página de teste enviada à impressora {setor}")
+        except Exception as e:  # noqa: BLE001 — qualquer falha deve ser reportada
+            self.erro.emit(f"Falha na impressão ({setor}): {e}")
+
+    @Slot(result="QVariant")
+    def listarMatrizPermissoes(self):
+        """Matriz granular papel×permissão p/ a tela de permissões (admin)."""
+        if self._conn is None:
+            return []
+        try:
+            self._exigir_permissao("gerenciar_usuarios", "matriz")
+            from src.db.repos import permissoes as permissoes_repo
+            return permissoes_repo.listar_matriz(self._conn)
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+            return []
+
+    @Slot(str, str, bool)
+    def definirPermissao(self, chave: str, papel: str, permitido: bool):
+        """Liga/desliga permissão do catálogo para o papel (auditado)."""
+        if self._conn is None:
+            return
+        try:
+            self._exigir_permissao("gerenciar_usuarios", f"{chave}={papel}:{permitido}")
+            from src.db.repos import permissoes as permissoes_repo
+            from src.domain.erros import ValidationError
+            permissoes_repo.definir_permissao(self._conn, chave, papel, permitido)
+            self.sucesso.emit(f"Permissão {chave} de {papel} atualizada")
+            self.configAlterada.emit()
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+        except ValidationError as e:
+            self.erro.emit(str(e))
 
     @Slot(str, str)
     def restaurarBackup(self, caminho_arquivo: str, confirmacao: str):

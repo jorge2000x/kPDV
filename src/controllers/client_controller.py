@@ -40,7 +40,7 @@ class ClientController(BaseViewModel):
         """Exige papel para a ação (antes era no-op: qualquer usuário criava/removia)."""
         if self._conn is None:
             raise RegraDeNegocioError("Conexão não estabelecida")
-        seg.exigir_papel(permissao, self._papel_atual)
+        seg.exigir_papel(permissao, self._papel_atual, self._conn)
         if self._usuario_atual_id:
             auditoria_repo.registrar(self._conn, self._usuario_atual_id, permissao)
 

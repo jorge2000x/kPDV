@@ -122,10 +122,11 @@ def transporte_por_setor(conn, setor: str) -> Transporte:
         tipo = cfg.impressora_caixa_tipo
         destino = cfg.impressora_caixa_destino
     elif setor == "bar":
-        tipo = cfg.impressora_cozinha_tipo
-        destino = cfg.impressora_cozinha_destino
-        if not destino:
-            # Fallback para cozinha
+        # Estação bar: impressora própria; sem destino, fallback para a cozinha.
+        if getattr(cfg, "impressora_bar_destino", None):
+            tipo = cfg.impressora_bar_tipo
+            destino = cfg.impressora_bar_destino
+        else:
             tipo = cfg.impressora_cozinha_tipo
             destino = cfg.impressora_cozinha_destino
     else:  # cozinha ou nenhum

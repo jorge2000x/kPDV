@@ -11,7 +11,12 @@ from src.db.database import transaction
 from src.db.repos import auditoria as auditoria_repo
 from src.db.repos import produtos as produtos_repo
 from src.domain import seguranca as seg
-from src.domain.erros import RegraDeNegocioError
+from src.domain.erros import (
+    DuplicateError,
+    RegraDeNegocioError,
+    ResourceNotFoundError,
+    ValidationError,
+)
 from src.ui.viewmodels.base import BaseViewModel
 
 QML_IMPORT_NAME = "KPdv"
@@ -39,7 +44,7 @@ class CadastrosController(BaseViewModel):
 
     def _verificar(self, acao: str):
         """Verifica permissão do usuário atual."""
-        seg.exigir_papel(acao, self._papel_atual)
+        seg.exigir_papel(acao, self._papel_atual, self._conn)
         if self._conn is not None and self._usuario_atual_id is not None:
             auditoria_repo.registrar(self._conn, self._usuario_atual_id, acao)
 
@@ -79,28 +84,35 @@ class CadastrosController(BaseViewModel):
     # ---------- Produtos ----------
 
     def _validar_fiscal(self, ncm: str, cfop: str, csosn: str, preco_centavos: int):
+        # Erros inline por campo (BaseViewModel.fieldError) + mensagem geral.
+        self.clear_field_errors()
         if not ncm or not ncm.isdigit() or len(ncm) != 8:
+            self.set_field_error("ncm", "NCM deve ter exatamente 8 dígitos numéricos")
             raise RegraDeNegocioError("NCM deve ter exatamente 8 dígitos numéricos")
         if not cfop or not cfop.isdigit() or len(cfop) != 4:
+            self.set_field_error("cfop", "CFOP deve ter exatamente 4 dígitos numéricos")
             raise RegraDeNegocioError("CFOP deve ter exatamente 4 dígitos numéricos")
         if not csosn or not csosn.isdigit() or len(csosn) not in (2, 3):
+            self.set_field_error("csosn", "CSOSN/CST deve ter 2 ou 3 dígitos")
             raise RegraDeNegocioError("CSOSN/CST deve ter 2 ou 3 dígitos")
         if preco_centavos <= 0:
+            self.set_field_error("preco", "Preço deve ser maior que zero")
             raise RegraDeNegocioError("Preço deve ser maior que zero")
 
-    @Slot(int, str, int, str, str, str, str, str, str, str, float, float, float, str, str, float, float)
+    @Slot(int, str, int, str, str, str, str, str, str, str, float, float, float, str, str, float, float, str, result=int)
     def criarProduto(self, categoria_id: int, nome: str, preco_centavos: int,
                       ncm: str, csosn: str, cfop: str, codigo_interno: str,
                       codigo_barras: str, unidade: str, cest: str,
                       aliquota_icms: float, aliquota_pis: float, aliquota_cofins: float,
                       cst_ibs_cbs: str, c_class_trib: str,
-                      aliquota_ibs: float, aliquota_cbs: float):
+                      aliquota_ibs: float, aliquota_cbs: float, grade_json: str = "") -> int:
+        """Cria produto; retorna o id novo (0 em falha) p/ a UI gravar a foto."""
         if self._conn is None:
-            return
+            return 0
         try:
             self._verificar("gerenciar_cadastros")
             self._validar_fiscal(ncm, cfop, csosn, preco_centavos)
-            produtos_repo.criar_produto(
+            novo_id = produtos_repo.criar_produto(
                 self._conn, categoria_id, nome, preco_centavos, ncm, csosn,
                 codigo_interno=codigo_interno or None,
                 codigo_barras=codigo_barras or None,
@@ -111,18 +123,22 @@ class CadastrosController(BaseViewModel):
                 c_class_trib=c_class_trib or None,
                 aliquota_ibs=aliquota_ibs, aliquota_cbs=aliquota_cbs,
             )
+            if grade_json and grade_json.strip():
+                produtos_repo.definir_grade_preco(self._conn, novo_id, grade_json)
             self.sucesso.emit(f"Produto '{nome}' criado")
             self.cadastrosAlterados.emit()
-        except RegraDeNegocioError as e:
+            return novo_id
+        except (RegraDeNegocioError, DuplicateError, ValidationError) as e:
             self.erro.emit(str(e))
+            return 0
 
-    @Slot(int, str, int, str, str, str, str, str, str, str, float, float, float, str, str, float, float)
+    @Slot(int, str, int, str, str, str, str, str, str, str, float, float, float, str, str, float, float, str)
     def atualizarProduto(self, produto_id: int, nome: str, preco_centavos: int,
                           ncm: str, csosn: str, cfop: str, codigo_interno: str,
                           codigo_barras: str, unidade: str, cest: str,
                           aliquota_icms: float, aliquota_pis: float, aliquota_cofins: float,
                           cst_ibs_cbs: str, c_class_trib: str,
-                          aliquota_ibs: float, aliquota_cbs: float):
+                          aliquota_ibs: float, aliquota_cbs: float, grade_json: str = ""):
         if self._conn is None:
             return
         try:
@@ -144,6 +160,9 @@ class CadastrosController(BaseViewModel):
                        aliquota_ibs = ?, aliquota_cbs = ? WHERE id = ?""",
                     (cst_ibs_cbs or None, c_class_trib or None,
                      aliquota_ibs, aliquota_cbs, produto_id),
+                )
+                produtos_repo.definir_grade_preco(
+                    self._conn, produto_id, grade_json.strip() or None
                 )
             self.sucesso.emit(f"Produto '{nome}' atualizado")
             self.cadastrosAlterados.emit()
@@ -240,4 +259,109 @@ class CadastrosController(BaseViewModel):
             self.sucesso.emit("Adicional atualizado")
             self.cadastrosAlterados.emit()
         except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    # ---------- Grade de preço, foto e grupos de modificadores (M1) ----------
+
+    @Slot(int, str)
+    def definirGradePreco(self, produto_id: int, grade_json: str):
+        """Define a grade P/M/G… do produto (JSON {"P": centavos, ...})."""
+        if self._conn is None:
+            return
+        try:
+            self._verificar("gerenciar_cadastros")
+            produtos_repo.definir_grade_preco(
+                self._conn, produto_id, grade_json.strip() or None
+            )
+            self.sucesso.emit("Grade de preço salva")
+            self.cadastrosAlterados.emit()
+        except (RegraDeNegocioError, ResourceNotFoundError, ValidationError) as e:
+            self.erro.emit(str(e))
+
+    @Slot(int, str)
+    def definirFotoProduto(self, produto_id: int, caminho_arquivo: str):
+        """Copia/redimensiona a foto do produto (WebP ≤512px em photos/)."""
+        if self._conn is None:
+            return
+        try:
+            self._verificar("gerenciar_cadastros")
+            from src.services import foto_service
+            caminho = caminho_arquivo.removeprefix("file://")
+            foto_service.salvar_foto_produto(self._conn, produto_id, caminho)
+            self.sucesso.emit("Foto do produto salva")
+            self.cadastrosAlterados.emit()
+        except (RegraDeNegocioError, ResourceNotFoundError, ValidationError) as e:
+            self.erro.emit(str(e))
+
+    @Slot(result="QVariant")
+    def listarGruposModificadores(self):
+        if self._conn is None:
+            return []
+        return [
+            {"id": g.id, "nome": g.nome, "minSelect": g.min_select,
+             "maxSelect": g.max_select, "freeQty": g.free_qty}
+            for g in produtos_repo.listar_grupos_modificadores(self._conn)
+        ]
+
+    @Slot(str, int, int, int)
+    def criarGrupoModificador(self, nome: str, min_select: int, max_select: int, free_qty: int):
+        if self._conn is None:
+            return
+        try:
+            self._verificar("gerenciar_cadastros")
+            gid = produtos_repo.criar_grupo_modificador(
+                self._conn, nome, min_select, max_select, free_qty
+            )
+            self.sucesso.emit(f"Grupo '{nome}' criado")
+            self.cadastrosAlterados.emit()
+            return gid
+        except (RegraDeNegocioError, DuplicateError, ValidationError) as e:
+            self.erro.emit(str(e))
+
+    @Slot(int, int, int)
+    def vincularGrupoProduto(self, produto_id: int, grupo_id: int, ordem: int = 0):
+        if self._conn is None:
+            return
+        try:
+            self._verificar("gerenciar_cadastros")
+            produtos_repo.vincular_grupo_produto(self._conn, produto_id, grupo_id, ordem)
+            self.sucesso.emit("Grupo vinculado ao produto")
+            self.cadastrosAlterados.emit()
+        except (RegraDeNegocioError, ResourceNotFoundError, ValidationError) as e:
+            self.erro.emit(str(e))
+
+    @Slot(int, result="QVariant")
+    def listarGruposDoProduto(self, produto_id: int):
+        if self._conn is None:
+            return []
+        return produtos_repo.listar_grupos_do_produto(self._conn, produto_id)
+
+    @Slot(int, int)
+    def atribuirAdicionalGrupo(self, adicional_id: int, grupo_id: int):
+        """grupo_id -1 = nenhum grupo."""
+        if self._conn is None:
+            return
+        try:
+            self._verificar("gerenciar_cadastros")
+            produtos_repo.atribuir_adicional_grupo(
+                self._conn, adicional_id, grupo_id if grupo_id >= 0 else None
+            )
+            self.sucesso.emit("Adicional atualizado")
+            self.cadastrosAlterados.emit()
+        except (RegraDeNegocioError, ResourceNotFoundError, ValidationError) as e:
+            self.erro.emit(str(e))
+
+    @Slot(list)
+    def reordenarCategorias(self, ids_em_ordem: list):
+        """Reordena categorias (drag-and-drop da retaguarda)."""
+        if self._conn is None:
+            return
+        try:
+            self._verificar("gerenciar_cadastros")
+            produtos_repo.reordenar_categorias(
+                self._conn, [int(i) for i in ids_em_ordem]
+            )
+            self.sucesso.emit("Categorias reordenadas")
+            self.cadastrosAlterados.emit()
+        except (RegraDeNegocioError, ValidationError, ValueError) as e:
             self.erro.emit(str(e))

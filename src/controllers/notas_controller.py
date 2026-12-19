@@ -213,7 +213,7 @@ class NotasController(BaseViewModel):
 
     def _verificar(self, acao: str):
         """Exige papel para a ação fiscal (inutilizar/reenviar/exportar antes não checavam)."""
-        seg.exigir_papel(acao, self._papel_atual)
+        seg.exigir_papel(acao, self._papel_atual, self._conn)
         if self._conn is not None and self._usuario_atual_id:
             auditoria_repo.registrar(self._conn, self._usuario_atual_id, acao)
 

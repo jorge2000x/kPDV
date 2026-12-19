@@ -76,7 +76,7 @@ class PdvController(BaseViewModel):
 
     def _verificar(self, acao: str):
         """Verifica permissão do usuário atual."""
-        seg.exigir_papel(acao, self._papel_atual)
+        seg.exigir_papel(acao, self._papel_atual, self._conn)
         if self._conn is not None and self._usuario_atual_id is not None:
             auditoria_repo.registrar(self._conn, self._usuario_atual_id, acao)
 

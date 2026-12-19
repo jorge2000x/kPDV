@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls as QQC2
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 
@@ -8,6 +9,17 @@ Kirigami.Dialog {
 
     property int produtoId: -1  // -1 = novo, >=0 = edição
     property var categorias: []
+    property string fotoCaminho: ""
+
+    function formatarGrade(jsonGrade) {
+        if (!jsonGrade) return ""
+        try {
+            var g = JSON.parse(jsonGrade)
+            return Object.keys(g).sort().map(function(k) {
+                return k + "=" + (g[k] / 100).toFixed(2).replace(".", ",")
+            }).join("; ")
+        } catch (e) { return "" }
+    }
 
     title: produtoId < 0 ? "Novo produto" : "Editar produto"
     standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
@@ -40,6 +52,16 @@ Kirigami.Dialog {
         aliqCbsField.text = dados.aliquotaCbs || "0"
         controlaEstoqueCheck.checked = dados.controlaEstoque || false
         ativoCheck.checked = dados.ativo !== false
+        gradeField.text = formatarGrade(dados.precoGrade)
+        fotoCaminho = ""
+    }
+
+    FileDialog {
+        id: fotoDialog
+        title: "Selecionar foto do produto"
+        fileMode: FileDialog.OpenFile
+        nameFilters: ["Imagens (*.png *.jpg *.jpeg *.webp)"]
+        onAccepted: fotoCaminho = String(selectedFile).replace(/^file:\/\//, "")
     }
 
     onAccepted: {
@@ -72,6 +94,8 @@ Kirigami.Dialog {
             aliquotaCbs: parseFloat(aliqCbsField.text.replace(",", ".")) || 0,
             controlaEstoque: controlaEstoqueCheck.checked ? 1 : 0,
             ativo: ativoCheck.checked ? 1 : 0,
+            precoGradeTexto: gradeField.text.trim(),
+            fotoCaminho: root.fotoCaminho,
         }
         root.produtoSalvo(dados)
     }
@@ -122,6 +146,27 @@ Kirigami.Dialog {
                     RowLayout {
                         QQC2.CheckBox { id: controlaEstoqueCheck; text: "Controla estoque" }
                         QQC2.CheckBox { id: ativoCheck; text: "Ativo"; checked: true }
+                    }
+                    QQC2.TextField {
+                        id: gradeField
+                        placeholderText: "Grade de preço (ex: P=29,90; M=39,90; G=49,90)"
+                        Layout.fillWidth: true
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        QQC2.Button {
+                            text: "Selecionar foto…"
+                            icon.name: "document-open"
+                            onClicked: fotoDialog.open()
+                        }
+                        QQC2.Label {
+                            text: root.fotoCaminho
+                                ? root.fotoCaminho.split("/").pop()
+                                : "Sem foto"
+                            color: Kirigami.Theme.disabledTextColor
+                            Layout.fillWidth: true
+                            elide: Text.ElideMiddle
+                        }
                     }
                 }
 

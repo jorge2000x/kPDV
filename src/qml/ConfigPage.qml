@@ -149,6 +149,18 @@ FormCard.FormCardPage {
             label: "Destino"
             text: configController.config.impressora_cozinha_destino
         }
+        FormCard.FormComboBoxDelegate {
+            id: barTipoCombo
+            label: "Impressora do bar (fallback: cozinha)"
+            model: ["TCP (rede)", "USB", "Serial"]
+            currentIndex: configController.config.impressora_bar_tipo === "usb" ? 1 :
+                configController.config.impressora_bar_tipo === "serial" ? 2 : 0
+        }
+        FormCard.FormTextFieldDelegate {
+            id: barDestinoField
+            label: "Destino do bar"
+            text: configController.config.impressora_bar_destino
+        }
 
         RowLayout {
             Layout.fillWidth: true
@@ -160,15 +172,55 @@ FormCard.FormCardPage {
                     var tipos = ["tcp", "usb", "serial"]
                     configController.salvarImpressoras(
                         tipos[caixaTipoCombo.currentIndex], caixaDestinoField.text,
-                        tipos[cozinhaTipoCombo.currentIndex], cozinhaDestinoField.text
+                        tipos[cozinhaTipoCombo.currentIndex], cozinhaDestinoField.text,
+                        tipos[barTipoCombo.currentIndex], barDestinoField.text
                     )
                 }
             }
             QQC2.Button {
-                text: "Testar"
+                text: "Testar caixa"
                 icon.name: "document-print"
                 Layout.fillWidth: true
-                onClicked: configController.testarImpressora()
+                onClicked: configController.testarImpressoraSetor("caixa")
+            }
+            QQC2.Button {
+                text: "Testar cozinha"
+                icon.name: "document-print"
+                Layout.fillWidth: true
+                onClicked: configController.testarImpressoraSetor("cozinha")
+            }
+            QQC2.Button {
+                text: "Testar bar"
+                icon.name: "document-print"
+                Layout.fillWidth: true
+                onClicked: configController.testarImpressoraSetor("bar")
+            }
+        }
+    }
+
+    // Terminal (flags por terminal, persistidas no banco — M1/C-3)
+    FormCard.FormHeader { title: "Terminal" }
+
+    FormCard.FormCard {
+        FormCard.FormSwitchDelegate {
+            id: taxaPadraoSwitch
+            text: "Mostrar taxa de serviço padrão (10%) na venda"
+            checked: configController.obterParametro("terminal_mostrar_taxa_padrao", "1") === "1"
+            onToggled: configController.salvarParametro(
+                "terminal_mostrar_taxa_padrao", checked ? "1" : "0")
+        }
+        FormCard.FormTextFieldDelegate {
+            id: fusoField
+            label: "Fuso horário (IANA)"
+            text: configController.obterParametro("terminal_fuso_horario", "America/Sao_Paulo")
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            QQC2.Button {
+                text: "Salvar fuso"
+                icon.name: "document-save"
+                Layout.fillWidth: true
+                onClicked: configController.salvarParametro("terminal_fuso_horario", fusoField.text)
             }
         }
     }

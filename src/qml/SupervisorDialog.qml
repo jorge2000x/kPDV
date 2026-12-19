@@ -3,6 +3,7 @@ import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import KPdv
+import "components"
 
 // Dialog reutilizável de autorização de supervisor (PIN/senha de admin)
 Kirigami.Dialog {
@@ -67,6 +68,23 @@ Kirigami.Dialog {
             echoMode: TextInput.Password
             Layout.fillWidth: true
             Keys.onReturnPressed: dialog.accept()
+        }
+
+        QQC2.Label {
+            text: qsTr("ou PIN do supervisor")
+            color: Kirigami.Theme.disabledTextColor
+            Layout.alignment: Qt.AlignHCenter
+        }
+
+        PinPad {
+            Layout.alignment: Qt.AlignHCenter
+            Layout.preferredWidth: Kirigami.Units.gridUnit * 11
+            onPinEntered: function(pinSupervisor) {
+                if (dialog.supervisorAuth && dialog.supervisorAuth.autorizarPin(pinSupervisor)) {
+                    dialog.autorizado()
+                    dialog.close()
+                }
+            }
         }
     }
 

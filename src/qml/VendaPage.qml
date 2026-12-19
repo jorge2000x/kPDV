@@ -219,9 +219,18 @@ Kirigami.Page {
                         precoTexto: model.precoTexto
                         codigoInterno: model.codigoInterno
                         unidade: model.unidade
+                        fotoPath: model.fotoPath || ""
                         quantidadeNoCarrinho: carrinhoModel.quantidadeProduto(model.produtoId)
                         onClicado: function(produtoId) {
-                            if (unidade === "KG") {
+                            var grade = {}
+                            try { grade = model.precoGrade ? JSON.parse(model.precoGrade) : {} } catch (e) { grade = {} }
+                            if (Object.keys(grade).length > 0) {
+                                gradeDialog.produtoAlvo = produtoId
+                                gradeDialog.opcoes = Object.keys(grade).sort().map(function(chave) {
+                                    return { chave: chave, centavos: grade[chave] }
+                                })
+                                gradeDialog.open()
+                            } else if (unidade === "KG") {
                                 quantidadeDialog.produtoNome = nome
                                 quantidadeDialog.unidade = unidade
                                 quantidadeDialog.modoDecimal = true
@@ -444,6 +453,32 @@ Kirigami.Page {
     }
 
     // ─── Diálogos ───
+    Kirigami.Dialog {
+        id: gradeDialog
+        property int produtoAlvo: -1
+        property var opcoes: []
+        title: qsTr("Tamanho")
+        standardButtons: Kirigami.Dialog.Cancel
+        preferredWidth: Kirigami.Units.gridUnit * 16
+        modal: true
+
+        ColumnLayout {
+            Repeater {
+                model: gradeDialog.opcoes
+                QQC2.Button {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Kirigami.Units.gridUnit * 2.4
+                    text: modelData.chave + " — R$ " + (modelData.centavos / 100).toFixed(2).replace(".", ",")
+                    onClicked: {
+                        carrinhoModel.adicionarComGrade(gradeDialog.produtoAlvo, page.multiplicador, modelData.chave)
+                        page.multiplicador = 1.0
+                        gradeDialog.close()
+                    }
+                }
+            }
+        }
+    }
+
     CancelarItemDialog {
         id: cancelDialog
         onCancelarConfirmado: function(itemId, motivo) {

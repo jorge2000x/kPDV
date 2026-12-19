@@ -13,7 +13,20 @@ from src.domain.erros import RegraDeNegocioError, ValidationError
 # ---------- Hash de senha / PIN ----------
 
 def hash_senha(senha: str, salt: bytes | None = None) -> str:
-    """Hash scrypt com sal por usuário. Formato: scrypt$n$r$p$salt$hash"""
+    """Hash de senha/PIN com sal por usuário.
+
+    Prefere Argon2id (``argon2-cffi``; formato ``argon2id$<phc>``) — é o
+    algoritmo do M1/C-2. Sem a lib instalada, cai para scrypt (formato
+    legado ``scrypt$n$r$p$salt$hash``), cuja verificação continua aceita.
+    """
+    try:
+        from argon2 import PasswordHasher
+        hasher = PasswordHasher(
+            time_cost=3, memory_cost=64 * 1024, parallelism=2, hash_len=32, salt_len=16
+        )
+        return "argon2id$" + hasher.hash(senha)
+    except ImportError:
+        pass
     if salt is None:
         salt = secrets.token_bytes(16)
     n, r, p = 2**14, 8, 1
@@ -22,7 +35,14 @@ def hash_senha(senha: str, salt: bytes | None = None) -> str:
 
 
 def verificar_senha(senha: str, hash_armazenado: str) -> bool:
-    """Verifica senha contra hash scrypt usando compare_digest (timing-safe)."""
+    """Verifica senha contra hash Argon2id ou scrypt legado (timing-safe)."""
+    if hash_armazenado.startswith("argon2id$"):
+        try:
+            from argon2 import PasswordHasher
+            encoded = hash_armazenado.removeprefix("argon2id$")
+            return PasswordHasher().verify(encoded, senha)
+        except Exception:  # noqa: BLE001 — lib ausente/hash inválido = não confere
+            return False
     try:
         partes = hash_armazenado.split("$")
         if partes[0] != "scrypt":
@@ -106,8 +126,64 @@ PERMISSOES: dict[str, set[str]] = {
 }
 
 
-def exigir_papel(acao: str, papel: str) -> None:
-    """Levanta RegraDeNegocioError se o papel não tem permissão para a ação."""
+# Catálogo granular (spec M1/C-2): chave pública -> ação interna da matriz.
+# A tela de matriz (PermissoesPage) edita estas chaves nas tabelas
+# roles/permissions/role_permissions; quando ``conn`` é passado a
+# ``exigir_papel``, a matriz do banco prevalece sobre a hardcoded acima.
+PERMISSAO_CATALOGO: dict[str, str] = {
+    "sale.discount.item": "desconto_pequeno",
+    "sale.discount.over_limit": "desconto_grande",
+    "sale.cancel": "cancelar_pedido",
+    "item.cancel.after_kot": "cancelar_item",
+    "shift.open": "abrir_caixa",
+    "shift.close": "fechar_caixa",
+    "shift.sangria": "sangria",
+    "fiscal.cancel": "cancelar_nfce",
+    "admin.menu": "gerenciar_cadastros",
+    "admin.users": "gerenciar_usuarios",
+    "admin.printers": "config_impressoras",
+    "admin.config": "config_fiscal",
+}
+
+ACAO_PARA_PERMISSAO: dict[str, str] = {v: k for k, v in PERMISSAO_CATALOGO.items()}
+
+
+def _permitido_no_banco(conn, acao: str, papel: str) -> bool | None:
+    """Consulta a matriz persistida; ``None`` = sem regra no banco (usa a hardcoded)."""
+    chave = ACAO_PARA_PERMISSAO.get(acao)
+    if conn is None or chave is None:
+        return None
+    try:
+        row = conn.execute(
+            """SELECT (rp.role_id IS NOT NULL) AS permitido
+               FROM permissions p
+               LEFT JOIN roles r ON r.nome = ?
+               LEFT JOIN role_permissions rp
+                 ON rp.permission_id = p.id AND rp.role_id = r.id
+               WHERE p.chave = ?""",
+            (papel, chave),
+        ).fetchone()
+    except Exception:  # noqa: BLE001 — banco sem as tabelas: volta ao hardcoded
+        return None
+    if row is None:
+        return None
+    return bool(row[0])
+
+
+def exigir_papel(acao: str, papel: str, conn=None) -> None:
+    """Levanta RegraDeNegocioError se o papel não tem permissão para a ação.
+
+    Com ``conn``, a matriz editável (roles/permissions) prevalece para as
+    ações do catálogo granular; sem ``conn`` (ou ação fora do catálogo),
+    vale a matriz hardcoded ``PERMISSOES``.
+    """
+    do_banco = _permitido_no_banco(conn, acao, papel)
+    if do_banco is not None:
+        if not do_banco:
+            raise RegraDeNegocioError(
+                f"permissão negada: '{papel}' não pode '{acao}'"
+            )
+        return
     permitido = PERMISSOES.get(acao)
     if permitido is None:
         raise RegraDeNegocioError(f"ação desconhecida: {acao}")

@@ -24,10 +24,29 @@ class BaseViewModel(QObject):
     """
 
     busyChanged = Signal()
+    fieldErrorChanged = Signal()
 
     def __init__(self, parent: QObject | None = None):
         super().__init__(parent)
         self._busy = False
+        self._field_errors: dict[str, str] = {}
+
+    @Slot(str, result=str)
+    def fieldError(self, name: str) -> str:
+        """Erro inline do campo ``name`` (padrão de formulário C-4); "" se ok."""
+        return self._field_errors.get(name, "")
+
+    def set_field_error(self, name: str, message: str) -> None:
+        if message:
+            self._field_errors[name] = message
+        else:
+            self._field_errors.pop(name, None)
+        self.fieldErrorChanged.emit()
+
+    def clear_field_errors(self) -> None:
+        if self._field_errors:
+            self._field_errors.clear()
+            self.fieldErrorChanged.emit()
 
     @Property(bool, notify=busyChanged)
     def busy(self) -> bool:

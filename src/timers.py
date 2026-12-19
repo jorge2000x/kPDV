@@ -86,10 +86,12 @@ class ApplicationTimers:
             cfg = config_repo.obter(conn)
             conn.close()
 
+            bar_tipo = cfg.impressora_bar_tipo if cfg.impressora_bar_destino else cfg.impressora_cozinha_tipo
+            bar_destino = cfg.impressora_bar_destino or cfg.impressora_cozinha_destino
             destinos = {
                 "caixa": (cfg.impressora_caixa_tipo, cfg.impressora_caixa_destino),
                 "cozinha": (cfg.impressora_cozinha_tipo, cfg.impressora_cozinha_destino),
-                "bar": (cfg.impressora_cozinha_tipo, cfg.impressora_cozinha_destino),
+                "bar": (bar_tipo, bar_destino),
             }
 
             # Agrupa por impressora física (chave tipo+endereço)

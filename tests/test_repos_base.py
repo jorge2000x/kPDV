@@ -117,4 +117,4 @@ class TestUsuarios:
         usuarios.criar(conn, "Eve", "eve", "supersecret", "admin")
         row = conn.execute("SELECT senha_hash FROM usuarios WHERE login = 'eve'").fetchone()
         assert "supersecret" not in row["senha_hash"]
-        assert row["senha_hash"].startswith("scrypt$")
+        assert row["senha_hash"].startswith(("scrypt$", "argon2id$"))
