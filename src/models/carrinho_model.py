@@ -29,6 +29,10 @@ class CarrinhoRoles:
     Observacao = Qt.ItemDataRole.UserRole + 8
     Adicionais = Qt.ItemDataRole.UserRole + 9
     EnviadoCozinha = Qt.ItemDataRole.UserRole + 10
+    ItemId = Qt.ItemDataRole.UserRole + 11
+    DescontoCentavos = Qt.ItemDataRole.UserRole + 12
+    DescontoTexto = Qt.ItemDataRole.UserRole + 13
+    Unidade = Qt.ItemDataRole.UserRole + 14
 
 
 @dataclass
@@ -55,6 +59,7 @@ class CarrinhoItem:
 class CarrinhoModel(QAbstractListModel):
     totaisAlterados = Signal()
     pedidoCriado = Signal(int)  # emitido quando pedido_id é criado pela primeira vez
+    erroOcorrido = Signal(str)
 
     def __init__(self, conn: sqlite3.Connection | None = None, parent=None):
         super().__init__(parent)
@@ -103,6 +108,22 @@ class CarrinhoModel(QAbstractListModel):
     def pedidoId(self) -> int | None:
         return self._pedido_id
 
+    @Property(int, notify=totaisAlterados)
+    def totalItens(self) -> int:
+        return len(self._itens)
+
+    @Property(int, notify=totaisAlterados)
+    def itensPendentesCozinha(self) -> int:
+        return sum(1 for i in self._itens if not i.enviado_cozinha)
+
+    @Property(bool, notify=totaisAlterados)
+    def taxaServicoAtiva(self) -> bool:
+        return self._taxa_servico_pct is not None
+
+    @Property(int, notify=totaisAlterados)
+    def descontoItemTotalCentavos(self) -> int:
+        return sum(i.desconto_centavos for i in self._itens)
+
     # ---------- Qt model interface ----------
 
     def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:  # noqa: B008 — padrão Qt
@@ -134,6 +155,21 @@ class CarrinhoModel(QAbstractListModel):
             return [dict(a) for a in item.adicionais]
         if role == CarrinhoRoles.EnviadoCozinha:
             return item.enviado_cozinha
+        if role == CarrinhoRoles.ItemId:
+            return item.item_id if item.item_id is not None else -1
+        if role == CarrinhoRoles.DescontoCentavos:
+            return item.desconto_centavos
+        if role == CarrinhoRoles.DescontoTexto:
+            return formatar_brl(item.desconto_centavos)
+        if role == CarrinhoRoles.Unidade:
+            if self._conn is not None:
+                from src.db.repos import produtos as produtos_repo
+                try:
+                    p = produtos_repo.obter_produto(self._conn, item.produto_id)
+                    return p.unidade
+                except Exception:  # noqa: BLE001 — fallback para UN
+                    return "UN"
+            return "UN"
         if role == Qt.ItemDataRole.DisplayRole:
             return item.nome
         return None
@@ -150,6 +186,10 @@ class CarrinhoModel(QAbstractListModel):
             CarrinhoRoles.Observacao: b"observacao",
             CarrinhoRoles.Adicionais: b"adicionais",
             CarrinhoRoles.EnviadoCozinha: b"enviadoCozinha",
+            CarrinhoRoles.ItemId: b"itemId",
+            CarrinhoRoles.DescontoCentavos: b"descontoCentavos",
+            CarrinhoRoles.DescontoTexto: b"descontoTexto",
+            CarrinhoRoles.Unidade: b"unidade",
         }
 
     # ---------- Slots QML ----------
@@ -303,6 +343,50 @@ class CarrinhoModel(QAbstractListModel):
                 idx = self.index(i, 0)
                 self.dataChanged.emit(idx, idx, [CarrinhoRoles.EnviadoCozinha])
         self._persistir()
+        self.totaisAlterados.emit()
+
+    @Slot(int, result=int)
+    def obterItemId(self, row: int) -> int:
+        if row < 0 or row >= len(self._itens):
+            return -1
+        item = self._itens[row]
+        return item.item_id if item.item_id is not None else -1
+
+    @Slot(int, result=float)
+    def quantidadeProduto(self, produto_id: int) -> float:
+        total = Decimal(0)
+        for item in self._itens:
+            if item.produto_id == produto_id:
+                total += item.qtd
+        return float(total)
+
+    @Slot(int)
+    def removerPorItemId(self, item_id: int):
+        """Remove item da lista local APÓS confirmação do backend."""
+        for i, item in enumerate(self._itens):
+            if item.item_id == item_id:
+                self.beginRemoveRows(QModelIndex(), i, i)
+                del self._itens[i]
+                self.endRemoveRows()
+                self._recalcular_e_persistir()
+                return
+
+    @Slot(int, result="QVariant")
+    def adicionaisDoItem(self, row: int):
+        if row < 0 or row >= len(self._itens):
+            return []
+        return [
+            {"id": a.get("adicionalId"), "nome": a.get("nome", ""),
+             "precoCentavos": a.get("precoCentavos", 0),
+             "precoTexto": formatar_brl(a.get("precoCentavos", 0))}
+            for a in self._itens[row].adicionais
+        ]
+
+    @Slot(int, result=int)
+    def descontoItemCentavos(self, row: int) -> int:
+        if row < 0 or row >= len(self._itens):
+            return 0
+        return self._itens[row].desconto_centavos
 
     # ---------- Interno ----------
 

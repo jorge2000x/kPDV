@@ -30,6 +30,10 @@ class PdvController(QObject):
     notaEmitida = Signal(int)  # pedidoId
     pagamentoInsuficiente = Signal(int)  # restante em centavos
     mesaAlterada = Signal()
+    erroOcorrido = Signal(str)
+    avisoSucesso = Signal(str)
+    itemCancelado = Signal(int)  # item_id
+    contextoAlterado = Signal()
 
     def __init__(self, conn: sqlite3.Connection | None = None, parent=None):
         super().__init__(parent)
@@ -131,6 +135,12 @@ class PdvController(QObject):
         """Cancela um item. Exige supervisor se já foi impresso na cozinha."""
         if self._conn is None:
             return
+        if item_id <= 0:
+            self.erroOcorrido.emit("Item inválido")
+            return
+        if len(motivo.strip()) < 5:
+            self.erroOcorrido.emit("Motivo do cancelamento deve ter pelo menos 5 caracteres")
+            return
         try:
             self._verificar("cancelar_item")
             # Verifica se item foi impresso
@@ -150,8 +160,11 @@ class PdvController(QObject):
             if self._pedido_atual_id:
                 pedidos_repo.recalcular(self._conn, self._pedido_atual_id)
             self.pedidoAlterado.emit()
+            self.itemCancelado.emit(item_id)
+            self.avisoSucesso.emit("Item cancelado e ticket impresso")
             self.sucesso.emit("Item cancelado")
         except RegraDeNegocioError as e:
+            self.erroOcorrido.emit(str(e))
             self.erro.emit(str(e))
 
     def _enfileirar_ticket_cancelamento(self, info: dict):
@@ -463,6 +476,9 @@ class PdvController(QObject):
             return
         try:
             pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
+            if centavos < 0 or centavos > pedido.subtotal_centavos:
+                self.erroOcorrido.emit("Desconto deve estar entre 0 e o subtotal")
+                return
             if centavos > 0 and pedido.subtotal_centavos > 0:
                 from src.db.repos import parametros as param_repo
                 limite_pct = param_repo.obter_int(self._conn, "desconto_grande_percentual", 10)
@@ -474,8 +490,25 @@ class PdvController(QObject):
                     self._verificar("desconto_pequeno")
             pedidos_repo.recalcular(self._conn, self._pedido_atual_id, desconto_total=centavos)
             self.pedidoAlterado.emit()
+            self.contextoAlterado.emit()
         except RegraDeNegocioError as e:
+            self.erroOcorrido.emit(str(e))
             self.erro.emit(str(e))
+
+    @Slot(float)
+    def definirDescontoPercentual(self, percentual: float):
+        """Define desconto em percentual do subtotal."""
+        if self._conn is None or self._pedido_atual_id is None:
+            return
+        try:
+            pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
+            if percentual < 0 or percentual > 100:
+                self.erroOcorrido.emit("Percentual deve estar entre 0 e 100")
+                return
+            centavos = int(pedido.subtotal_centavos * percentual / 100)
+            self.definirDesconto(centavos)
+        except RegraDeNegocioError as e:
+            self.erroOcorrido.emit(str(e))
 
     @Slot(bool)
     def alternarTaxaServico(self, ativo: bool):
@@ -494,10 +527,39 @@ class PdvController(QObject):
             return
         digitos = "".join(c for c in texto if c.isdigit())
         if digitos and len(digitos) not in (11, 14):
-            self.erro.emit("CPF/CNPJ inválido")
+            self.erroOcorrido.emit("CPF/CNPJ inválido")
             return
         pedidos_repo.definir_cliente_doc(self._conn, self._pedido_atual_id, digitos or None)
         self.pedidoAlterado.emit()
+        self.contextoAlterado.emit()
+
+    @Slot(str)
+    def cancelarPedidoAtual(self, motivo: str):
+        """Cancela a venda de balcão inteira antes do fechamento."""
+        if self._conn is None or self._pedido_atual_id is None:
+            return
+        if len(motivo.strip()) < 5:
+            self.erroOcorrido.emit("Motivo do cancelamento deve ter pelo menos 5 caracteres")
+            return
+        try:
+            self._verificar("cancelar_pedido")
+            pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
+            # Exige supervisor se houver item enviado para cozinha
+            tem_enviado = any(it.impresso_cozinha for it in pedido.itens if not it.cancelado_em)
+            if tem_enviado:
+                self._exigir_supervisor("Cancelamento de pedido com itens enviados")
+            pedidos_repo.cancelar_pedido(
+                self._conn, self._pedido_atual_id, motivo, self._papel_atual
+            )
+            self._pedido_atual_id = None
+            self._mesa_atual_id = None
+            self.pedidoAlterado.emit()
+            self.mesaAlterada.emit()
+            self.contextoAlterado.emit()
+            self.avisoSucesso.emit("Pedido cancelado")
+        except RegraDeNegocioError as e:
+            self.erroOcorrido.emit(str(e))
+            self.erro.emit(str(e))
 
     @Slot(result="QVariant")
     def gerarPagamentosPorItem(self):
@@ -692,5 +754,43 @@ class PdvController(QObject):
     @Property(int, notify=mesaAlterada)
     def mesaAtualId(self) -> int | None:
         return self._mesa_atual_id
+
+    @Property(str, notify=contextoAlterado)
+    def tipoPedido(self) -> str:
+        if self._pedido_atual_id is None or self._conn is None:
+            return ""
+        pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
+        return pedido.tipo
+
+    @Property(str, notify=contextoAlterado)
+    def mesaIdentificacao(self) -> str:
+        if self._mesa_atual_id is None or self._conn is None:
+            return "Balcão"
+        from src.db.repos import mesas as mesas_repo
+        mesa = mesas_repo.obter_mesa(self._conn, self._mesa_atual_id)
+        return f"Mesa {mesa.numero}"
+
+    @Property(int, notify=contextoAlterado)
+    def pessoasQtd(self) -> int:
+        if self._pedido_atual_id is None or self._conn is None:
+            return 1
+        row = self._conn.execute(
+            "SELECT pessoas_qtd FROM pedidos WHERE id = ?", (self._pedido_atual_id,)
+        ).fetchone()
+        return row["pessoas_qtd"] if row else 1
+
+    @Property(str, notify=contextoAlterado)
+    def cpfCliente(self) -> str:
+        if self._pedido_atual_id is None or self._conn is None:
+            return ""
+        pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
+        return pedido.cliente_cpf_cnpj or ""
+
+    @Property(bool, notify=contextoAlterado)
+    def caixaAberto(self) -> bool:
+        if self._conn is None:
+            return False
+        turno = caixa_repo.turno_aberto(self._conn)
+        return turno is not None
 
 

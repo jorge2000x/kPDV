@@ -34,12 +34,14 @@ class ProdutosRoles:
     CustoTexto = Qt.ItemDataRole.UserRole + 9
     MargemPercentual = Qt.ItemDataRole.UserRole + 10
     ControlaEstoque = Qt.ItemDataRole.UserRole + 11
+    CodigoBarras = Qt.ItemDataRole.UserRole + 12
 
 
 @QmlElement
 class ProdutosModel(QAbstractListModel):
     buscaChanged = Signal()
     categoriaIdChanged = Signal()
+    countChanged = Signal()
 
     def __init__(self, conn: sqlite3.Connection | None = None, parent=None):
         super().__init__(parent)
@@ -76,7 +78,7 @@ class ProdutosModel(QAbstractListModel):
             self.categoriaIdChanged.emit()
             self._debounce.start()
 
-    @Property(int, notify=lambda: None)
+    @Property(int, notify=countChanged)
     def count(self) -> int:
         return len(self._itens)
 
@@ -115,6 +117,8 @@ class ProdutosModel(QAbstractListModel):
             return 0.0
         if role == ProdutosRoles.ControlaEstoque:
             return item.controla_estoque
+        if role == ProdutosRoles.CodigoBarras:
+            return item.codigo_barras or ""
         if role == Qt.ItemDataRole.DisplayRole:
             return item.nome
         return None
@@ -132,6 +136,7 @@ class ProdutosModel(QAbstractListModel):
             ProdutosRoles.CustoTexto: b"custoTexto",
             ProdutosRoles.MargemPercentual: b"margemPercentual",
             ProdutosRoles.ControlaEstoque: b"controlaEstoque",
+            ProdutosRoles.CodigoBarras: b"codigoBarras",
         }
 
     # ---------- Slots QML ----------
@@ -188,3 +193,4 @@ class ProdutosModel(QAbstractListModel):
                 categoria_id=self._categoria_id or None,
             )
         self.endResetModel()
+        self.countChanged.emit()
