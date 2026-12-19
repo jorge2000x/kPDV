@@ -16,7 +16,7 @@ from src.db.repos import produtos as produtos_repo
 from src.domain import pagamento as pgto
 from src.domain import seguranca as seg
 from src.domain.erros import RegraDeNegocioError
-from src.services.fiscal_worker import EmitirNfceWorker
+from src.services.fiscal_worker import EmitirNfceWorker, EmitirNfe55Worker
 
 QML_IMPORT_NAME = "KPdv"
 QML_IMPORT_MAJOR_VERSION = 1
@@ -629,6 +629,55 @@ class PdvController(QObject):
     @Slot(object)
     def _on_nota_emitida(self, resultado: dict):
         self.notaEmitida.emit(resultado.get("pedido_id", 0))
+
+    @Slot(int, object)
+    def emitirNfe55(self, cliente_id: int, pagamentos: list):
+        """Emite NF-e modelo 55 para o pedido atual com cliente PJ/PF.
+
+        `pagamentos`: lista de maps {forma, valor, bandeira?, autorizacao?}
+        """
+        if self._conn is None or self._pedido_atual_id is None:
+            self.erro.emit("Nenhum pedido aberto")
+            return
+        try:
+            self._verificar("emitir_nfce")  # mesma permissão
+            if self._motor_fiscal is None:
+                self.erro.emit("Motor fiscal não configurado")
+                return
+
+            # Converte pagamentos QML → domain
+            pgtos = []
+            for p in pagamentos:
+                pgtos.append(pgto.Pagamento(
+                    forma=p["forma"], valor=int(p["valor"]),
+                    bandeira=p.get("bandeira"), autorizacao=p.get("autorizacao"),
+                ))
+
+            # Garante que o pedido está fechado e quitado
+            pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
+            if pedido.status != "fechado":
+                # Fecha o pedido primeiro
+                resultado_fechamento = pedidos_repo.fechar_pedido(self._conn, self._pedido_atual_id, pgtos)
+                if not resultado_fechamento.quitado:
+                    self.pagamentoInsuficiente.emit(resultado_fechamento.restante)
+                    self.erro.emit("Pagamento insuficiente")
+                    return
+
+            # Dispara worker de emissão NF-e 55
+            from src import config
+            worker = EmitirNfe55Worker(
+                db_path=str(config.db_path()),
+                pedido_id=self._pedido_atual_id,
+                cliente_id=cliente_id,
+                motor=self._motor_fiscal,
+            )
+            worker.signals.resultado.connect(self._on_nota_emitida)
+            worker.signals.erro.connect(self.erro.emit)
+            self._threadpool.start(worker)
+            self.sucesso.emit("Emissão NF-e 55 iniciada")
+
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
 
     # ---------- Properties ----------
 
