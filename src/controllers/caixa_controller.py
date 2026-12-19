@@ -39,8 +39,12 @@ class CaixaController(QObject):
         self._supervisor_auth = supervisor_auth
 
     def _exigir_supervisor(self, acao: str):
-        """Exige e consome authorization de supervisor (uso único)."""
-        if getattr(self, "_supervisor_auth", None) is not None and not self._supervisor_auth.consumir():
+        """Exige e consome authorization de supervisor (uso único).
+
+        Fase 2, passo 11: falha fechada — nega se não houver auth configurada.
+        """
+        auth = getattr(self, "_supervisor_auth", None)
+        if auth is None or not auth.consumir():
             raise RegraDeNegocioError(
                 f"{acao} requer authorization de supervisor. "
                 "Peça a um admin para autorizar."

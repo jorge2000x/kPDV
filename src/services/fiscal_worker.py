@@ -43,10 +43,13 @@ class ImpressaoWorker(QRunnable):
     def run(self):
         conn = database.connect(self._db_path)
         try:
-            jobs = fila_repo.proximos_pendentes(conn, self._destino, limite=10)
+            # Fase 2, passo 1: recupera jobs 'enviando' travados após crash
+            fila_repo.recuperar_enviando(conn)
+            jobs = fila_repo.jobs_prontos(conn, self._destino, limite=10)
             for job in jobs:
-                if job.tentativas >= self._max_tentativas:
-                    continue
+                # Reserva o job antes de imprimir (UPDATE condicional)
+                if not fila_repo.reservar_job(conn, job.id):
+                    continue  # outro worker pegou primeiro
                 try:
                     self._transporte.enviar(job.conteudo_escpos)
                     fila_repo.marcar_impresso(conn, job.id)

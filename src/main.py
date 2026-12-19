@@ -211,14 +211,24 @@ def main() -> int:
     backup_timer.timeout.connect(fazer_backup_diario)
     backup_timer.start()
 
-    # Timer de reenvio de contingência (5 min)
+    # Timer de reenvio de contingência (5 min) — Fase 2, passo 5
     from src.services.fiscal_worker import ReenviarContingenciaWorker
     contingencia_timer = QTimer()
     contingencia_timer.setInterval(5 * 60 * 1000)  # 5 min
+    _reenviando_ativo = False
     def reenviar_contingencia():
-        if motor is not None and not (motor is None):
+        nonlocal _reenviando_ativo
+        if _reenviando_ativo:
+            return  # já há reenvio em andamento
+        if motor is not None:
+            _reenviando_ativo = True
             from PySide6.QtCore import QThreadPool
             worker = ReenviarContingenciaWorker(str(config.db_path()), motor)
+            def _on_done(_):
+                nonlocal _reenviando_ativo
+                _reenviando_ativo = False
+            worker.signals.resultado.connect(_on_done)
+            worker.signals.erro.connect(lambda _: _on_done(None))
             QThreadPool.globalInstance().start(worker)
     contingencia_timer.timeout.connect(reenviar_contingencia)
     contingencia_timer.start()

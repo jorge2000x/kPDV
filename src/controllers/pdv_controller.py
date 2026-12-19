@@ -55,8 +55,11 @@ class PdvController(QObject):
         self._supervisor_auth = supervisor_auth
 
     def _exigir_supervisor(self, acao: str):
-        """Exige e consome authorization de supervisor (uso único)."""
-        if self._supervisor_auth is not None and not self._supervisor_auth.consumir():
+        """Exige e consome authorization de supervisor (uso único).
+
+        Fase 2, passo 11: falha fechada — nega se não houver auth configurada.
+        """
+        if self._supervisor_auth is None or not self._supervisor_auth.consumir():
             raise RegraDeNegocioError(
                 f"{acao} requer authorization de supervisor. "
                 "Peça a um admin para autorizar."
