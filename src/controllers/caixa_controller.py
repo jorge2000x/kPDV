@@ -153,7 +153,7 @@ class CaixaController(QObject):
             from src.domain.dinheiro import formatar_brl
             from src.services import escpos_layout as lay
 
-            cfg = config_repo.obter(self._conn)
+            config_repo.obter(self._conn)  # valida config
             resumo = caixa_repo.resumir_turno(self._conn, self._turno_atual_id)
             turno = caixa_repo.obter_turno(self._conn, self._turno_atual_id)
             linhas = [
