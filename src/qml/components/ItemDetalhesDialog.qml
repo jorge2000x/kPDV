@@ -12,6 +12,7 @@ QQC2.Dialog {
     property var adicionaisDisponiveis: []
     property var adicionaisAtuais: []
     property int descontoAtualCentavos: 0
+    property int categoriaProdutoId: 0  // 0 = todos
 
     title: "Detalhes do item"
     standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
@@ -19,6 +20,13 @@ QQC2.Dialog {
     modal: true
 
     signal detalhesConfirmados(int row, string observacao, var adicionaisIds, int descontoCentavos)
+
+    function adicionaisFiltrados() {
+        if (categoriaProdutoId === 0) return adicionaisDisponiveis
+        return adicionaisDisponiveis.filter(function(a) {
+            return a.categoriaId === categoriaProdutoId || a.categoriaId === 0
+        })
+    }
 
     onAccepted: {
         var ids = []
@@ -68,14 +76,18 @@ QQC2.Dialog {
             Layout.fillWidth: true
         }
 
-        // Adicionais
-        QQC2.Label { text: "Adicionais:"; font.bold: true; visible: root.adicionaisDisponiveis.length > 0 }
+        // Adicionais (filtrados por categoria do produto)
+        QQC2.Label {
+            text: "Adicionais:"
+            font.bold: true
+            visible: adicionaisFiltrados().length > 0
+        }
         ColumnLayout {
             id: adicionaisCheckboxes
             Layout.fillWidth: true
-            visible: root.adicionaisDisponiveis.length > 0
+            visible: adicionaisFiltrados().length > 0
             Repeater {
-                model: root.adicionaisDisponiveis
+                model: adicionaisFiltrados()
                 delegate: QQC2.CheckBox {
                     property int adicionalId: modelData.id
                     text: modelData.nome + "  (+R$ " + (modelData.precoCentavos / 100).toFixed(2).replace(".", ",") + ")"

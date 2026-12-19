@@ -291,6 +291,9 @@ Kirigami.ScrollablePage {
                             itemDetalhesDialog.adicionaisAtuais = model.adicionais
                             itemDetalhesDialog.descontoAtualCentavos = model.descontoCentavos
                             itemDetalhesDialog.adicionaisDisponiveis = cadastrosController.listarAdicionais()
+                            // Pega a categoria do produto para filtrar adicionais
+                            var prodInfo = produtosModel.produtoPorCodigo(model.codigoInterno)
+                            itemDetalhesDialog.categoriaProdutoId = prodInfo ? (prodInfo.categoriaId || 0) : 0
                             itemDetalhesDialog.open()
                         }
                     }
@@ -460,11 +463,20 @@ Kirigami.ScrollablePage {
     // ─── Atalhos de teclado ───
     Shortcut { sequence: "F2"; onActivated: quantidadeDialog.open() }
     Shortcut { sequence: "F4"; onActivated: page.focarBusca() }
+    Shortcut { sequence: "/"; onActivated: page.focarBusca() }
     Shortcut { sequence: "F5"; onActivated: if (carrinhoModel.itensPendentesCozinha > 0) carrinhoModel.enviarParaCozinha() }
+    Shortcut { sequence: "F6"; onActivated: if (pdvController.tipoPedido === "salao") pdvController.imprimirConferenciaMesa() }
     Shortcut { sequence: "F7"; onActivated: cpfDialog.open() }
     Shortcut { sequence: "F8"; onActivated: if (carrinhoModel.totalItens > 0) applicationWindow().irPara("FechamentoPage.qml") }
     Shortcut { sequence: "F9"; onActivated: descontoDialog.open() }
-    Shortcut { sequence: "Esc"; onActivated: { searchField.text = ""; page.multiplicador = 1.0 } }
+    Shortcut { sequence: "F10"; onActivated: pdvController.alternarTaxaServico(!carrinhoModel.taxaServicoAtiva) }
+    Shortcut { sequence: "Esc"; onActivated: {
+        if (searchField.text.length > 0) {
+            searchField.text = ""
+        } else {
+            page.multiplicador = 1.0
+        }
+    } }
 
     // ─── Connections para feedback ───
     Connections {

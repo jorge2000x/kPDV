@@ -143,16 +143,56 @@ class ProdutosModel(QAbstractListModel):
 
     @Slot(str, result="QVariant")
     def produtoPorCodigo(self, codigo: str):
-        """Busca exata por código de barras ou interno (leitor de código)."""
+        """Busca por código de barras, interno ou match único da busca filtrada.
+
+        Suporta EAN-13 de balança (inicia com '2') e match único para ವೇಗ.
+        """
         if not self._conn:
             return None
-        p = produtos_repo.por_codigo_barras(self._conn, codigo)
+        codigo_limpo = "".join(c for c in codigo if c.isdigit())
+
+        # 1. Busca exata por codigo_barras ou codigo_interno
+        p = produtos_repo.por_codigo_barras(self._conn, codigo_limpo or codigo)
         if p is not None:
-            return {"produtoId": p.id, "nome": p.nome, "precoCentavos": p.preco_centavos}
+            return {"produtoId": p.id, "nome": p.nome, "precoCentavos": p.preco_centavos,
+                    "unidade": p.unidade, "qtd": 1, "categoriaId": p.categoria_id}
+
+        # 2. EAN-13 de balança (inicia com '2', 13 dígitos)
+        if len(codigo_limpo) == 13 and codigo_limpo.startswith("2"):
+            # Extrai peso (5 dígitos após o '2') e preço (5 dígitos)
+            try:
+                peso = int(codigo_limpo[1:6]) / 1000  # 3 casas decimais
+                preco_total = int(codigo_limpo[6:11])
+                # Busca produto pelo prefixo do código (4 primeiros dígitos após '2')
+                prefixo = codigo_limpo[1:5]
+                produtos = produtos_repo.buscar_produtos(self._conn, prefixo, limite=1)
+                if produtos:
+                    prod = produtos[0]
+                    return {
+                        "produtoId": prod.id, "nome": prod.nome,
+                        "precoCentavos": preco_total, "unidade": "KG", "qtd": peso,
+                        "categoriaId": prod.categoria_id,
+                    }
+            except (ValueError, IndexError):
+                pass
+
+        # 3. Match único da busca filtrada (acelera caixa por teclado)
+        if not codigo_limpo and len(codigo) >= 3:
+            resultados = produtos_repo.buscar_produtos(self._conn, codigo, limite=2)
+            if len(resultados) == 1:
+                prod = resultados[0]
+                return {"produtoId": prod.id, "nome": prod.nome,
+                        "precoCentavos": prod.preco_centavos,
+                        "unidade": prod.unidade, "qtd": 1,
+                        "categoriaId": prod.categoria_id}
+
+        # 4. Fallback: busca nos itens atualmente filtrados
         for item in self._itens:
             if item.codigo_interno == codigo:
                 return {"produtoId": item.id, "nome": item.nome,
-                        "precoCentavos": item.preco_centavos}
+                        "precoCentavos": item.preco_centavos,
+                        "unidade": item.unidade, "qtd": 1,
+                        "categoriaId": item.categoria_id}
         return None
 
     @Slot(result="QVariant")
