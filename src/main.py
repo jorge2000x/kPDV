@@ -59,6 +59,7 @@ def main() -> int:
     from src.controllers.auth_controller import AuthController
     from src.controllers.cadastros_controller import CadastrosController
     from src.controllers.caixa_controller import CaixaController
+    from src.controllers.client_controller import ClientController
     from src.controllers.config_controller import ConfigController
     from src.controllers.notas_controller import NotasController
     from src.controllers.pdv_controller import PdvController
@@ -80,6 +81,8 @@ def main() -> int:
     pdv = PdvController(conn)
     caixa = CaixaController(conn)
     config_ctrl = ConfigController(conn)
+    client_ctrl = ClientController()
+    client_ctrl.set_conexao(conn)
     produtos_model = ProdutosModel(conn)
     mesas_model = MesasModel(conn)
     carrinho_model = CarrinhoModel(conn)
@@ -202,6 +205,7 @@ def main() -> int:
     ctx.setContextProperty("pdvController", pdv)
     ctx.setContextProperty("caixaController", caixa)
     ctx.setContextProperty("configController", config_ctrl)
+    ctx.setContextProperty("clientController", client_ctrl)
     ctx.setContextProperty("produtosModel", produtos_model)
     ctx.setContextProperty("mesasModel", mesas_model)
     ctx.setContextProperty("carrinhoModel", carrinho_model)
