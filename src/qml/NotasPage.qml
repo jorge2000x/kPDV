@@ -31,6 +31,22 @@ Kirigami.ScrollablePage {
         anchors.margins: Kirigami.Units.largeSpacing
         spacing: Kirigami.Units.largeSpacing
 
+        // Banner de contingência — Fase 3
+        Kirigami.InlineMessage {
+            id: contingenciaBanner
+            visible: notasModel.numerosContingencia > 0
+            type: Kirigami.MessageType.Warning
+            text: "⚠ " + notasModel.numerosContingencia + " nota(s) em contingência — transmissãopendente"
+            Layout.fillWidth: true
+            actions: RowLayout {
+                QQC2.Button {
+                    text: "Transmitir"
+                    icon.name: "network-transmit-receive"
+                    onClicked: notasModel.transmitirContingencia()
+                }
+            }
+        }
+
         Kirigami.SearchField {
             Layout.fillWidth: true
             placeholderText: "Buscar por número, chave ou CPF..."

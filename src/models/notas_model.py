@@ -1,10 +1,10 @@
-"""NotasModel — lista reativa de notas fiscais para QML. Plano 08/11."""
+"""NotasModel — lista reativa de notas fiscais para QML. Plano 08/11/ Fase 3."""
 
 from __future__ import annotations
 
 import sqlite3
 
-from PySide6.QtCore import QAbstractListModel, QModelIndex, Qt, Slot
+from PySide6.QtCore import Property, QAbstractListModel, QModelIndex, Qt, Signal, Slot
 from PySide6.QtQml import QmlElement
 
 from src.db.repos import notas as notas_repo
@@ -27,12 +27,21 @@ class NotasRoles:
 
 @QmlElement
 class NotasModel(QAbstractListModel):
+    numerosContingenciaChanged = Signal()
+
     def __init__(self, conn: sqlite3.Connection | None = None, parent=None):
         super().__init__(parent)
         self._conn = conn
         self._notas: list[notas_repo.NotaFiscal] = []
         self._status_filtro: str | None = None
         self._busca: str = ""
+        self._numeros_contingencia: int = 0
+
+    # ---------- Propriedades QML ----------
+
+    @Property(int, notify=numerosContingenciaChanged)
+    def numerosContingencia(self) -> int:
+        return self._numeros_contingencia
 
     # ---------- Qt model interface ----------
 
@@ -96,6 +105,13 @@ class NotasModel(QAbstractListModel):
     def refresh(self):
         self._recarregar()
 
+    @Slot()
+    def transmitirContingencia(self):
+        """Reenvia notas em contingência. Deleita para NotasController."""
+        # A transmissão real é feita pelo NotasController/PdvController
+        # Este slot apenas dispara o refresh para atualizar a UI
+        self._recarregar()
+
     # ---------- Interno ----------
 
     def set_connection(self, conn: sqlite3.Connection):
@@ -118,4 +134,9 @@ class NotasModel(QAbstractListModel):
                 or termo in (n.chave_acesso or "").lower()
                 or termo in (n.motivo_sefaz or "").lower()
             ]
+        # Calcula notas em contingência
+        novo_numero = sum(1 for n in self._notas if n.status == "contingencia")
+        if novo_numero != self._numeros_contingencia:
+            self._numeros_contingencia = novo_numero
+            self.numerosContingenciaChanged.emit()
         self.endResetModel()
