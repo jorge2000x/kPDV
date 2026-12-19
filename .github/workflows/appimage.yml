@@ -75,7 +75,7 @@ jobs:
           pacman -Sy --noconfirm --needed mesa fontconfig \
             xorg-server-xvfb xorg-xwd imagemagick \
             libxkbcommon-x11 xcb-util-cursor xcb-util-image xcb-util-keysyms \
-            xcb-util-renderutil xcb-util-wm xcb-util
+            xcb-util-renderutil xcb-util-wm xcb-util xorg-xwininfo weston
 
       - uses: actions/download-artifact@v4
         with:
@@ -116,7 +116,11 @@ jobs:
           APP=$!
           sleep 20
           xwd -root -silent | convert xwd:- screenshot.png || echo "sem screenshot"
+          # Quantas janelas existem de fato no display (o app ficou vivo, mas abriu janela?)
+          xwininfo -root -tree > windows-xcb.txt || true
           wait $APP || rc=$?
+          echo "--- janelas no display X11 ---"
+          cat windows-xcb.txt
           echo "--- log do app (xcb) ---"
           cat log-xcb.txt
           echo "rc=$rc"
@@ -129,6 +133,33 @@ jobs:
             exit 1
           fi
           echo "OK xcb: janela ativa"
+
+      # Wayland (KDE Plasma/Wayland é o padrão do CachyOS): compositor headless weston.
+      - name: Subir sob Wayland (weston headless)
+        run: |
+          set -u
+          mkdir -p /tmp/xdg && chmod 700 /tmp/xdg
+          export XDG_RUNTIME_DIR=/tmp/xdg
+          weston --backend=headless --socket=wayland-test --idle-time=0 > weston.log 2>&1 &
+          sleep 5
+          export WAYLAND_DISPLAY=wayland-test QT_QPA_PLATFORM=wayland APPIMAGE_EXTRACT_AND_RUN=1
+          export KPDV_DATA_DIR="$PWD/dados-wayland"
+          rc=0
+          timeout 40 ./kPDV-x86_64.AppImage > log-wayland.txt 2>&1 || rc=$?
+          echo "--- log do app (wayland) ---"
+          cat log-wayland.txt
+          echo "rc=$rc"
+          echo "--- weston ---"
+          tail -20 weston.log
+          if grep -qE "is not installed|failed to load component|cannot be loaded|QObject::|dispatcher" log-wayland.txt; then
+            echo "FALHA wayland: erro registrado no log"
+            exit 1
+          fi
+          if [ "$rc" -ne 124 ]; then
+            echo "FALHA wayland: app saiu cedo (rc=$rc)"
+            exit 1
+          fi
+          echo "OK wayland: app ficou vivo"
 
       - name: Guardar diagnóstico (log e screenshot)
         if: always()
