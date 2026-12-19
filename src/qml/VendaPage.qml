@@ -74,7 +74,7 @@ Kirigami.ScrollablePage {
             QQC2.Label {
                 text: pdvController.mesaIdentificacao
                 font.bold: true
-                font: Kirigami.Theme.defaultFont * 1.1
+                font: Kirigami.Theme.defaultFont
             }
             QQC2.Label {
                 text: pdvController.pessoasQtd + " pessoas"
@@ -244,7 +244,7 @@ Kirigami.ScrollablePage {
                     QQC2.Label {
                         text: "Comanda"
                         font.bold: true
-                        font: Kirigami.Theme.defaultFont * 1.2
+                        font: Kirigami.Theme.defaultFont
                         Layout.fillWidth: true
                     }
                     Kirigami.InlineMessage {
@@ -351,11 +351,11 @@ Kirigami.ScrollablePage {
 
                     Kirigami.Separator { Layout.columnSpan: 2; Layout.fillWidth: true }
 
-                    QQC2.Label { text: "TOTAL:"; font.bold: true; font: Kirigami.Theme.defaultFont * 1.3 }
+                    QQC2.Label { text: "TOTAL:"; font.bold: true; font: Kirigami.Theme.defaultFont }
                     QQC2.Label {
                         text: carrinhoModel.totalTexto
                         font.bold: true
-                        font: Kirigami.Theme.defaultFont * 1.3
+                        font: Kirigami.Theme.defaultFont
                         color: Kirigami.Theme.highlightColor
                     }
                 }

@@ -33,7 +33,7 @@ QQC2.Dialog {
         QQC2.Label {
             text: root.produtoNome
             font.bold: true
-            font: Kirigami.Theme.defaultFont * 1.2
+            font: Kirigami.Theme.defaultFont
             Layout.alignment: Qt.AlignHCenter
         }
 
@@ -53,7 +53,7 @@ QQC2.Dialog {
             Layout.fillWidth: true
             Layout.preferredWidth: Kirigami.Units.gridUnit * 8
             Layout.alignment: Qt.AlignHCenter
-            font: Kirigami.Theme.defaultFont * 2
+            font: Kirigami.Theme.defaultFont
             horizontalAlignment: Text.AlignHCenter
         }
 

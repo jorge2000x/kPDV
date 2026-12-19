@@ -67,7 +67,7 @@ Kirigami.ScrollablePage {
                     QQC2.Label {
                         text: "Mesa " + model.numero
                         font.bold: true
-                        font: Kirigami.Theme.defaultFont * 1.5
+                        font: Kirigami.Theme.defaultFont
                         Layout.fillWidth: true
                     }
                     // Badge de status

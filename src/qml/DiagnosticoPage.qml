@@ -51,7 +51,7 @@ Kirigami.ScrollablePage {
         QQC2.Label {
             text: "Diagnóstico do sistema"
             font.bold: true
-            font: Kirigami.Theme.defaultFont * 1.2
+            font: Kirigami.Theme.defaultFont
         }
 
         // Informações do sistema

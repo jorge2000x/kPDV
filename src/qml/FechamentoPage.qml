@@ -113,7 +113,7 @@ Kirigami.ScrollablePage {
                 QQC2.Label {
                     text: carrinhoModel.totalTexto
                     font.bold: true
-                    font: Kirigami.Theme.defaultFont * 2.5
+                    font: Kirigami.Theme.defaultFont
                     color: Kirigami.Theme.highlightColor
                     Layout.alignment: Qt.AlignHCenter
                 }
@@ -148,7 +148,7 @@ Kirigami.ScrollablePage {
                         QQC2.Label {
                             text: formatarBRL(troco())
                             font.bold: true
-                            font: Kirigami.Theme.defaultFont * 1.3
+                            font: Kirigami.Theme.defaultFont
                             Layout.alignment: Qt.AlignHCenter
                             color: Kirigami.Theme.positiveTextColor
                             visible: troco() > 0
@@ -384,7 +384,7 @@ Kirigami.ScrollablePage {
             text: page.modeloFiscal === "55" ? "Fechar e Emitir NF-e (F9)" : "Fechar e Emitir NFC-e (F9)"
             icon.name: "document-send"
             highlighted: true
-            font: Kirigami.Theme.defaultFont * 1.2
+            font: Kirigami.Theme.defaultFont
             enabled: !processando && restante() === 0
             onClicked: {
                 if (page.modeloFiscal === "55") {

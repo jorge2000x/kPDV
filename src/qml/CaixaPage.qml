@@ -77,7 +77,7 @@ Kirigami.ScrollablePage {
                 QQC2.Label {
                     text: "Abrir turno de caixa"
                     font.bold: true
-                    font: Kirigami.Theme.defaultFont * 1.2
+                    font: Kirigami.Theme.defaultFont
                     Layout.alignment: Qt.AlignHCenter
                 }
                 QQC2.TextField {
@@ -110,7 +110,7 @@ Kirigami.ScrollablePage {
                     QQC2.Label {
                         text: "Turno ABERTO #" + caixaController.turnoAtualId
                         font.bold: true
-                        font: Kirigami.Theme.defaultFont * 1.3
+                        font: Kirigami.Theme.defaultFont
                         color: Kirigami.Theme.positiveTextColor
                         Layout.fillWidth: true
                     }
@@ -445,7 +445,7 @@ Kirigami.ScrollablePage {
             QQC2.Label {
                 text: "Total contado: " + page.formatarBRL(contagemDialog.calcularTotal())
                 font.bold: true
-                font: Kirigami.Theme.defaultFont * 1.2
+                font: Kirigami.Theme.defaultFont
                 color: Kirigami.Theme.highlightColor
             }
         }

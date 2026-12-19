@@ -78,7 +78,7 @@ Kirigami.ApplicationWindow {
             QQC2.Label {
                 text: "Tela bloqueada por inatividade"
                 font.bold: true
-                font: Kirigami.Theme.defaultFont * 1.5
+                font: Kirigami.Theme.defaultFont
                 Layout.alignment: Qt.AlignHCenter
             }
 
