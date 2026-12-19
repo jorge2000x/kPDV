@@ -7,6 +7,8 @@ Regra: workers NÃO tocam em objetos da UI. Devolve resultado por sinais
 from __future__ import annotations
 
 import logging
+import os
+from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QRunnable, Signal, Slot
@@ -21,7 +23,7 @@ logger = logging.getLogger("kpdv.worker")
 
 
 class _WorkerSignals(QObject):
-    resultado = Signal(object)  # resultado genérico
+    resultado = Signal(object)
     erro = Signal(str)
 
 
@@ -44,7 +46,7 @@ class ImpressaoWorker(QRunnable):
             jobs = fila_repo.proximos_pendentes(conn, self._destino, limite=10)
             for job in jobs:
                 if job.tentativas >= self._max_tentativas:
-                    continue  # já excedeu, deixa como erro
+                    continue
                 try:
                     self._transporte.enviar(job.conteudo_escpos)
                     fila_repo.marcar_impresso(conn, job.id)
@@ -59,7 +61,8 @@ class ImpressaoWorker(QRunnable):
 
 
 class EmitirNfceWorker(QRunnable):
-    """Emite NFC-e para um pedido: reserva número, monta payload, chama motor, grava resultado."""
+    """Emite NFC-e para um pedido: reserva número, monta payload com dados REAIS,
+    chama motor, grava resultado. Nunca deixa nota pendente em limbo."""
 
     def __init__(self, db_path: str, pedido_id: int, motor: MotorFiscal,
                  xml_dir: Path | None = None):
@@ -69,6 +72,7 @@ class EmitirNfceWorker(QRunnable):
         self._motor = motor
         self._xml_dir = xml_dir
         self.signals = _WorkerSignals()
+        self._nota_id: int | None = None
 
     @Slot()
     def run(self):
@@ -76,25 +80,41 @@ class EmitirNfceWorker(QRunnable):
         try:
             from src.db.repos import config_emitente as config_repo
             from src.db.repos import pedidos as pedidos_repo
+            from src.db.repos import produtos as produtos_repo
+            from src.domain import pagamento as pgto
             from src.domain import fiscal_payload as fp
+            from src.domain.totais import ItemCalc
 
             cfg = config_repo.obter(conn)
             pedido = pedidos_repo.obter_pedido(conn, self._pedido_id)
 
             # Transação A: reserva número + cria nota pendente
             serie, numero = config_repo.reservar_proximo_numero_nfce(conn)
-            nota_id = notas_repo.criar_pendente(
+            self._nota_id = notas_repo.criar_pendente(
                 conn, self._pedido_id, serie, numero, cfg.ambiente
             )
 
-            # Monta payload neutro
+            # 1. Buscar pagamentos gravados no pedido fechado
+            rows_pg = conn.execute(
+                "SELECT forma, valor_centavos, bandeira, codigo_autorizacao FROM pagamentos "
+                "WHERE pedido_id = ? ORDER BY id",
+                (self._pedido_id,),
+            ).fetchall()
+            pagamentos = [
+                pgto.Pagamento(
+                    forma=r["forma"], valor=r["valor_centavos"],
+                    bandeira=r["bandeira"], autorizacao=r["codigo_autorizacao"],
+                )
+                for r in rows_pg
+            ]
+
+            # 2. Montar itens e metadados fiscais REAIS a partir do cadastro
             itens_calc = []
             produtos = []
             for item in pedido.itens:
                 if item.cancelado_em:
                     continue
-
-                from src.domain.totais import ItemCalc
+                prod = produtos_repo.obter_produto(conn, item.produto_id)
                 itens_calc.append(ItemCalc(
                     qtd=item.quantidade,
                     preco_unit=item.preco_unitario_centavos,
@@ -102,28 +122,52 @@ class EmitirNfceWorker(QRunnable):
                     adicionais=tuple(a["preco_centavos"] for a in item.adicionais),
                 ))
                 produtos.append({
-                    "nome": item.nome_produto,
-                    "codigo": str(item.produto_id),
-                    "ean": "SEM GTIN",
-                    "ncm": "00000000",  # TODO: buscar do cadastro
-                    "cfop": "5102",
-                    "csosn_ou_cst": "102",
-                    "unidade": "UN",
+                    "nome": prod.nome,
+                    "codigo": prod.codigo_interno or str(prod.id),
+                    "ean": prod.codigo_barras or "SEM GTIN",
+                    "ncm": prod.ncm,
+                    "cest": prod.cest,
+                    "cfop": prod.cfop,
+                    "unidade": prod.unidade,
+                    "origem": prod.origem,
+                    "csosn_ou_cst": prod.csosn_ou_cst,
+                    "aliquota_icms": prod.aliquota_icms,
+                    "aliquota_pis": prod.aliquota_pis,
+                    "aliquota_cofins": prod.aliquota_cofins,
+                    "cst_ibs_cbs": prod.cst_ibs_cbs,
+                    "c_class_trib": prod.c_class_trib,
+                    "aliquota_ibs": prod.aliquota_ibs,
+                    "aliquota_cbs": prod.aliquota_cbs,
                 })
+
+            # 3. Buscar taxa_servico_pct real do pedido
+            row_pedido = conn.execute(
+                "SELECT taxa_servico_pct FROM pedidos WHERE id = ?", (self._pedido_id,)
+            ).fetchone()
+            taxa_pct = float(row_pedido["taxa_servico_pct"] or 0) if row_pedido else None
+            if taxa_pct == 0:
+                taxa_pct = None
 
             payload = fp.montar_payload(
                 emitente={
                     "razao_social": cfg.razao_social,
+                    "nome_fantasia": cfg.nome_fantasia,
                     "cnpj": cfg.cnpj,
                     "ie": cfg.inscricao_estadual,
                     "crt": cfg.crt,
                     "uf": cfg.uf,
+                    "municipio": cfg.municipio,
                     "codigo_municipio": cfg.codigo_municipio_ibge,
+                    "logradouro": cfg.logradouro,
+                    "numero": cfg.numero,
+                    "bairro": cfg.bairro,
+                    "cep": cfg.cep,
                 },
                 numero=numero, serie=serie, ambiente=cfg.ambiente,
                 itens_calc=itens_calc, produtos=produtos,
                 desconto_total=pedido.desconto_centavos,
-                taxa_servico_pct=10 if pedido.acrescimo_centavos > 0 else None,
+                taxa_servico_pct=taxa_pct,
+                pagamentos=pagamentos,
                 cpf_cnpj=pedido.cliente_cpf_cnpj,
             )
 
@@ -134,33 +178,44 @@ class EmitirNfceWorker(QRunnable):
             if resultado.status == StatusNota.AUTORIZADA:
                 xml_path = self._salvar_xml(resultado.xml, numero, serie)
                 notas_repo.atualizar_autorizada(
-                    conn, nota_id,
+                    conn, self._nota_id,
                     chave_acesso=resultado.chave_acesso or "",
                     protocolo=resultado.protocolo or "",
                     url_qrcode=resultado.url_qrcode,
                     caminho_xml=str(xml_path) if xml_path else None,
                 )
+                # Dispara impressão do DANFE
+                self._enfileirar_danfe(conn, resultado, payload, pedido)
             elif resultado.status == StatusNota.CONTINGENCIA or resultado.erro_de_rede:
                 xml_path = self._salvar_xml(resultado.xml, numero, serie)
                 notas_repo.atualizar_contingencia(
-                    conn, nota_id,
+                    conn, self._nota_id,
                     chave_acesso=resultado.chave_acesso or f"CONT-{numero}",
                     caminho_xml=str(xml_path) if xml_path else None,
                 )
+                self._enfileirar_danfe(conn, resultado, payload, pedido)
             else:
                 notas_repo.atualizar_rejeitada(
-                    conn, nota_id,
+                    conn, self._nota_id,
                     cstat=resultado.codigo_status_sefaz or "",
                     motivo=resultado.motivo_sefaz or "Erro desconhecido",
                 )
 
             self.signals.resultado.emit({
-                "nota_id": nota_id, "status": resultado.status.value,
+                "nota_id": self._nota_id, "status": resultado.status.value,
                 "pedido_id": self._pedido_id,
             })
 
         except Exception as e:
             logger.exception("Erro no worker de emissão")
+            # NUNCA deixa nota pendente em limbo
+            if self._nota_id is not None:
+                try:
+                    notas_repo.atualizar_rejeitada(
+                        conn, self._nota_id, cstat="LOCAL", motivo=str(e)
+                    )
+                except Exception:
+                    pass
             self.signals.erro.emit(str(e))
         finally:
             conn.close()
@@ -174,12 +229,47 @@ class EmitirNfceWorker(QRunnable):
         diretorio.mkdir(parents=True, exist_ok=True)
         caminho = diretorio / f"nfe-{serie}-{numero}.xml"
         caminho.write_text(xml, encoding="utf-8")
-        import os
         os.chmod(caminho, 0o600)
         return caminho
 
+    def _enfileirar_danfe(self, conn, resultado: ResultadoFiscal, payload: dict, pedido):
+        """Enfileira impressão do DANFE NFC-e na impressora do caixa."""
+        try:
+            from src.db.repos import config_emitente as config_repo
+            from src.db.repos import fila_impressao as fila_repo
+            from src.services import danfe_layout
 
-from datetime import datetime
+            cfg = config_repo.obter(conn)
+            itens_danfe = [
+                {
+                    "descricao": i["xProd"],
+                    "qtd": i["qCom"],
+                    "valor_unit": i["vUnCom"],
+                    "valor_total": i["vProd"],
+                }
+                for i in payload["itens"]
+            ]
+            pg_danfe = [
+                {"forma": p["tPag"], "valor": p["vPag"], "troco": p.get("vTroco", "0.00")}
+                for p in payload["pagamentos"]
+            ]
+            bytes_danfe = danfe_layout.danfe_nfce(
+                emitente=payload["emitente"],
+                nota={"numero": payload["numero"], "serie": payload["serie"],
+                      "ambiente": payload["ambiente"],
+                      "emitida_em": datetime.now().strftime("%d/%m/%Y %H:%M")},
+                itens=itens_danfe,
+                pagamentos=pg_danfe,
+                totais=payload["totais"],
+                chave_acesso=resultado.chave_acesso or "",
+                protocolo=resultado.protocolo,
+                url_qrcode=resultado.url_qrcode,
+                contingencia=resultado.status == StatusNota.CONTINGENCIA,
+                consumer_doc=payload.get("consumidor", {}).get("cpfCnpj") if payload.get("consumidor") else None,
+            )
+            fila_repo.enfileirar(conn, "caixa", bytes_danfe)
+        except Exception as e:
+            logger.warning(f"Falha ao enfileirar DANFE: {e}")
 
 
 class ReenviarContingenciaWorker(QRunnable):
@@ -195,7 +285,6 @@ class ReenviarContingenciaWorker(QRunnable):
     def run(self):
         conn = database.connect(self._db_path)
         try:
-            # Verifica se SEFAZ está online
             status = self._motor.status_servico()
             if status.erro_de_rede:
                 logger.info("SEFAZ offline — reenvio adiado")
@@ -211,12 +300,16 @@ class ReenviarContingenciaWorker(QRunnable):
                 xml = xml_path.read_text(encoding="utf-8")
                 resultado = self._motor.transmitir_contingencia(xml)
                 if resultado.status == StatusNota.AUTORIZADA:
+                    # Atualiza o arquivo XML com o XML autorizado/protocolado
+                    if resultado.xml:
+                        xml_path.write_text(resultado.xml, encoding="utf-8")
+                        os.chmod(xml_path, 0o600)
                     notas_repo.atualizar_autorizada(
                         conn, nota.id,
                         chave_acesso=resultado.chave_acesso or nota.chave_acesso or "",
                         protocolo=resultado.protocolo or "",
                         url_qrcode=resultado.url_qrcode,
-                        caminho_xml=nota.caminho_xml,
+                        caminho_xml=str(xml_path),
                     )
                     logger.info(f"Contingência {nota.id} autorizada")
                 else:

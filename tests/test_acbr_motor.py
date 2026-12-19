@@ -39,6 +39,10 @@ def test_contrato_motor_fiscal_exposto(metodo):
     assert callable(getattr(AcbrMotor, metodo))
 
 
-def test_emitir_ainda_nao_implementado():
-    with pytest.raises(NotImplementedError):
-        AcbrMotor(caminho_lib=None).emitir({})
+def test_emitir_sem_lib_retorna_rejeitada():
+    """Sem a .so, emitir deve retornar REJEITADA com mensagem clara (não NotImplementedError)."""
+    from src.services.fiscal_service import StatusNota
+    motor = AcbrMotor(caminho_lib=None)
+    resultado = motor.emitir({})
+    assert resultado.status == StatusNota.REJEITADA
+    assert "ACBrLib" in resultado.motivo_sefaz or "não encontrada" in resultado.motivo_sefaz
