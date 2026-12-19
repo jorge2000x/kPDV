@@ -6,12 +6,12 @@ import org.kde.kirigamiaddons.formcard as FormCard
 import KPdv
 import "components"
 
-Kirigami.ScrollablePage {
+Kirigami.Page {
     id: page
     title: "Venda"
 
     property var categorias: []
-    property int categoriaSelecionada: 0  // 0 = todas
+    property int categoriaSelecionada: 0
     property real multiplicador: 1.0
 
     function formatarBRL(centavos) {
@@ -24,40 +24,51 @@ Kirigami.ScrollablePage {
         searchField.selectAll()
     }
 
+    function notificarSucesso(msg) {
+        applicationWindow().showPassiveNotification(msg, "short")
+    }
+
     Component.onCompleted: {
         categorias = produtosModel.listarCategorias()
     }
 
-    // ─── Messages ───
-    Kirigami.InlineMessage {
-        id: erroMsg
-        visible: false
-        type: Kirigami.MessageType.Error
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.margins: Kirigami.Units.largeSpacing
-    }
+    // ─── Actions no header ───
+    actions: [
+        Kirigami.Action {
+            text: "Nova Balcão"
+            icon.name: "document-new"
+            onTriggered: {
+                carrinhoModel.limpar()
+                pdvController.cancelarPedidoAtual("Nova venda")
+            }
+        },
+        Kirigami.Action {
+            text: "Conferência"
+            icon.name: "document-print"
+            visible: pdvController.tipoPedido === "salao"
+            onTriggered: pdvController.imprimirConferenciaMesa()
+        }
+    ]
 
-    Kirigami.InlineMessage {
-        id: sucessoMsg
-        visible: false
-        type: Kirigami.MessageType.Positive
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.margins: Kirigami.Units.largeSpacing
-    }
-
-    // ─── Alerta de caixa fechado ───
-    Kirigami.InlineMessage {
-        visible: !pdvController.caixaAberto
-        type: Kirigami.MessageType.Warning
-        text: "Caixa fechado — abra um turno antes de vender"
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.margins: Kirigami.Units.largeSpacing
-        actions: QQC2.Button {
-            text: "Abrir Caixa"
-            onClicked: applicationWindow().irPara("CaixaPage.qml")
+    // ─── Header: alertas persistentes ───
+    header: ColumnLayout {
+        Kirigami.InlineMessage {
+            visible: !pdvController.caixaAberto
+            type: Kirigami.MessageType.Warning
+            text: "Caixa fechado — abra um turno antes de vender"
+            Layout.fillWidth: true
+            showCloseButton: true
+            actions: QQC2.Button {
+                text: "Abrir Caixa"
+                onClicked: applicationWindow().irPara("CaixaPage.qml")
+            }
+        }
+        Kirigami.InlineMessage {
+            id: erroMsg
+            visible: false
+            type: Kirigami.MessageType.Error
+            Layout.fillWidth: true
+            showCloseButton: true
         }
     }
 
@@ -71,32 +82,20 @@ Kirigami.ScrollablePage {
             Layout.fillWidth: true
             spacing: Kirigami.Units.largeSpacing
 
-            QQC2.Label {
+            Kirigami.Heading {
+                level: 3
                 text: pdvController.mesaIdentificacao
-                font.bold: true
-                font: Kirigami.Theme.defaultFont
+                Layout.fillWidth: true
             }
             QQC2.Label {
                 text: pdvController.pessoasQtd + " pessoas"
                 visible: pdvController.tipoPedido === "salao"
+                font: Kirigami.Theme.smallFont
             }
             QQC2.Label {
                 text: pdvController.cpfCliente.length > 0 ? "CPF: " + pdvController.cpfCliente : "CPF: ---"
-            }
-            Item { Layout.fillWidth: true }
-            QQC2.Button {
-                text: "Nova Balcão"
-                icon.name: "document-new"
-                onClicked: {
-                    carrinhoModel.limpar()
-                    pdvController.cancelarPedidoAtual("Nova venda")
-                }
-            }
-            QQC2.Button {
-                text: "Confer."
-                icon.name: "document-print"
-                visible: pdvController.tipoPedido === "salao"
-                onClicked: pdvController.imprimirConferenciaMesa()
+                font: Kirigami.Theme.smallFont
+                color: Kirigami.Theme.disabledTextColor
             }
         }
 
@@ -197,37 +196,56 @@ Kirigami.ScrollablePage {
             spacing: Kirigami.Units.largeSpacing
 
             // Coluna esquerda: grid de produtos
-            GridView {
-                id: productGrid
+            ColumnLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                cellWidth: Math.max(120, width / Math.max(2, Math.floor(width / 140)))
-                cellHeight: Kirigami.Units.gridUnit * 6
-                model: produtosModel
-                cacheBuffer: 200
-                reuseItems: true
-                ScrollBar.vertical: QQC2.ScrollBar {}
 
-                delegate: ProdutoCard {
-                    width: productGrid.cellWidth - Kirigami.Units.smallSpacing
-                    height: productGrid.cellHeight - Kirigami.Units.smallSpacing
-                    produtoId: model.produtoId
-                    nome: model.nome
-                    precoTexto: model.precoTexto
-                    codigoInterno: model.codigoInterno
-                    unidade: model.unidade
-                    quantidadeNoCarrinho: carrinhoModel.quantidadeProduto(model.produtoId)
-                    onClicado: function(produtoId) {
-                        if (unidade === "KG") {
-                            quantidadeDialog.produtoNome = nome
-                            quantidadeDialog.unidade = unidade
-                            quantidadeDialog.modoDecimal = true
-                            quantidadeDialog.produtoIdAlvo = produtoId
-                            quantidadeDialog.open()
-                        } else {
-                            carrinhoModel.adicionar(produtoId, page.multiplicador)
-                            page.multiplicador = 1.0
+                GridView {
+                    id: productGrid
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    cellWidth: Math.max(120, width / Math.max(2, Math.floor(width / 140)))
+                    cellHeight: Kirigami.Units.gridUnit * 6
+                    model: produtosModel
+                    cacheBuffer: 200
+                    reuseItems: true
+                    ScrollBar.vertical: QQC2.ScrollBar {}
+
+                    delegate: ProdutoCard {
+                        width: productGrid.cellWidth - Kirigami.Units.smallSpacing
+                        height: productGrid.cellHeight - Kirigami.Units.smallSpacing
+                        produtoId: model.produtoId
+                        nome: model.nome
+                        precoTexto: model.precoTexto
+                        codigoInterno: model.codigoInterno
+                        unidade: model.unidade
+                        quantidadeNoCarrinho: carrinhoModel.quantidadeProduto(model.produtoId)
+                        onClicado: function(produtoId) {
+                            if (unidade === "KG") {
+                                quantidadeDialog.produtoNome = nome
+                                quantidadeDialog.unidade = unidade
+                                quantidadeDialog.modoDecimal = true
+                                quantidadeDialog.produtoIdAlvo = produtoId
+                                quantidadeDialog.open()
+                            } else {
+                                carrinhoModel.adicionar(produtoId, page.multiplicador)
+                                page.multiplicador = 1.0
+                            }
                         }
+                    }
+                }
+
+                // Placeholder quando sem produtos
+                Kirigami.PlaceholderMessage {
+                    visible: produtosModel.count === 0
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    icon.name: "edit-find"
+                    text: "Nenhum produto encontrado"
+                    explanation: "Tente outra busca ou categoria"
+                    helpfulAction: Kirigami.Action {
+                        text: "Limpar busca"
+                        onTriggered: searchField.text = ""
                     }
                 }
             }
@@ -241,16 +259,15 @@ Kirigami.ScrollablePage {
                 // Cabeçalho do carrinho
                 RowLayout {
                     Layout.fillWidth: true
-                    QQC2.Label {
+                    Kirigami.Heading {
+                        level: 3
                         text: "Comanda"
-                        font.bold: true
-                        font: Kirigami.Theme.defaultFont
                         Layout.fillWidth: true
                     }
-                    Kirigami.InlineMessage {
+                    StatusBadge {
                         visible: carrinhoModel.itensPendentesCozinha > 0
-                        type: Kirigami.MessageType.Information
                         text: carrinhoModel.itensPendentesCozinha + " pend."
+                        tone: "info"
                     }
                 }
 
@@ -311,12 +328,21 @@ Kirigami.ScrollablePage {
                             itemDetalhesDialog.adicionaisAtuais = model.adicionais
                             itemDetalhesDialog.descontoAtualCentavos = model.descontoCentavos
                             itemDetalhesDialog.adicionaisDisponiveis = cadastrosController.listarAdicionais()
-                            // Pega a categoria do produto para filtrar adicionais
                             var prodInfo = produtosModel.produtoPorCodigo(model.codigoInterno)
                             itemDetalhesDialog.categoriaProdutoId = prodInfo ? (prodInfo.categoriaId || 0) : 0
                             itemDetalhesDialog.open()
                         }
                     }
+                }
+
+                // Placeholder quando carrinho vazio
+                Kirigami.PlaceholderMessage {
+                    visible: carrinhoModel.totalItens === 0
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    icon.name: "shoppingcart"
+                    text: "Nenhum item na comanda"
+                    explanation: "Toque em um produto ou busque com F4"
                 }
 
                 Kirigami.Separator { Layout.fillWidth: true }
@@ -337,6 +363,7 @@ Kirigami.ScrollablePage {
                             icon.name: "edit"
                             onClicked: descontoDialog.open()
                             ToolTip.text: "Aplicar desconto (F9)"
+                            Accessible.name: "Aplicar desconto"
                         }
                     }
 
@@ -351,11 +378,18 @@ Kirigami.ScrollablePage {
 
                     Kirigami.Separator { Layout.columnSpan: 2; Layout.fillWidth: true }
 
-                    QQC2.Label { text: "TOTAL:"; font.bold: true; font: Kirigami.Theme.defaultFont }
-                    QQC2.Label {
+                    Kirigami.Heading {
+                        level: 2
+                        text: "TOTAL"
+                        Layout.columnSpan: 2
+                        Layout.fillWidth: true
+                    }
+                    Kirigami.Heading {
+                        level: 1
+                        type: Kirigami.Heading.Primary
                         text: carrinhoModel.totalTexto
-                        font.bold: true
-                        font: Kirigami.Theme.defaultFont
+                        Layout.columnSpan: 2
+                        Layout.fillWidth: true
                         color: Kirigami.Theme.highlightColor
                     }
                 }
@@ -458,40 +492,29 @@ Kirigami.ScrollablePage {
         onDetalhesConfirmados: function(row, obs, advIds, descCent) {
             carrinhoModel.definirObservacao(row, obs)
             carrinhoModel.aplicarDescontoItem(row, descCent)
-            // Adicionais são gerenciados individualmente
         }
     }
 
     // Diálogo de item pendente ao fechar
-    QQC2.Dialog {
+    Kirigami.PromptDialog {
         id: pendenteDialog
         title: "Itens pendentes da cozinha"
-        standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
-        width: Kirigami.Units.gridUnit * 18
+        text: "Há " + carrinhoModel.itensPendentesCozinha + " item(ns) ainda não enviado(s) à cozinha. Enviar antes de fechar?"
+        standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
 
         onAccepted: {
             carrinhoModel.enviarParaCozinha()
             applicationWindow().irPara("FechamentoPage.qml")
         }
-
-        ColumnLayout {
-            QQC2.Label {
-                text: "Há " + carrinhoModel.itensPendentesCozinha + " item(ns) ainda não enviado(s) à cozinha. Enviar antes de fechar?"
-                wrapMode: Text.WordWrap
-                Layout.fillWidth: true
-            }
-        }
     }
 
     // ─── Atalhos de teclado ───
-    // F2: foca o campo de multiplicador (digite número + Enter)
     Shortcut { sequence: "F2"; onActivated: multiplicadorField.forceActiveFocus() }
     Shortcut { sequence: "F4"; onActivated: page.focarBusca() }
     Shortcut { sequence: "/"; onActivated: page.focarBusca() }
     Shortcut { sequence: "F5"; onActivated: if (carrinhoModel.itensPendentesCozinha > 0) carrinhoModel.enviarParaCozinha() }
     Shortcut { sequence: "F6"; onActivated: if (pdvController.tipoPedido === "salao") pdvController.imprimirConferenciaMesa() }
     Shortcut { sequence: "F7"; onActivated: cpfDialog.open() }
-    // F8: verifica pendências da cozinha antes de fechar
     Shortcut { sequence: "F8"; onActivated: {
         if (carrinhoModel.totalItens > 0) {
             if (pdvController.tipoPedido === "salao" && carrinhoModel.itensPendentesCozinha > 0) {
@@ -503,7 +526,6 @@ Kirigami.ScrollablePage {
     } }
     Shortcut { sequence: "F9"; onActivated: descontoDialog.open() }
     Shortcut { sequence: "F10"; onActivated: pdvController.alternarTaxaServico(!carrinhoModel.taxaServicoAtiva) }
-    // Esc: limpa busca; se vazia, reseta multiplicador
     Shortcut { sequence: "Esc"; onActivated: {
         if (searchField.text.length > 0) {
             searchField.text = ""
@@ -517,9 +539,9 @@ Kirigami.ScrollablePage {
     Connections {
         target: pdvController
         function onErroOcorrido(msg) { erroMsg.text = msg; erroMsg.visible = true }
-        function onAvisoSucesso(msg) { sucessoMsg.text = msg; sucessoMsg.visible = true }
+        function onAvisoSucesso(msg) { page.notificarSucesso(msg) }
         function onErro(msg) { erroMsg.text = msg; erroMsg.visible = true }
-        function onSucesso(msg) { sucessoMsg.text = msg; sucessoMsg.visible = true }
+        function onSucesso(msg) { page.notificarSucesso(msg) }
         function onItemCancelado(itemId) { carrinhoModel.removerPorItemId(itemId) }
     }
 
