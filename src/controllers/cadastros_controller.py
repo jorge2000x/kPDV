@@ -158,6 +158,20 @@ class CadastrosController(QObject):
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
 
+    @Slot(int)
+    def reativarProduto(self, produto_id: int):
+        if self._conn is None:
+            return
+        try:
+            self._verificar("gerenciar_cadastros")
+            self._conn.execute(
+                "UPDATE produtos SET ativo = 1 WHERE id = ?", (produto_id,)
+            )
+            self.sucesso.emit("Produto reativado")
+            self.cadastrosAlterados.emit()
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
     # ---------- Adicionais ----------
 
     @Slot(result="QVariant")
@@ -165,7 +179,8 @@ class CadastrosController(QObject):
         if self._conn is None:
             return []
         advs = produtos_repo.listar_adicionais(self._conn)
-        return [{"id": a.id, "nome": a.nome, "preco": a.preco_centavos} for a in advs]
+        return [{"id": a.id, "nome": a.nome, "preco": a.preco_centavos,
+                 "categoriaId": a.categoria_id or 0} for a in advs]
 
     @Slot(str, int, int)
     def criarAdicional(self, nome: str, preco_centavos: int, categoria_id: int = 0):
