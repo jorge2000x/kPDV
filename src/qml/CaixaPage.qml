@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
@@ -38,6 +37,14 @@ Kirigami.ScrollablePage {
         anchors.fill: parent
         anchors.margins: Kirigami.Units.largeSpacing
         spacing: Kirigami.Units.largeSpacing
+
+        // Indicador de caixa cego
+        Kirigami.InlineMessage {
+            visible: caixaController.caixaCegoAtivo && caixaController.turnoAberto
+            type: Kirigami.MessageType.Warning
+            text: "Modo Caixa Cego ativo — valores ocultos para seu perfil"
+            Layout.fillWidth: true
+        }
 
         // Blocco de abertura de turno (visível quando caixa fechado)
         Kirigami.Card {
@@ -129,11 +136,32 @@ Kirigami.ScrollablePage {
                 }
 
                 QQC2.Button {
+                    text: "Despesa"
+                    icon.name: "list-add"
+                    Layout.fillWidth: true
+                    enabled: caixaController.turnoAberto
+                    onClicked: despesaDialog.open()
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Kirigami.Units.smallSpacing
+
+                QQC2.Button {
                     text: "Relatório X"
                     icon.name: "document-print"
                     Layout.fillWidth: true
                     enabled: caixaController.turnoAberto
                     onClicked: caixaController.imprimirRelatorioX()
+                }
+
+                QQC2.Button {
+                    text: "Relatório Z"
+                    icon.name: "document-print"
+                    Layout.fillWidth: true
+                    enabled: caixaController.turnoAberto
+                    onClicked: caixaController.imprimirRelatorioZ(caixaController.turnoAtualId)
                 }
             }
         }
@@ -223,6 +251,33 @@ Kirigami.ScrollablePage {
         ColumnLayout {
             QQC2.TextField { id: valorSuprimento; placeholderText: "Valor (R$)"; inputMethodHints: Qt.ImhFormattedNumbersOnly; Layout.fillWidth: true }
             QQC2.TextField { id: motivoSuprimento; placeholderText: "Motivo"; Layout.fillWidth: true }
+        }
+    }
+
+    // Dialog de despesa
+    QQC2.Dialog {
+        id: despesaDialog
+        title: "Registrar despesa"
+        standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
+        width: Kirigami.Units.gridUnit * 16
+
+        onAccepted: {
+            var valor = page.parseCentavos(valorDespesa.text)
+            if (caixaController.turnoAtualId && valor > 0) {
+                caixaController.registrarDespesa(
+                    categoriaCombo.currentText, valor, descricaoDespesa.text
+                )
+            }
+        }
+
+        ColumnLayout {
+            QQC2.ComboBox {
+                id: categoriaCombo
+                model: ["fornecedor", "gas", "frete", "limpeza", "outros"]
+                Layout.fillWidth: true
+            }
+            QQC2.TextField { id: valorDespesa; placeholderText: "Valor (R$)"; inputMethodHints: Qt.ImhFormattedNumbersOnly; Layout.fillWidth: true }
+            QQC2.TextField { id: descricaoDespesa; placeholderText: "Descrição"; Layout.fillWidth: true }
         }
     }
 

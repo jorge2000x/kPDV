@@ -1,4 +1,4 @@
-"""CaixaController — turno, sangria, suprimento, fechamento. Plano 06/11."""
+"""CaixaController — turno, sangria, suprimento, fechamento, caixa cego. Fase 2."""
 
 from __future__ import annotations
 
@@ -29,6 +29,7 @@ class CaixaController(QObject):
         self._resumo: dict = {}
         self._usuario_atual_id: int | None = None
         self._papel_atual: str = "garcom"
+        self._caixa_cego_ativo: bool = True
 
     def set_usuario(self, usuario_id: int, papel: str):
         self._usuario_atual_id = usuario_id
@@ -52,9 +53,22 @@ class CaixaController(QObject):
         if self._conn is not None and self._usuario_atual_id is not None:
             auditoria_repo.registrar(self._conn, self._usuario_atual_id, acao)
 
+    def _caixa_cego_aplicavel(self) -> bool:
+        """Caixa cego aplica-se apenas para papel 'caixa' (não admin)."""
+        if not self._caixa_cego_ativo:
+            return False
+        return self._papel_atual == "caixa"
+
     def set_connection(self, conn: sqlite3.Connection):
         self._conn = conn
+        self._carregar_parametros()
         self._carregar_turno_atual()
+
+    def _carregar_parametros(self):
+        if self._conn is None:
+            return
+        from src.db.repos import parametros as param_repo
+        self._caixa_cego_ativo = param_repo.obter_int(self._conn, "caixa_cego_ativo", 1) == 1
 
     def _carregar_turno_atual(self):
         if self._conn is None:
@@ -121,6 +135,25 @@ class CaixaController(QObject):
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
 
+    @Slot(str, int, str)
+    def registrarDespesa(self, categoria: str, valor: int, descricao: str):
+        """Registra uma despesa do caixa."""
+        if self._conn is None or self._turno_atual_id is None:
+            return
+        try:
+            self._verificar("fechar_caixa")
+            if self._usuario_atual_id is None:
+                raise RegraDeNegocioError("Usuário não autenticado")
+            self._conn.execute(
+                """INSERT INTO despesas_caixa
+                   (turno_id, categoria, descricao, valor_centavos, usuario_id)
+                   VALUES (?, ?, ?, ?, ?)""",
+                (self._turno_atual_id, categoria, descricao, valor, self._usuario_atual_id),
+            )
+            self.sucesso.emit("Despesa registrada")
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
     @Slot(int, int, str)
     def fecharTurno(self, turno_id: int, valor_contado: int, observacao: str = ""):
         if self._conn is None:
@@ -137,6 +170,44 @@ class CaixaController(QObject):
             self._resumo = {}
             self.turnoAlterado.emit()
             self.resumoAlterado.emit()
+            # Backup automático ao fechar turno
+            self._fazer_backup_automatico()
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    @Slot(int, "QVariant")
+    def fecharTurnoComFormas(self, turno_id: int, formas: list, observacao: str = ""):
+        """Fecha turno com conferência por forma de pagamento.
+
+        `formas`: lista de {forma, esperado, informado} em centavos.
+        """
+        if self._conn is None:
+            return
+        if self._usuario_atual_id is None:
+            self.erro.emit("Usuário não autenticado")
+            return
+        try:
+            self._verificar("fechar_caixa")
+            with self._conn:
+                for f in formas:
+                    self._conn.execute(
+                        """INSERT OR REPLACE INTO caixa_fechamento_formas
+                           (turno_id, forma, esperado_centavos, informado_centavos, diferenca_centavos)
+                           VALUES (?, ?, ?, ?, ?)""",
+                        (turno_id, f["forma"], f["esperado"], f["informado"],
+                         f["informado"] - f["esperado"]),
+                    )
+                # Calcula valor contado total (soma das formas em dinheiro)
+                valor_contado = sum(f["informado"] for f in formas if f["forma"] == "dinheiro")
+                caixa_repo.fechar_turno(
+                    self._conn, turno_id, self._usuario_atual_id, valor_contado, observacao or None
+                )
+            self._turno_atual_id = None
+            self._resumo = {}
+            self.turnoAlterado.emit()
+            self.resumoAlterado.emit()
+            self._fazer_backup_automatico()
+            self.sucesso.emit("Turno fechado com conferência")
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
 
@@ -171,12 +242,81 @@ class CaixaController(QObject):
                 ("Notas autorizadas", str(resumo.notas_emitidas)),
                 ("Notas em contingência", str(resumo.notas_contingencia)),
             ]
-            bytes_rel = lay.relatorio_x("RELATÓRIO X — FECHAMENTO DE CAIXA", linhas)
+            bytes_rel = lay.relatorio_x("RELATÓRIO X — LEITURA PARCIAL", linhas)
             fila_repo.enfileirar(self._conn, "caixa", bytes_rel)
             self.sucesso.emit("Relatório X enfileirado para impressão")
             self._disparar_impressao("caixa")
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
+
+    @Slot(int)
+    def imprimirRelatorioZ(self, turno_id: int):
+        """Gera e enfileira relatório Z (fechamento definitivo do turno)."""
+        if self._conn is None:
+            return
+        try:
+            self._verificar("fechar_caixa")
+            from src.db.repos import config_emitente as config_repo
+            from src.db.repos import fila_impressao as fila_repo
+            from src.domain.dinheiro import formatar_brl
+            from src.services import escpos_layout as lay
+
+            config_repo.obter(self._conn)
+            resumo = caixa_repo.resumir_turno(self._conn, turno_id)
+            turno = caixa_repo.obter_turno(self._conn, turno_id)
+            # Busca fechamento por formas
+            formas_rows = self._conn.execute(
+                "SELECT * FROM caixa_fechamento_formas WHERE turno_id = ? ORDER BY forma",
+                (turno_id,),
+            ).fetchall()
+            linhas = [
+                ("Turno", f"#{turno_id}"),
+                ("Aberto em", turno.aberto_em or ""),
+                ("Fechado em", turno.fechado_em or ""),
+                ("", ""),
+                ("Vendas em dinheiro", formatar_brl(resumo.vendas_dinheiro_liquido)),
+                ("Vendas em cartão", formatar_brl(resumo.vendas_cartao)),
+                ("Vendas em Pix", formatar_brl(resumo.vendas_pix)),
+                ("Vendas em VR", formatar_brl(resumo.vendas_vr)),
+                ("Suprimentos", formatar_brl(resumo.suprimentos)),
+                ("Sangrias", formatar_brl(resumo.sangrias)),
+                ("", ""),
+                ("Dinheiro esperado", formatar_brl(resumo.dinheiro_esperado)),
+                ("Dinheiro contado", formatar_brl(turno.valor_fechamento_informado_centavos or 0)),
+                ("Diferença", formatar_brl(
+                    (turno.valor_fechamento_informado_centavos or 0) - resumo.dinheiro_esperado
+                )),
+                ("", ""),
+                ("--- Conference por forma ---", ""),
+            ]
+            for r in formas_rows:
+                dif = r["diferenca_centavos"]
+                sinal = "+" if dif > 0 else ""
+                linhas.append((
+                    r["forma"].upper(),
+                    f"{formatar_brl(r['informado_centavos'])} ({sinal}{formatar_brl(dif)})",
+                ))
+            bytes_rel = lay.relatorio_x("RELATÓRIO Z — FECHAMENTO DEFINITIVO", linhas)
+            fila_repo.enfileirar(self._conn, "caixa", bytes_rel)
+            self.sucesso.emit("Relatório Z enfileirado para impressão")
+            self._disparar_impressao("caixa")
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    def _fazer_backup_automatico(self):
+        """Faz backup automático do banco ao fechar turno."""
+        try:
+            from src import config
+            from src.services import backup_service
+            conn_backup = __import__("sqlite3").connect(config.db_path())
+            path = backup_service.backup_db(conn_backup)
+            conn_backup.close()
+            if backup_service.verificar_integridade(path):
+                import logging
+                logging.getLogger("kpdv").info(f"Backup automático OK: {path}")
+        except Exception as e:  # noqa: BLE001
+            import logging
+            logging.getLogger("kpdv").warning(f"Falha no backup automático: {e}")
 
     def _disparar_impressao(self, destino: str):
         """Dispara ImpressaoWorker para um destino."""
@@ -208,7 +348,7 @@ class CaixaController(QObject):
 
     # ---------- Properties ----------
 
-    @Property(int, notify=turnoAlterado)
+    @Property(bool, notify=turnoAlterado)
     def turnoAberto(self) -> bool:
         return self._turno_atual_id is not None
 
@@ -216,34 +356,55 @@ class CaixaController(QObject):
     def turnoAtualId(self) -> int | None:
         return self._turno_atual_id
 
+    @Property(bool, notify=turnoAlterado)
+    def caixaCegoAtivo(self) -> bool:
+        """Indica se o modo caixa cego está aplicando para o usuário atual."""
+        return self._caixa_cego_aplicavel()
+
     @Property(int, notify=resumoAlterado)
     def dinheiroEsperado(self) -> int:
+        if self._caixa_cego_aplicavel():
+            return 0  # Oculta valor para papel caixa
         return self._resumo.get("dinheiro_esperado", 0)
 
     @Property(str, notify=resumoAlterado)
     def dinheiroEsperadoTexto(self) -> str:
+        if self._caixa_cego_aplicavel():
+            return "***"
         return formatar_brl(self._resumo.get("dinheiro_esperado", 0))
 
     @Property(int, notify=resumoAlterado)
     def vendasDinheiro(self) -> int:
+        if self._caixa_cego_aplicavel():
+            return 0
         return self._resumo.get("vendas_dinheiro", 0)
 
     @Property(str, notify=resumoAlterado)
     def vendasDinheiroTexto(self) -> str:
+        if self._caixa_cego_aplicavel():
+            return "***"
         return formatar_brl(self._resumo.get("vendas_dinheiro", 0))
 
     @Property(int, notify=resumoAlterado)
     def vendasCartao(self) -> int:
+        if self._caixa_cego_aplicavel():
+            return 0
         return self._resumo.get("vendas_cartao", 0)
 
     @Property(str, notify=resumoAlterado)
     def vendasCartaoTexto(self) -> str:
+        if self._caixa_cego_aplicavel():
+            return "***"
         return formatar_brl(self._resumo.get("vendas_cartao", 0))
 
     @Property(int, notify=resumoAlterado)
     def vendasPix(self) -> int:
+        if self._caixa_cego_aplicavel():
+            return 0
         return self._resumo.get("vendas_pix", 0)
 
     @Property(str, notify=resumoAlterado)
     def vendasPixTexto(self) -> str:
+        if self._caixa_cego_aplicavel():
+            return "***"
         return formatar_brl(self._resumo.get("vendas_pix", 0))
