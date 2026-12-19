@@ -73,6 +73,19 @@ def alimentacao(linhas: int = 3) -> bytes:
     return LF * linhas
 
 
+def abrir_gaveta(pulso_curto_ms: int = 50, pulso_longo_ms: int = 500) -> bytes:
+    """ESC p — aciona a gaveta de dinheiro conectada à impressora.
+
+    ``pulso_curto_ms``: tempo do primeiro pulso (padrão 50ms).
+    ``pulso_longo_ms``: tempo do segundo pulso (padrão 500ms).
+    A gaveta abre quando recebe dois pulsos.
+    """
+    # ESC p m t1 t2 — m=0 (pulso 1), t1=t2 em unidades de 2ms
+    t1 = max(1, pulso_curto_ms // 2)
+    t2 = max(1, pulso_longo_ms // 2)
+    return ESC + b"p" + b"\x00" + bytes([t1, t2])
+
+
 def qr_code(dados: str, tamanho_modulo: int = 4) -> bytes:
     """Gera QR Code ESC/POS (GS ( k). ``dados`` é a URL/string a codificar."""
     payload = dados.encode("utf-8")

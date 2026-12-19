@@ -45,3 +45,41 @@ def ensure_dirs() -> None:
     os.chmod(root, 0o700)
     for sub in (xml_dir(), backup_dir(), log_dir()):
         sub.mkdir(parents=True, exist_ok=True)
+
+
+def config_toml_path() -> Path:
+    """Caminho do arquivo de configuração TOML local."""
+    return data_dir() / "config.toml"
+
+
+def carregar_config_toml() -> dict:
+    """Carrega configuração TOML do diretório de dados.
+
+    Fase M0, S-5: lê config.toml do data_dir. Retorna dict vazio se não existir.
+    Sobrescreve com variável KPDV_CONFIG_TOML.
+    """
+    try:
+        import tomllib
+    except ImportError:
+        return {}
+    path = Path(os.environ.get("KPDV_CONFIG_TOML", config_toml_path()))
+    if not path.exists():
+        return {}
+    try:
+        with open(path, "rb") as f:
+            return tomllib.load(f)
+    except Exception:  # noqa: BLE001 — config inválida retorna vazio
+        return {}
+
+
+def obter_config(chave: str, padrao=None):
+    """Obtém valor de configuração TOML por chave pontuada (ex.: 'impressora.caixa')."""
+    config = carregar_config_toml()
+    partes = chave.split(".")
+    valor = config
+    for parte in partes:
+        if isinstance(valor, dict) and parte in valor:
+            valor = valor[parte]
+        else:
+            return padrao
+    return valor

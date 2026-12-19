@@ -207,4 +207,26 @@ def criar_contexto() -> AppContext:
     ctx = AppContext(conn=conn)
     ctx.verificar_certificado()
     ctx.reconciliar_pendentes()
+    _instalar_handler_erro_global()
     return ctx
+
+
+def _instalar_handler_erro_global():
+    """Instala handler de exceções não tratadas (fase M0, S-5).
+
+    Loga a exceção e permite que a UI exiba um diálogo de erro.
+    """
+    import logging
+    import sys
+
+    logger = logging.getLogger("kpdv")
+
+    def excepthook(type_, value, traceback):
+        logger.critical(
+            "Exceção não tratada",
+            exc_info=(type_, value, traceback),
+        )
+        # Em uma aplicação Qt real, aqui abriríamos um diálogo Kirigami
+        # com botão "copiar diagnóstico". Por ora, apenas logamos.
+
+    sys.excepthook = excepthook

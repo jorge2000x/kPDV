@@ -1,0 +1,45 @@
+"""BaseViewModel — classe base para viewmodels QML (fase M0, S-1).
+
+Fornece sinal busyChanged para indicar operações em andamento.
+Os viewmodelsherdam de QObject e expõem properties/slots para o QML.
+"""
+
+from __future__ import annotations
+
+from PySide6.QtCore import Property, QObject, Signal, Slot
+
+
+class BaseViewModel(QObject):
+    """Classe base para viewmodels expostos ao QML.
+
+    Uso:
+        class MeuViewModel(BaseViewModel):
+            @Slot()
+            def carregar(self):
+                self.set_busy(True)
+                try:
+                    ...
+                finally:
+                    self.set_busy(False)
+    """
+
+    busyChanged = Signal()
+
+    def __init__(self, parent: QObject | None = None):
+        super().__init__(parent)
+        self._busy = False
+
+    @Property(bool, notify=busyChanged)
+    def busy(self) -> bool:
+        """Indica se há uma operação em andamento."""
+        return self._busy
+
+    def set_busy(self, value: bool) -> None:
+        """Define o estado de busy e emite o sinal se mudou."""
+        if self._busy != value:
+            self._busy = value
+            self.busyChanged.emit()
+
+    @Slot()
+    def refresh(self):
+        """Slot padrão para recarregar dados. Sobrescrever em subclasses."""

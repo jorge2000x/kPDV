@@ -6,6 +6,7 @@ import shutil
 import sqlite3
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from src import config
 from src.db import database
@@ -87,7 +88,7 @@ def backup_completo(conn: sqlite3.Connection, destino_externo: Path | None = Non
     4. Rotação de backups antigos
     Retorna dict com resultados.
     """
-    resultado = {"backup_db": None, "xmls_copiados": 0, "integridade": False, "rotacionados": 0}
+    resultado: dict[str, Any] = {"backup_db": None, "xmls_copiados": 0, "integridade": False, "rotacionados": 0}
     
     # 1. Backup do banco
     path = backup_db(conn)

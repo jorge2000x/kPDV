@@ -85,6 +85,9 @@ def migrate(conn: sqlite3.Connection) -> list[int]:
                 conn.execute("ROLLBACK")
             raise
         aplicadas.append(versao)
+    # Executa seed idempotente após migrações (fase M0, S-2)
+    from src.db import seed
+    seed.executar_seed(conn)
     return aplicadas
 
 
