@@ -5,15 +5,15 @@ import org.kde.kirigami as Kirigami
 import KPdv
 
 // Dialog reutilizável de autorização de supervisor (PIN/senha de admin)
-QQC2.Dialog {
+Kirigami.Dialog {
     id: dialog
     title: "Autorização de supervisor"
-    standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
-    width: Kirigami.Units.gridUnit * 16
+    standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+    preferredWidth: Kirigami.Units.gridUnit * 16
     modal: true
 
     property var supervisorAuth: null
-    property string acao: ""  // descrição da ação requerendo autorização
+    property string acao: ""
 
     signal autorizado()
 
@@ -44,12 +44,14 @@ QQC2.Dialog {
             visible: false
             type: Kirigami.MessageType.Error
             Layout.fillWidth: true
+            showCloseButton: true
         }
 
         QQC2.Label {
             text: "Esta ação requer autorização de administrador:\n" + dialog.acao
             wrapMode: Text.WordWrap
             Layout.fillWidth: true
+            font: Kirigami.Theme.smallFont
         }
 
         QQC2.TextField {
