@@ -234,6 +234,7 @@ Kirigami.Page {
                                             ativo: model.ativo,
                                             precoGrade: model.precoGrade || "",
                                             fotoPath: model.fotoPath || "",
+                                            estacao: model.estacao || "",
                                         })
                                         produtoDialog.open()
                                     }
@@ -424,7 +425,7 @@ Kirigami.Page {
                     dados.codigoInterno, dados.codigoBarras,
                     dados.unidade, "", dados.aliquotaIcms, dados.aliquotaPis, dados.aliquotaCofins,
                     dados.cstIbsCbs, dados.cClassTrib, dados.aliquotaIbs, dados.aliquotaCbs,
-                    gradeJson
+                    gradeJson, dados.estacao || ""
                 )
                 if (novoId > 0 && dados.fotoCaminho)
                     cadastrosController.definirFotoProduto(novoId, dados.fotoCaminho)
@@ -436,7 +437,7 @@ Kirigami.Page {
                     dados.unidade, dados.cest,
                     dados.aliquotaIcms, dados.aliquotaPis, dados.aliquotaCofins,
                     dados.cstIbsCbs, dados.cClassTrib, dados.aliquotaIbs, dados.aliquotaCbs,
-                    gradeJson
+                    gradeJson, dados.estacao || ""
                 )
                 if (dados.fotoCaminho)
                     cadastrosController.definirFotoProduto(dados.produtoId, dados.fotoCaminho)

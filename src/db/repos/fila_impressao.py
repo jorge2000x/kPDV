@@ -2,15 +2,21 @@
 
 from __future__ import annotations
 
+import logging
 import sqlite3
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from src.db.database import transaction
 
-# Backoff: 2s, 5s, 15s, 30s, teto 60s
-BACKOFF_SEGUNDOS = [2, 5, 15, 30, 60]
-MAX_TENTativas = 10
+logger = logging.getLogger("kpdv.fila")
+
+# Retry da fila (K-2): 3 tentativas com backoff 2s/10s/30s; esgotadas, o job
+# fica "morto" (status 'erro' com tentativas >= MAX) até reimpressão manual.
+BACKOFF_SEGUNDOS = [2, 10, 30]
+MAX_TENTATIVAS = 3
+MAX_TENTativas = MAX_TENTATIVAS  # alias legado (testes/código antigo)
 
 
 @dataclass
@@ -23,6 +29,7 @@ class JobImpressao:
     ultimo_erro: str | None
     reservado_em: str | None = None
     proxima_tentativa_em: str | None = None
+    usou_fallback: bool = False
 
 
 def enfileirar(conn: sqlite3.Connection, destino: str, conteudo_escpos: bytes) -> int:
@@ -105,11 +112,11 @@ def registrar_erro(conn: sqlite3.Connection, job_id: int, msg: str) -> None:
         "SELECT tentativas FROM fila_impressao WHERE id = ?", (job_id,)
     ).fetchone()
     tentativas = (row["tentativas"] if row else 0) + 1
-    if tentativas >= MAX_TENTativas:
-        # Esgotou tentativas — marca como erro definitivo
+    if tentativas >= MAX_TENTATIVAS:
+        # Esgotou as 3 tentativas: job morto (erro definitivo, sem próxima)
         conn.execute(
             "UPDATE fila_impressao SET tentativas = ?, status = 'erro', "
-            "ultimo_erro = ?, reservado_em = NULL WHERE id = ?",
+            "ultimo_erro = ?, reservado_em = NULL, proxima_tentativa_em = NULL WHERE id = ?",
             (tentativas, msg, job_id),
         )
     else:
@@ -159,6 +166,66 @@ def listar_erros(conn: sqlite3.Connection, destino: str | None = None) -> list[J
     return [_row_para_job(r) for r in conn.execute(sql, params)]
 
 
+def contar_mortos(conn: sqlite3.Connection, destino: str | None = None) -> int:
+    """Jobs esgotados (tentativas >= MAX): banner "impressora offline" do PDV."""
+    sql = "SELECT COUNT(*) AS c FROM fila_impressao WHERE status = 'erro' AND tentativas >= ?"
+    params: list = [MAX_TENTATIVAS]
+    if destino:
+        sql += " AND destino = ?"
+        params.append(destino)
+    return conn.execute(sql, params).fetchone()["c"]
+
+
+def reenfileirar_mortos(conn: sqlite3.Connection, destino: str | None = None) -> int:
+    """Botão 'Reimprimir tudo': devolve os mortos para a fila (tentativas = 0)."""
+    sql = ("UPDATE fila_impressao SET status = 'pendente', tentativas = 0, "
+           "ultimo_erro = NULL, proxima_tentativa_em = NULL, reservado_em = NULL, "
+           "usou_fallback = 0 WHERE status = 'erro' AND tentativas >= ?")
+    params: list = [MAX_TENTATIVAS]
+    if destino:
+        sql += " AND destino = ?"
+        params.append(destino)
+    with transaction(conn):
+        cur = conn.execute(sql, params)
+        return cur.rowcount
+
+
+def marcar_fallback(conn: sqlite3.Connection, job_id: int) -> None:
+    conn.execute(
+        "UPDATE fila_impressao SET usou_fallback = 1 WHERE id = ?", (job_id,)
+    )
+
+
+def processar_job(conn: sqlite3.Connection, job: JobImpressao,
+                  enviar_primario: Callable[[bytes], None],
+                  enviar_fallback: Callable[[bytes], None] | None = None) -> str:
+    """Uma tentativa de impressão com fallback após 3 falhas da principal (K-2).
+
+    Retorna ``'impresso'``, ``'fallback'`` ou ``'erro'``. O job já deve estar
+    reservado pelo worker; em erro, agenda o backoff via ``registrar_erro``.
+    """
+    try:
+        enviar_primario(job.conteudo_escpos)
+        marcar_impresso(conn, job.id)
+        return "impresso"
+    except Exception as erro_primario:  # noqa: BLE001 — qualquer falha de transporte
+        if enviar_fallback is not None and job.tentativas >= 2 and not job.usou_fallback:
+            try:
+                enviar_fallback(job.conteudo_escpos)
+            except Exception as erro_fallback:  # noqa: BLE001
+                registrar_erro(conn, job.id, f"{erro_primario}; fallback: {erro_fallback}")
+                return "erro"
+            marcar_fallback(conn, job.id)
+            marcar_impresso(conn, job.id)
+            logger.warning(
+                f"Job {job.id} ({job.destino}) impresso pela impressora FALLBACK "
+                f"após falha da principal: {erro_primario}"
+            )
+            return "fallback"
+        registrar_erro(conn, job.id, str(erro_primario))
+        return "erro"
+
+
 def _row_para_job(row: sqlite3.Row) -> JobImpressao:
     keys = row.keys()
     return JobImpressao(
@@ -168,4 +235,5 @@ def _row_para_job(row: sqlite3.Row) -> JobImpressao:
         ultimo_erro=row["ultimo_erro"],
         reservado_em=row["reservado_em"] if "reservado_em" in keys else None,
         proxima_tentativa_em=row["proxima_tentativa_em"] if "proxima_tentativa_em" in keys else None,
+        usou_fallback=bool(row["usou_fallback"]) if "usou_fallback" in keys else False,
     )

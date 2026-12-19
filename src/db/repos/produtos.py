@@ -97,6 +97,7 @@ class Produto:
     custo_centavos: int = 0
     foto_path: str | None = None
     preco_grade_json: str | None = None
+    estacao: str | None = None
 
 
 def criar_produto(conn: sqlite3.Connection, categoria_id: int, nome: str,
@@ -106,19 +107,22 @@ def criar_produto(conn: sqlite3.Connection, categoria_id: int, nome: str,
                    aliquota_icms: float = 0.0, aliquota_pis: float = 0.0,
                    aliquota_cofins: float = 0.0, cest: str | None = None,
                    cst_ibs_cbs: str | None = None, c_class_trib: str | None = None,
-                   aliquota_ibs: float = 0.0, aliquota_cbs: float = 0.0) -> int:
+                   aliquota_ibs: float = 0.0, aliquota_cbs: float = 0.0,
+                   estacao: str | None = None) -> int:
     if preco_centavos <= 0:
         raise RegraDeNegocioError("preço deve ser maior que zero")
+    if estacao and estacao not in ("cozinha", "bar", "caixa", "nenhum"):
+        raise RegraDeNegocioError(f"estação inválida: {estacao!r}")
     try:
         cur = conn.execute(
             """INSERT INTO produtos
                (categoria_id, codigo_interno, codigo_barras, nome, unidade, preco_centavos,
                 ncm, cest, cfop, origem, csosn_ou_cst, aliquota_icms, aliquota_pis, aliquota_cofins,
-                cst_ibs_cbs, c_class_trib, aliquota_ibs, aliquota_cbs)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                cst_ibs_cbs, c_class_trib, aliquota_ibs, aliquota_cbs, estacao)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (categoria_id, codigo_interno, codigo_barras, nome, unidade, preco_centavos,
              ncm, cest, cfop, origem, csosn_ou_cst, aliquota_icms, aliquota_pis, aliquota_cofins,
-             cst_ibs_cbs, c_class_trib, aliquota_ibs, aliquota_cbs),
+             cst_ibs_cbs, c_class_trib, aliquota_ibs, aliquota_cbs, estacao or None),
         )
     except sqlite3.IntegrityError as e:
         if "UNIQUE" in str(e):
@@ -177,9 +181,12 @@ def atualizar_produto(conn: sqlite3.Connection, produto_id: int, nome: str,
                       aliquota_icms: float = 0.0, aliquota_pis: float = 0.0,
                       aliquota_cofins: float = 0.0,
                       controla_estoque: int | None = None,
-                      custo_centavos: int | None = None) -> None:
+                      custo_centavos: int | None = None,
+                      estacao: str | None = None) -> None:
     if preco_centavos <= 0:
         raise RegraDeNegocioError("preço deve ser maior que zero")
+    if estacao and estacao not in ("cozinha", "bar", "caixa", "nenhum"):
+        raise RegraDeNegocioError(f"estação inválida: {estacao!r}")
     with transaction(conn):
         updates = [
             "nome = ?", "preco_centavos = ?", "ncm = ?", "csosn_ou_cst = ?",
@@ -197,6 +204,9 @@ def atualizar_produto(conn: sqlite3.Connection, produto_id: int, nome: str,
         if custo_centavos is not None:
             updates.append("custo_centavos = ?")
             values.append(custo_centavos)
+        if estacao is not None:
+            updates.append("estacao = ?")
+            values.append(estacao or None)
         values.append(produto_id)
         conn.execute(
             f"UPDATE produtos SET {', '.join(updates)} WHERE id = ?",
@@ -232,6 +242,7 @@ def _row_para_produto(row: sqlite3.Row) -> Produto:
         custo_centavos=d.get("custo_centavos", 0),
         foto_path=d.get("foto_path"),
         preco_grade_json=d.get("preco_grade_json"),
+        estacao=d.get("estacao"),
     )
 
 

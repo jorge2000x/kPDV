@@ -99,13 +99,14 @@ class CadastrosController(BaseViewModel):
             self.set_field_error("preco", "Preço deve ser maior que zero")
             raise RegraDeNegocioError("Preço deve ser maior que zero")
 
-    @Slot(int, str, int, str, str, str, str, str, str, str, float, float, float, str, str, float, float, str, result=int)
+    @Slot(int, str, int, str, str, str, str, str, str, str, float, float, float, str, str, float, float, str, str, result=int)
     def criarProduto(self, categoria_id: int, nome: str, preco_centavos: int,
                       ncm: str, csosn: str, cfop: str, codigo_interno: str,
                       codigo_barras: str, unidade: str, cest: str,
                       aliquota_icms: float, aliquota_pis: float, aliquota_cofins: float,
                       cst_ibs_cbs: str, c_class_trib: str,
-                      aliquota_ibs: float, aliquota_cbs: float, grade_json: str = "") -> int:
+                      aliquota_ibs: float, aliquota_cbs: float, grade_json: str = "",
+                      estacao: str = "") -> int:
         """Cria produto; retorna o id novo (0 em falha) p/ a UI gravar a foto."""
         if self._conn is None:
             return 0
@@ -122,6 +123,7 @@ class CadastrosController(BaseViewModel):
                 cst_ibs_cbs=cst_ibs_cbs or None,
                 c_class_trib=c_class_trib or None,
                 aliquota_ibs=aliquota_ibs, aliquota_cbs=aliquota_cbs,
+                estacao=estacao or None,
             )
             if grade_json and grade_json.strip():
                 produtos_repo.definir_grade_preco(self._conn, novo_id, grade_json)
@@ -132,13 +134,14 @@ class CadastrosController(BaseViewModel):
             self.erro.emit(str(e))
             return 0
 
-    @Slot(int, str, int, str, str, str, str, str, str, str, float, float, float, str, str, float, float, str)
+    @Slot(int, str, int, str, str, str, str, str, str, str, float, float, float, str, str, float, float, str, str)
     def atualizarProduto(self, produto_id: int, nome: str, preco_centavos: int,
                           ncm: str, csosn: str, cfop: str, codigo_interno: str,
                           codigo_barras: str, unidade: str, cest: str,
                           aliquota_icms: float, aliquota_pis: float, aliquota_cofins: float,
                           cst_ibs_cbs: str, c_class_trib: str,
-                          aliquota_ibs: float, aliquota_cbs: float, grade_json: str = ""):
+                          aliquota_ibs: float, aliquota_cbs: float, grade_json: str = "",
+                          estacao: str = ""):
         if self._conn is None:
             return
         try:
@@ -153,6 +156,7 @@ class CadastrosController(BaseViewModel):
                     unidade=unidade, cest=cest or None,
                     aliquota_icms=aliquota_icms, aliquota_pis=aliquota_pis,
                     aliquota_cofins=aliquota_cofins,
+                    estacao=estacao,  # "" limpa a estação (volta ao setor da categoria)
                 )
                 # Campos IBS/CBS (UPDATE adicional, agora na mesma transação)
                 self._conn.execute(

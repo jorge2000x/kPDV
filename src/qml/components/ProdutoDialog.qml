@@ -54,6 +54,7 @@ Kirigami.Dialog {
         ativoCheck.checked = dados.ativo !== false
         gradeField.text = formatarGrade(dados.precoGrade)
         fotoCaminho = ""
+        estacaoCombo.currentIndex = Math.max(0, ["", "cozinha", "bar", "caixa", "nenhum"].indexOf(dados.estacao || ""))
     }
 
     FileDialog {
@@ -96,6 +97,7 @@ Kirigami.Dialog {
             ativo: ativoCheck.checked ? 1 : 0,
             precoGradeTexto: gradeField.text.trim(),
             fotoCaminho: root.fotoCaminho,
+            estacao: ["", "cozinha", "bar", "caixa", "nenhum"][estacaoCombo.currentIndex],
         }
         root.produtoSalvo(dados)
     }
@@ -151,6 +153,11 @@ Kirigami.Dialog {
                         id: gradeField
                         placeholderText: "Grade de preço (ex: P=29,90; M=39,90; G=49,90)"
                         Layout.fillWidth: true
+                    }
+                    QQC2.ComboBox {
+                        id: estacaoCombo
+                        Layout.fillWidth: true
+                        model: ["Estação padrão (categoria)", "Cozinha", "Bar", "Caixa", "Nenhum"]
                     }
                     RowLayout {
                         Layout.fillWidth: true

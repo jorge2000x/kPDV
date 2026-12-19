@@ -132,16 +132,63 @@ def centralizar(s: str, codepage: str = "cp860") -> bytes:
 # ---------- Comandas de produção ----------
 
 def comanda_cabecalho(mesa_ou_balcao: str, horario: str, garcom: str = "",
-                      via: int = 1, codepage: str = "cp860") -> bytes:
-    """Cabeçalho da comanda de cozinha/bar."""
+                      via: int = 1, codepage: str = "cp860", kot_numero: int = 0,
+                      estacao: str = "", ticket: str = "", qtd_itens: int = 0,
+                      reimpressao: int = 0) -> bytes:
+    """Cabeçalho do KOT (F-048): mesa em fonte dupla-altura, nº KOT da estação/dia."""
     parts = [inicializar(), codigo_pagina(codepage)]
     parts.append(centralizar("COMANDA" + (f" — {via}ª VIA" if via > 1 else ""), codepage))
+    if reimpressao > 0:
+        parts.append(negrito(True))
+        parts.append(centralizar(f"REIMPRESSÃO Nº {reimpressao}", codepage))
+        parts.append(negrito(False))
     parts.append(separador("=", codepage=codepage))
+    parts.append(tamanho(1, 2))  # altura dupla para a mesa/comanda
     parts.append(linha_simples(f"Mesa: {mesa_ou_balcao}", codepage))
-    parts.append(linha_simples(f"Hora: {horario}", codepage))
+    parts.append(tamanho(1, 1))
+    if ticket:
+        parts.append(linha_simples(f"Comanda: {ticket}", codepage))
     if garcom:
         parts.append(linha_simples(f"Garçom: {garcom}", codepage))
+    parts.append(linha_simples(f"Hora: {horario}", codepage))
+    if qtd_itens:
+        parts.append(linha_simples(f"Itens: {qtd_itens}", codepage))
+    if kot_numero:
+        rotulo = f"KOT {estacao.upper()} Nº {kot_numero:04d}" if estacao else f"KOT Nº {kot_numero:04d}"
+        parts.append(linha_simples(rotulo, codepage))
     parts.append(separador("-", codepage=codepage))
+    return b"".join(parts)
+
+
+def montar_kot(mesa_ou_balcao: str, horario: str, itens: list[dict],
+               garcom: str = "", ticket: str = "", kot_numero: int = 0,
+               estacao: str = "cozinha", reimpressao: int = 0,
+               codepage: str = "cp860") -> bytes:
+    """KOT completo (cabeçalho F-048 + itens + rodapé) pronto para a fila.
+
+    ``itens``: dicts ``{quantidade, produto|nome, observacao, adicionais}``
+    (adicionais como dicts ``{nome, preco_centavos}`` ou tuplas ``(nome, preco)``).
+    """
+    parts = [comanda_cabecalho(
+        mesa_ou_balcao, horario, garcom=garcom, codepage=codepage,
+        kot_numero=kot_numero, estacao=estacao, ticket=ticket,
+        qtd_itens=len(itens), reimpressao=reimpressao,
+    )]
+    for item in itens:
+        adicionais = []
+        for adv in item.get("adicionais") or []:
+            if isinstance(adv, dict):
+                adicionais.append((adv.get("nome", ""), adv.get("preco_centavos", 0)))
+            else:
+                adicionais.append((adv[0], adv[1]))
+        parts.append(comanda_item(
+            str(item.get("quantidade", item.get("qtd", 1))),
+            item.get("produto") or item.get("nome", ""),
+            observacao=item.get("observacao") or "",
+            adicionais=adicionais,
+            codepage=codepage,
+        ))
+    parts.append(comanda_rodape(codepage))
     return b"".join(parts)
 
 
@@ -159,8 +206,11 @@ def comanda_item(quantidade: str, nome: str, observacao: str = "",
     parts.append(linha_simples(f"{quantidade}x", codepage))
     parts.append(tamanho(1, 1))
     parts.append(linha_simples(nome.upper(), codepage))
-    for adv_nome, _adv_preco in adicionais or []:
-        parts.append(linha_simples(f"  + {adv_nome}", codepage))
+    if adicionais:
+        parts.append(negrito(True))
+        for adv_nome, _adv_preco in adicionais:
+            parts.append(linha_simples(f"  + {adv_nome}", codepage))
+        parts.append(negrito(False))
     if observacao:
         parts.append(negrito(True))
         parts.append(linha_simples(f"  OBS: {observacao.upper()}", codepage))

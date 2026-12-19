@@ -349,10 +349,16 @@ class NotasController(BaseViewModel):
                 for r in rows_pg
             ]
 
+            v_outro = (
+                pedido.acrescimo_centavos
+                + (getattr(pedido, "taxa_entrega_centavos", 0) or 0)
+                + (getattr(pedido, "couvert_centavos", 0) or 0)
+                + (getattr(pedido, "rolha_centavos", 0) or 0)
+            )
             totais = {
                 "vProd": f"{pedido.subtotal_centavos / 100:.2f}",
                 "vDesc": f"{pedido.desconto_centavos / 100:.2f}",
-                "vOutro": f"{pedido.acrescimo_centavos / 100:.2f}",
+                "vOutro": f"{v_outro / 100:.2f}",
                 "vNF": f"{pedido.total_centavos / 100:.2f}",
             }
 

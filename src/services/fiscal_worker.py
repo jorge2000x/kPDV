@@ -61,11 +61,12 @@ class ImpressaoWorker(QRunnable):
     """Consome a fila de impressão de um destino e envia para o transporte."""
 
     def __init__(self, db_path: str, destino: str, transporte: printer_service.Transporte,
-                 max_tentativas: int = 5):
+                 max_tentativas: int = 5, transporte_fallback=None):
         super().__init__()
         self._db_path = db_path
         self._destino = destino
         self._transporte = transporte
+        self._transporte_fallback = transporte_fallback
         self._max_tentativas = max_tentativas
         self.signals = _WorkerSignals()
 
@@ -80,14 +81,15 @@ class ImpressaoWorker(QRunnable):
                 # Reserva o job antes de imprimir (UPDATE condicional)
                 if not fila_repo.reservar_job(conn, job.id):
                     continue  # outro worker pegou primeiro
-                try:
-                    self._transporte.enviar(job.conteudo_escpos)
-                    fila_repo.marcar_impresso(conn, job.id)
-                    logger.info(f"Impresso job {job.id} em {self._destino}")
-                except Exception as e:  # noqa: BLE001 — transporte pode falhar de várias formas
-                    fila_repo.registrar_erro(conn, job.id, str(e))
-                    logger.warning(f"Falha ao imprimir job {job.id}: {e}")
-                    self.signals.erro.emit(str(e))
+                enviar_fb = self._transporte_fallback.enviar if self._transporte_fallback else None
+                resultado = fila_repo.processar_job(
+                    conn, job, self._transporte.enviar, enviar_fb
+                )
+                if resultado in ("impresso", "fallback"):
+                    logger.info(f"Impresso job {job.id} em {self._destino} ({resultado})")
+                else:
+                    logger.warning(f"Falha ao imprimir job {job.id}")
+                    self.signals.erro.emit("Falha ao imprimir job")
         finally:
             conn.close()
         self.signals.resultado.emit({"destino": self._destino, "ok": True})
@@ -765,11 +767,13 @@ class ImpressaoWorkerMulti(QRunnable):
     """
 
     def __init__(self, db_path: str, destinos: list[str],
-                 transporte: printer_service.Transporte, chave: str):
+                 transporte: printer_service.Transporte, chave: str,
+                 transporte_fallback=None):
         super().__init__()
         self._db_path = db_path
         self._destinos = destinos
         self._transporte = transporte
+        self._transporte_fallback = transporte_fallback
         self._chave = chave
         self.signals = _WorkerSignals()
 
@@ -783,14 +787,15 @@ class ImpressaoWorkerMulti(QRunnable):
                 for job in jobs:
                     if not fila_repo.reservar_job(conn, job.id):
                         continue
-                    try:
-                        self._transporte.enviar(job.conteudo_escpos)
-                        fila_repo.marcar_impresso(conn, job.id)
-                        logger.info(f"Impresso job {job.id} em {destino} (via {self._chave})")
-                    except Exception as e:  # noqa: BLE001 — transporte pode falhar de várias formas
-                        fila_repo.registrar_erro(conn, job.id, str(e))
-                        logger.warning(f"Falha ao imprimir job {job.id}: {e}")
-                        self.signals.erro.emit(str(e))
+                    enviar_fb = self._transporte_fallback.enviar if self._transporte_fallback else None
+                    resultado = fila_repo.processar_job(
+                        conn, job, self._transporte.enviar, enviar_fb
+                    )
+                    if resultado in ("impresso", "fallback"):
+                        logger.info(f"Impresso job {job.id} em {destino} (via {self._chave}, {resultado})")
+                    else:
+                        logger.warning(f"Falha ao imprimir job {job.id}")
+                        self.signals.erro.emit("Falha ao imprimir job")
         finally:
             conn.close()
         self.signals.resultado.emit({"chave": self._chave, "ok": True})

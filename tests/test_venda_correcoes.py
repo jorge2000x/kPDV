@@ -60,7 +60,9 @@ class TestCarrinhoModel:
         assert model.totalItens == 1
         assert model.itensPendentesCozinha == 1
         model.enviarParaCozinha()
-        assert model.itensPendentesCozinha == 0
+        # M3: o slot do modelo só ressincroniza do banco; quem envia o KOT
+        # (e marca enviado) é o PdvController.enviarParaCozinha.
+        assert model.itensPendentesCozinha == 1
         assert model.taxaServicoAtiva is False
         model.alternarTaxaServico(True)
         assert model.taxaServicoAtiva is True

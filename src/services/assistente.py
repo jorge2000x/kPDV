@@ -86,6 +86,8 @@ class AssistentePrimeiroUso:
         cfg.impressora_caixa_destino = atual.impressora_caixa_destino
         cfg.impressora_cozinha_tipo = atual.impressora_cozinha_tipo
         cfg.impressora_cozinha_destino = atual.impressora_cozinha_destino
+        cfg.impressora_bar_tipo = getattr(atual, "impressora_bar_tipo", "tcp")
+        cfg.impressora_bar_destino = getattr(atual, "impressora_bar_destino", None)
         cfg.serie_nfe = atual.serie_nfe
         cfg.proximo_numero_nfe = atual.proximo_numero_nfe
         cfg.nfe_habilitada = atual.nfe_habilitada

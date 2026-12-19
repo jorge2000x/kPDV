@@ -268,6 +268,35 @@ def test_reimpressao_numerada_no_rodape():
     assert b"RECIBO" in recibo and b"REIMPRESS" in recibo
 
 
+# ---------- Regressões de revisão: sync em salto duplo + fechar com parcial ----------
+
+def test_envio_total_sync_direto_e_fechar_com_parcial(conn):
+    seed.seed_cardapio_demo(conn)
+    uid, turno_id = _turno(conn)
+    pid = pedidos_repo.abrir_pedido(conn, "balcao", turno_id)
+    burger = next(p for p in produtos_repo.listar_produtos(conn) if p.nome == "X-Burguer")
+    item_id = pedidos_repo.adicionar_item(
+        conn, pid, burger.id, Decimal(1), burger.preco_centavos
+    )
+    pedidos_repo.recalcular(conn, pid)
+    pedidos_repo.marcar_itens_impressos(conn, [item_id])
+    # Um único sync já sai de aberto direto para aguardando_producao
+    assert pedidos_repo.sincronizar_estado_envio(conn, pid) == "aguardando_producao"
+    pedidos_repo.marcar_item_pronto(conn, item_id, uid)
+    pedidos_repo.marcar_item_servido(conn, item_id, uid)
+    pedidos_repo.solicitar_pre_conta(conn, pid, uid)
+    total = pedidos_repo.obter_pedido(conn, pid).total_centavos
+    metade = total // 2
+    r1 = pedidos_repo.pagar_parcial(conn, pid, Pagamento("dinheiro", metade), uid)
+    assert not r1["quitado"]
+    # Fechar pelo fluxo completo abatendo o parcial já pago (sem cobrança dupla)
+    resultado = pedidos_repo.fechar_pedido(
+        conn, pid, [Pagamento("dinheiro", total - metade)]
+    )
+    assert resultado.quitado
+    assert pedidos_repo.obter_pedido(conn, pid).estado == "fechado"
+
+
 # ---------- Performance do toque (V-5): melhor de 5 < 100 ms ----------
 
 def test_latencia_lancar_item_e_buscar(conn):

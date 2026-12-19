@@ -13,6 +13,18 @@ Kirigami.Page {
     property var categorias: []
     property int categoriaSelecionada: 0
     property real multiplicador: 1.0
+    property var selecaoEnvio: []
+    property var kotsDoDia: []
+
+    // Envio à cozinha (K-3): itens marcados ou todos os pendentes
+    function enviarCozinha() {
+        if (selecaoEnvio.length > 0) {
+            pdvController.enviarItensSelecionados(selecaoEnvio)
+            selecaoEnvio = []
+        } else {
+            pdvController.enviarParaCozinha()
+        }
+    }
 
     function formatarBRL(centavos) {
         var v = (Number(centavos || 0) / 100).toFixed(2).replace(".", ",")
@@ -69,6 +81,17 @@ Kirigami.Page {
             type: Kirigami.MessageType.Error
             Layout.fillWidth: true
             showCloseButton: true
+        }
+        Kirigami.InlineMessage {
+            visible: pdvController.impressaoComErro > 0
+            type: Kirigami.MessageType.Warning
+            text: "Impressora com falha — " + pdvController.impressaoComErro + " KOT(s) pendentes de reimpressão"
+            Layout.fillWidth: true
+            actions: QQC2.Button {
+                text: "Reimprimir tudo"
+                icon.name: "document-print"
+                onClicked: pdvController.reprocessarImpressora()
+            }
         }
     }
 
@@ -304,6 +327,14 @@ Kirigami.Page {
                         observacao: model.observacao
                         adicionais: model.adicionais
                         enviadoCozinha: model.enviadoCozinha
+                        envioSelecionado: page.selecaoEnvio.indexOf(model.itemId) >= 0
+                        onEnvioSelecaoMudou: function(selecionado) {
+                            var nova = page.selecaoEnvio.slice()
+                            var pos = nova.indexOf(model.itemId)
+                            if (selecionado && pos < 0) nova.push(model.itemId)
+                            if (!selecionado && pos >= 0) nova.splice(pos, 1)
+                            page.selecaoEnvio = nova
+                        }
                         descontoCentavos: model.descontoCentavos
                         descontoTexto: model.descontoTexto
                         onRemoverSolicitado: function(row) {
@@ -415,7 +446,17 @@ Kirigami.Page {
                         icon.name: "document-send"
                         Layout.fillWidth: true
                         enabled: carrinhoModel.itensPendentesCozinha > 0
-                        onClicked: carrinhoModel.enviarParaCozinha()
+                        onClicked: page.enviarCozinha()
+                    }
+
+                    QQC2.ToolButton {
+                        icon.name: "document-print"
+                        ToolTip.text: "KOTs do dia — reimprimir"
+                        Accessible.name: "KOTs do dia"
+                        onClicked: {
+                            page.kotsDoDia = pdvController.listarKotsDoDia()
+                            kotDialog.open()
+                        }
                     }
 
                     QQC2.Button {
@@ -479,6 +520,48 @@ Kirigami.Page {
         }
     }
 
+    Kirigami.Dialog {
+        id: kotDialog
+        title: qsTr("KOTs do dia")
+        standardButtons: Kirigami.Dialog.Close
+        preferredWidth: Kirigami.Units.gridUnit * 20
+        preferredHeight: Kirigami.Units.gridUnit * 24
+        modal: true
+
+        ColumnLayout {
+            anchors.fill: parent
+            ListView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                model: page.kotsDoDia
+                clip: true
+                delegate: RowLayout {
+                    width: ListView.view.width
+                    QQC2.Label {
+                        Layout.fillWidth: true
+                        text: "KOT " + modelData.estacao + " Nº " + modelData.numero
+                              + " — Pedido #" + modelData.pedidoId
+                              + (modelData.reimpressoes > 0 ? " (reimpresso " + modelData.reimpressoes + "x)" : "")
+                    }
+                    QQC2.ToolButton {
+                        icon.name: "document-print"
+                        ToolTip.text: "Reimprimir este KOT"
+                        onClicked: {
+                            pdvController.reimprimirKot(modelData.id)
+                            page.kotsDoDia = pdvController.listarKotsDoDia()
+                        }
+                    }
+                }
+            }
+            Kirigami.PlaceholderMessage {
+                visible: page.kotsDoDia.length === 0
+                Layout.fillWidth: true
+                icon.name: "document-print"
+                text: qsTr("Nenhum KOT emitido hoje")
+            }
+        }
+    }
+
     CancelarItemDialog {
         id: cancelDialog
         onCancelarConfirmado: function(itemId, motivo) {
@@ -538,7 +621,7 @@ Kirigami.Page {
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
 
         onAccepted: {
-            carrinhoModel.enviarParaCozinha()
+            page.enviarCozinha()
             applicationWindow().irPara("FechamentoPage.qml")
         }
     }
@@ -547,7 +630,7 @@ Kirigami.Page {
     Shortcut { sequence: "F2"; onActivated: multiplicadorField.forceActiveFocus() }
     Shortcut { sequence: "F4"; onActivated: page.focarBusca() }
     Shortcut { sequence: "/"; onActivated: page.focarBusca() }
-    Shortcut { sequence: "F5"; onActivated: if (carrinhoModel.itensPendentesCozinha > 0) carrinhoModel.enviarParaCozinha() }
+    Shortcut { sequence: "F5"; onActivated: if (carrinhoModel.itensPendentesCozinha > 0) page.enviarCozinha() }
     Shortcut { sequence: "F6"; onActivated: if (pdvController.tipoPedido === "salao") pdvController.imprimirConferenciaMesa() }
     Shortcut { sequence: "F7"; onActivated: cpfDialog.open() }
     Shortcut { sequence: "F8"; onActivated: {

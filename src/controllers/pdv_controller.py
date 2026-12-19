@@ -415,17 +415,15 @@ class PdvController(BaseViewModel):
     def _disparar_impressao_setor(self, setor: str):
         """Dispara ImpressaoWorker para um setor específico."""
         from src import config
-        from src.db.repos import config_emitente as config_repo
         from src.services import printer_service
         from src.services.fiscal_worker import ImpressaoWorker
         try:
-            cfg = config_repo.obter(self._conn)
-            tipo = cfg.impressora_cozinha_tipo
-            destino = cfg.impressora_cozinha_destino
-            if not destino:
-                return
-            transporte = printer_service.transporte_por_config(tipo, destino)
-            worker = ImpressaoWorker(str(config.db_path()), setor, transporte)
+            # Transporte resolvido pelo setor (bar tem impressora própria/fallback)
+            transporte = printer_service.transporte_por_setor(self._conn, setor)
+            fallback = printer_service.transporte_fallback_por_setor(self._conn, setor)
+            worker = ImpressaoWorker(
+                str(config.db_path()), setor, transporte, transporte_fallback=fallback
+            )
             self._threadpool.start(worker)
         except Exception as e:  # noqa: BLE001
             import logging
@@ -448,7 +446,10 @@ class PdvController(BaseViewModel):
             if not address:
                 return
             transporte = printer_service.transporte_por_config(tipo, address)
-            worker = ImpressaoWorker(str(config.db_path()), destino, transporte)
+            fallback = printer_service.transporte_fallback(cfg, tipo, address)
+            worker = ImpressaoWorker(
+                str(config.db_path()), destino, transporte, transporte_fallback=fallback
+            )
             self._threadpool.start(worker)
         except Exception as e:  # noqa: BLE001
             import logging
@@ -456,47 +457,137 @@ class PdvController(BaseViewModel):
 
     @Slot()
     def enviarParaCozinha(self):
+        """Envia todos os itens pendentes (K-3, default)."""
+        self._enviar_itens(None)
+
+    @Slot(list)
+    def enviarItensSelecionados(self, item_ids: list):
+        """Envio parcial: só os itens marcados na tela (K-3)."""
+        try:
+            selecionados = [int(i) for i in item_ids]
+        except (TypeError, ValueError):
+            self.erro.emit("Seleção de itens inválida")
+            return
+        self._enviar_itens(selecionados)
+
+    def _nome_garcom(self, pedido) -> str:
+        uid = pedido.garcom_id or self._usuario_atual_id
+        if uid is None:
+            return ""
+        row = self._conn.execute(
+            "SELECT nome FROM usuarios WHERE id = ?", (uid,)
+        ).fetchone()
+        return row["nome"] if row else ""
+
+    def _enviar_itens(self, item_ids: list[int] | None):
         if self._conn is None or self._pedido_atual_id is None:
             return
         try:
             self._verificar("enviar_cozinha")
             from src.db.repos import fila_impressao as fila_repo
+            from src.db.repos import kots as kots_repo
+            from src.db.repos import parametros as parametros_repo
             from src.services import escpos_layout as lay
 
-            grupos = pedidos_repo.listar_itens_nao_impressos(self._conn, self._pedido_atual_id)
-            item_ids = []
-            for g in grupos:
-                for it in g["itens"]:
-                    item_ids.append(it["item_id"])
+            grupos = pedidos_repo.listar_itens_nao_impressos(
+                self._conn, self._pedido_atual_id, item_ids
+            )
+            if not grupos:
+                self.erro.emit("Nenhum item pendente para enviar")
+                return
+            pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
+            por_item = parametros_repo.obter(self._conn, "kot_por_item", "0") == "1"
+            mesa_label = self._identificacao_mesa(pedido)
+            garcom = self._nome_garcom(pedido)
+            hora = datetime.now().strftime("%H:%M")
+            setores: set[str] = set()
 
-            # Enfileira ANTES de marcar como impresso (mesma transação)
-            if item_ids:
-                with transaction(self._conn):
-                    for g in grupos:
-                        bytes_comanda = lay.comanda_cabecalho(
-                            f"Pedido #{self._pedido_atual_id}",
-                            datetime.now().strftime("%H:%M"),
-                        )
-                        for it in g["itens"]:
-                            bytes_comanda += lay.comanda_item(
-                                str(it["quantidade"]), it["produto"],
-                                observacao=it["observacao"] or "",
-                                adicionais=[(a["nome"], a["preco_centavos"]) for a in it["adicionais"]],
-                            )
-                        bytes_comanda += lay.comanda_rodape()
-                        fila_repo.enfileirar(self._conn, g["setor"], bytes_comanda)
-                    pedidos_repo.marcar_itens_impressos(self._conn, item_ids)
-
-                # Máquina de estados: aberto -> parcial_enviado/aguardando_producao
-                pedidos_repo.sincronizar_estado_envio(self._conn, self._pedido_atual_id)
-
-                # Dispara ImpressaoWorker para cada setor
+            # KOT gravado + job enfileirado ANTES de marcar enviado (mesma tx):
+            # queda de energia no meio não perde o KOT (K-2).
+            with transaction(self._conn):
                 for g in grupos:
                     setor = g["setor"]
                     if setor == "nenhum":
+                        pedidos_repo.marcar_itens_impressos(
+                            self._conn, [it["item_id"] for it in g["itens"]],
+                            kot_id=None, estacao="nenhum",
+                        )
                         continue
-                    self._disparar_impressao_setor(setor)
+                    itens_envio = [[it] for it in g["itens"]] if por_item else [g["itens"]]
+                    for lote in itens_envio:
+                        kot_id, numero = kots_repo.criar_kot(
+                            self._conn, self._pedido_atual_id, setor
+                        )
+                        b = lay.montar_kot(
+                            mesa_label, hora, lote, garcom=garcom,
+                            ticket=pedido.ticket or "", kot_numero=numero,
+                            estacao=setor,
+                        )
+                        fila_repo.enfileirar(self._conn, setor, b)
+                        pedidos_repo.marcar_itens_impressos(
+                            self._conn, [it["item_id"] for it in lote],
+                            kot_id=kot_id, estacao=setor,
+                        )
+                    setores.add(setor)
+
+            # Máquina de estados: aberto -> parcial_enviado/aguardando_producao
+            pedidos_repo.sincronizar_estado_envio(self._conn, self._pedido_atual_id)
+            for setor in setores:
+                self._disparar_impressao_setor(setor)
             self.pedidoAlterado.emit()
+            self.contextoAlterado.emit()
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    @Slot(result="QVariant")
+    def listarKotsDoDia(self):
+        """KOTs de hoje por estação/dia (lista de reimpressão, K-2)."""
+        if self._conn is None:
+            return []
+        from src.db.repos import kots as kots_repo
+        return kots_repo.listar_do_dia(self._conn)
+
+    @Slot(int)
+    def reimprimirKot(self, kot_id: int):
+        """Reimprime exatamente o KOT, marcado REIMPRESSÃO no topo (K-2)."""
+        if self._conn is None:
+            return
+        try:
+            self._verificar("imprimir_conferencia")
+            from src.db.repos import fila_impressao as fila_repo
+            from src.db.repos import kots as kots_repo
+            from src.services import escpos_layout as lay
+            kot = kots_repo.obter_kot(self._conn, kot_id)
+            pedido = pedidos_repo.obter_pedido(self._conn, kot["pedidoId"])
+            itens = kots_repo.itens_do_kot(self._conn, kot_id)
+            n = kots_repo.registrar_reimpressao(self._conn, kot_id)
+            b = lay.montar_kot(
+                self._identificacao_mesa(pedido),
+                datetime.now().strftime("%H:%M"), itens,
+                garcom=self._nome_garcom(pedido), ticket=pedido.ticket or "",
+                kot_numero=kot["numero"], estacao=kot["estacao"], reimpressao=n,
+            )
+            destino = kot["estacao"] if kot["estacao"] in ("cozinha", "bar", "caixa") else "cozinha"
+            fila_repo.enfileirar(self._conn, destino, b)
+            self._disparar_impressao_setor(destino)
+            self.sucesso.emit(f"KOT reimpresso (reimpressão nº {n})")
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    @Slot()
+    def reprocessarImpressora(self):
+        """Botão 'Reimprimir tudo' do banner: reenfileira os jobs mortos (K-2)."""
+        if self._conn is None:
+            return
+        try:
+            self._verificar("imprimir_conferencia")
+            from src.db.repos import fila_impressao as fila_repo
+            n = fila_repo.reenfileirar_mortos(self._conn)
+            for setor in ("cozinha", "bar"):
+                self._disparar_impressao_setor(setor)
+            self._disparar_impressao("caixa")
+            self.contextoAlterado.emit()
+            self.sucesso.emit(f"{n} job(s) de impressão reenfileirado(s)")
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
 
@@ -640,6 +731,18 @@ class PdvController(BaseViewModel):
                     "valor": pedido.acrescimo_centavos,
                     "descricao": "Taxa de serviço",
                 })
+            for campo, rotulo in (
+                ("taxa_entrega_centavos", "Entrega"),
+                ("couvert_centavos", "Couvert"),
+                ("rolha_centavos", "Rolha"),
+            ):
+                valor_extra = getattr(pedido, campo, 0) or 0
+                if valor_extra > 0:
+                    pagamentos.append({
+                        "forma": "dinheiro",
+                        "valor": valor_extra,
+                        "descricao": rotulo,
+                    })
             if pedido.desconto_centavos > 0:
                 pagamentos.append({
                     "forma": "dinheiro",
@@ -1071,3 +1174,11 @@ class PdvController(BaseViewModel):
             return 0
         from src.db.repos import fila_impressao as fila_repo
         return fila_repo.contar_pendentes(self._conn)
+
+    @Property(int, notify=contextoAlterado)
+    def impressaoComErro(self) -> int:
+        """Jobs mortos (retries esgotados) — banner 'impressora offline' (K-2)."""
+        if self._conn is None:
+            return 0
+        from src.db.repos import fila_impressao as fila_repo
+        return fila_repo.contar_mortos(self._conn)

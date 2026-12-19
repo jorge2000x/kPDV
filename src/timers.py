@@ -108,7 +108,11 @@ class ApplicationTimers:
                 tipo, address = destinos[dests[0]]
                 self._workers_impressao_ativos[chave] = True
                 transporte = printer_service.transporte_por_config(tipo, address)
-                worker = ImpressaoWorkerMulti(str(config.db_path()), dests, transporte, chave)
+                fallback = printer_service.transporte_fallback(cfg, tipo, address)
+                worker = ImpressaoWorkerMulti(
+                    str(config.db_path()), dests, transporte, chave,
+                    transporte_fallback=fallback,
+                )
 
                 def _on_done(_, k=chave):
                     self._workers_impressao_ativos[k] = False

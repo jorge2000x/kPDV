@@ -18,7 +18,9 @@ Rectangle {
     property bool enviadoCozinha: false
     property int descontoCentavos: 0
     property string descontoTexto: ""
+    property bool envioSelecionado: false
 
+    signal envioSelecaoMudou(bool selecionado)
     signal removerSolicitado(int row)
     signal quantidadeSolicitada(int row, real novaQtd)
     signal editarSolicitado(int row)
@@ -54,6 +56,14 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             spacing: Kirigami.Units.smallSpacing
+
+            // Seleção para envio parcial (K-3): marcado = vai neste envio
+            QQC2.CheckBox {
+                visible: !root.enviadoCozinha
+                checked: root.envioSelecionado
+                Accessible.name: "Enviar este item"
+                onToggled: root.envioSelecaoMudou(checked)
+            }
 
             // Badge de status cozinha
             RowLayout {

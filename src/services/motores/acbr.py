@@ -166,28 +166,36 @@ class AcbrMotor:
             "pfx": caminho_pfx, "senha": senha_pfx, "ambiente": ambiente, "uf": uf,
         }
 
+    def _chamar_sem_lock(self, nome_funcao: str, *args) -> int:
+        """Como ``_chamar``, mas pressupõe ``self._lock`` já adquirido."""
+        if self._lib is None:
+            self._carregar_sem_lock()
+        func = getattr(self._lib, nome_funcao, None)
+        if func is None:
+            raise AcbrLibError(f"Função {nome_funcao} não encontrada na ACBrLib")
+        return func(*args)
+
     def _chamar(self, nome_funcao: str, *args) -> int:
         """Chama uma função da ACBrLib com lock. Retorna o código de retorno."""
         with self._lock:
-            if self._lib is None:
-                self._carregar_sem_lock()
-            func = getattr(self._lib, nome_funcao, None)
-            if func is None:
-                raise AcbrLibError(f"Função {nome_funcao} não encontrada na ACBrLib")
-            return func(*args)
+            return self._chamar_sem_lock(nome_funcao, *args)
+
+    def _ultimo_retorno_sem_lock(self) -> tuple[int, str]:
+        """Como ``_ultimo_retorno``, mas pressupõe ``self._lock`` adquirido."""
+        if self._lib is None:
+            return (0, "Biblioteca não carregada")
+        try:
+            buffer = ctypes.create_string_buffer(BUFFER_RETORNO)
+            tamanho = ctypes.c_int(BUFFER_RETORNO)
+            self._lib.NFE_UltimoRetorno(buffer, ctypes.byref(tamanho))
+            return (0, buffer.value.decode("utf-8", errors="replace"))
+        except Exception:  # noqa: BLE001 — ctypes pode falhar de várias formas
+            return (0, "Erro ao ler último retorno")
 
     def _ultimo_retorno(self) -> tuple[int, str]:
         """Lê cStat e xMotivo do último retorno da ACBrLib (buffer 8KB)."""
         with self._lock:
-            if self._lib is None:
-                return (0, "Biblioteca não carregada")
-            try:
-                buffer = ctypes.create_string_buffer(BUFFER_RETORNO)
-                tamanho = ctypes.c_int(BUFFER_RETORNO)
-                self._lib.NFE_UltimoRetorno(buffer, ctypes.byref(tamanho))
-                return (0, buffer.value.decode("utf-8", errors="replace"))
-            except Exception:  # noqa: BLE001 — ctypes pode falhar de várias formas
-                return (0, "Erro ao ler último retorno")
+            return self._ultimo_retorno_sem_lock()
 
     def _configurar_sessao(self, ini_path: str) -> None:
         """Configura a sessão com os dados do emitente via NFE_ConfigGravarValor."""
@@ -266,20 +274,24 @@ class AcbrMotor:
                     erro_de_rede=True,
                 )
 
-            resultado = self._chamar("NFE_Enviar", 1, 0, 1)
-            _, msg = self._ultimo_retorno()
+            # Enviar + ler retorno/XML sob o mesmo lock: outro worker não
+            # pode intercalar um segundo envio e trocar o XML lido.
+            with self._lock:
+                resultado = self._chamar_sem_lock("NFE_Enviar", 1, 0, 1)
+                _, msg = self._ultimo_retorno_sem_lock()
+                xml_gerado = self._ler_xml_gerado(payload)
             if resultado == 0 and _CSTAT_AUTORIZADA.search(msg):
                 return ResultadoFiscal(
                     status=StatusNota.AUTORIZADA,
                     codigo_status_sefaz="100",
                     motivo_sefaz=msg,
-                    xml=self._ler_xml_gerado(payload),
+                    xml=xml_gerado,
                 )
             if _CSTAT_CONTINGENCIA.search(msg):
                 return ResultadoFiscal(
                     status=StatusNota.CONTINGENCIA,
                     motivo_sefaz=msg,
-                    xml=self._ler_xml_gerado(payload),
+                    xml=xml_gerado,
                     erro_de_rede=True,
                 )
             return ResultadoFiscal(
@@ -338,20 +350,22 @@ class AcbrMotor:
                     erro_de_rede=True,
                 )
 
-            resultado = self._chamar("NFE_Enviar", 1, 0, 1)
-            _, msg = self._ultimo_retorno()
+            with self._lock:
+                resultado = self._chamar_sem_lock("NFE_Enviar", 1, 0, 1)
+                _, msg = self._ultimo_retorno_sem_lock()
+                xml_gerado = self._ler_xml_gerado_nfe55(payload)
             if resultado == 0 and _CSTAT_AUTORIZADA.search(msg):
                 return ResultadoFiscal(
                     status=StatusNota.AUTORIZADA,
                     codigo_status_sefaz="100",
                     motivo_sefaz=msg,
-                    xml=self._ler_xml_gerado_nfe55(payload),
+                    xml=xml_gerado,
                 )
             if _CSTAT_CONTINGENCIA.search(msg):
                 return ResultadoFiscal(
                     status=StatusNota.CONTINGENCIA,
                     motivo_sefaz=msg,
-                    xml=self._ler_xml_gerado_nfe55(payload),
+                    xml=xml_gerado,
                     erro_de_rede=True,
                 )
             return ResultadoFiscal(
@@ -388,8 +402,10 @@ class AcbrMotor:
                         status=StatusNota.REJEITADA,
                         motivo_sefaz=f"Falha ao carregar XML: {msg}",
                     )
-                resultado = self._chamar("NFE_Enviar", 1, 0, 1)
-                _, msg = self._ultimo_retorno()
+                with self._lock:
+                    resultado = self._chamar_sem_lock("NFE_Enviar", 1, 0, 1)
+                    _, msg = self._ultimo_retorno_sem_lock()
+                    xml_protocolado = self._ultimo_xml_salvo() or xml
                 if resultado == 0 and _CSTAT_AUTORIZADA.search(msg):
                     # XML protocolado (com protocolo da SEFAZ) é o que a lib
                     # salvou no PathSalvar; o XML de entrada não tem protocolo.
@@ -397,7 +413,7 @@ class AcbrMotor:
                         status=StatusNota.AUTORIZADA,
                         codigo_status_sefaz="100",
                         motivo_sefaz=msg,
-                        xml=self._ultimo_xml_salvo() or xml,
+                        xml=xml_protocolado,
                     )
                 return ResultadoFiscal(status=StatusNota.REJEITADA, motivo_sefaz=msg)
             finally:

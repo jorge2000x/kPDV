@@ -13,6 +13,7 @@ from src.db.database import transaction
 from src.db.repos import pedidos as pedidos_repo
 from src.domain import totais as totais_mod
 from src.domain.dinheiro import formatar_brl
+from src.domain.erros import RegraDeNegocioError
 from src.domain.totais import ItemCalc
 
 QML_IMPORT_NAME = "KPdv"
@@ -231,6 +232,12 @@ class CarrinhoModel(QAbstractListModel):
         """Pizza meio a meio: preço = maior metade (grade), item único ½+½."""
         if self._conn is None:
             return
+        try:
+            self._adicionar_meio_a_meio(produto_a, produto_b, chave)
+        except RegraDeNegocioError as e:
+            self.erroOcorrido.emit(str(e))
+
+    def _adicionar_meio_a_meio(self, produto_a: int, produto_b: int, chave: str = ""):
         from src.db.repos import produtos as produtos_repo
         from src.domain.pricing import preco_meio_a_meio
         pa = produtos_repo.obter_produto(self._conn, produto_a)
@@ -256,6 +263,12 @@ class CarrinhoModel(QAbstractListModel):
         """Adiciona pela chave da grade (P/M/G…): o preço vem da grade do produto."""
         if self._conn is None:
             return
+        try:
+            self._adicionar_com_grade(produto_id, qtd, chave)
+        except RegraDeNegocioError as e:
+            self.erroOcorrido.emit(str(e))
+
+    def _adicionar_com_grade(self, produto_id: int, qtd: float = 1.0, chave: str = ""):
         from src.db.repos import produtos as produtos_repo
         p = produtos_repo.obter_produto(self._conn, produto_id)
         preco = produtos_repo.preco_da_grade(p, chave or None)
@@ -397,15 +410,15 @@ class CarrinhoModel(QAbstractListModel):
 
     @Slot()
     def enviarParaCozinha(self):
+        """Legado: o envio real (KOT na fila) é do PdvController.
+
+        Este slot só ressincroniza as flags visuais a partir do banco —
+        marcar enviado aqui sem enfileirar KOT era o bug que deixava a
+        cozinha sem a comanda quando o botão chamava o modelo.
+        """
         if self._conn is None or self._pedido_id is None:
             return
-        for i, item in enumerate(self._itens):
-            if not item.enviado_cozinha:
-                item.enviado_cozinha = True
-                idx = self.index(i, 0)
-                self.dataChanged.emit(idx, idx, [CarrinhoRoles.EnviadoCozinha])
-        self._persistir()
-        self.totaisAlterados.emit()
+        self.carregarPedido(self._pedido_id)
 
     @Slot(int, result=int)
     def obterItemId(self, row: int) -> int:

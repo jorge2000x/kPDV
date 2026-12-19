@@ -51,6 +51,7 @@ class ProdutosRoles:
     CClassTrib = Qt.ItemDataRole.UserRole + 25
     AliquotaIbs = Qt.ItemDataRole.UserRole + 26
     AliquotaCbs = Qt.ItemDataRole.UserRole + 27
+    Estacao = Qt.ItemDataRole.UserRole + 28
 
 
 @QmlElement
@@ -168,6 +169,8 @@ class ProdutosModel(QAbstractListModel):
             return item.aliquota_ibs
         if role == ProdutosRoles.AliquotaCbs:
             return item.aliquota_cbs
+        if role == ProdutosRoles.Estacao:
+            return item.estacao or ""
         if role == Qt.ItemDataRole.DisplayRole:
             return item.nome
         return None
@@ -201,6 +204,7 @@ class ProdutosModel(QAbstractListModel):
             ProdutosRoles.CClassTrib: b"cClassTrib",
             ProdutosRoles.AliquotaIbs: b"aliquotaIbs",
             ProdutosRoles.AliquotaCbs: b"aliquotaCbs",
+            ProdutosRoles.Estacao: b"estacao",
         }
 
     # ---------- Slots QML ----------

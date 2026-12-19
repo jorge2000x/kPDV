@@ -110,6 +110,31 @@ def transporte_por_config(tipo: str, destino: str | None) -> Transporte:
     raise ErroImpressao(f"tipo de impressora inválido: {tipo!r}")
 
 
+def transporte_fallback(cfg, tipo: str, destino: str | None) -> Transporte | None:
+    """Impressora reserva para o destino principal (K-2): outra estação configurada."""
+    pares = [
+        (cfg.impressora_caixa_tipo, cfg.impressora_caixa_destino),
+        (cfg.impressora_cozinha_tipo, cfg.impressora_cozinha_destino),
+        (getattr(cfg, "impressora_bar_tipo", "tcp"), getattr(cfg, "impressora_bar_destino", None)),
+    ]
+    for tipo_alt, destino_alt in pares:
+        if destino_alt and (tipo_alt, destino_alt) != (tipo, destino):
+            try:
+                return transporte_por_config(tipo_alt, destino_alt)
+            except ErroImpressao:
+                continue
+    return None
+
+
+def _config_por_setor(cfg, setor: str) -> tuple[str, str | None]:
+    """(tipo, destino) do setor; bar sem destino cai para a cozinha."""
+    if setor == "caixa":
+        return cfg.impressora_caixa_tipo, cfg.impressora_caixa_destino
+    if setor == "bar" and getattr(cfg, "impressora_bar_destino", None):
+        return cfg.impressora_bar_tipo, cfg.impressora_bar_destino
+    return cfg.impressora_cozinha_tipo, cfg.impressora_cozinha_destino
+
+
 def transporte_por_setor(conn, setor: str) -> Transporte:
     """Roteia impressão por setor (cozinha, bar, caixa) com fallback.
 
@@ -118,23 +143,18 @@ def transporte_por_setor(conn, setor: str) -> Transporte:
     """
     from src.db.repos import config_emitente as config_repo
     cfg = config_repo.obter(conn)
-    if setor == "caixa":
-        tipo = cfg.impressora_caixa_tipo
-        destino = cfg.impressora_caixa_destino
-    elif setor == "bar":
-        # Estação bar: impressora própria; sem destino, fallback para a cozinha.
-        if getattr(cfg, "impressora_bar_destino", None):
-            tipo = cfg.impressora_bar_tipo
-            destino = cfg.impressora_bar_destino
-        else:
-            tipo = cfg.impressora_cozinha_tipo
-            destino = cfg.impressora_cozinha_destino
-    else:  # cozinha ou nenhum
-        tipo = cfg.impressora_cozinha_tipo
-        destino = cfg.impressora_cozinha_destino
+    tipo, destino = _config_por_setor(cfg, setor)
     if not destino:
         raise ErroImpressao(f"Impressora de setor '{setor}' não configurada")
     return transporte_por_config(tipo, destino)
+
+
+def transporte_fallback_por_setor(conn, setor: str) -> Transporte | None:
+    """Transporte reserva do setor (outra impressora configurada, K-2)."""
+    from src.db.repos import config_emitente as config_repo
+    cfg = config_repo.obter(conn)
+    tipo, destino = _config_por_setor(cfg, setor)
+    return transporte_fallback(cfg, tipo, destino)
 
 
 def teste_impressao(transporte: Transporte) -> bytes:
