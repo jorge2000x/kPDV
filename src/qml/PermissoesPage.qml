@@ -61,7 +61,7 @@ Kirigami.Page {
             Layout.fillHeight: true
             model: page.matriz
             clip: true
-            ScrollBar.vertical: QQC2.ScrollBar {}
+            QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
             delegate: Kirigami.Card {
                 id: cardItem
                 property var perm: modelData

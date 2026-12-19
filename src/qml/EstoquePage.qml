@@ -78,7 +78,7 @@ Kirigami.Page {
                 Layout.preferredHeight: Kirigami.Units.gridUnit * 12
                 model: page.insumos
                 clip: true
-                ScrollBar.vertical: QQC2.ScrollBar {}
+                QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
                 delegate: RowLayout {
                     QQC2.Label {
                         text: modelData.nome
@@ -204,7 +204,7 @@ Kirigami.Page {
                 Layout.preferredHeight: Kirigami.Units.gridUnit * 10
                 model: page.movimentacoes
                 clip: true
-                ScrollBar.vertical: QQC2.ScrollBar {}
+                QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
                 delegate: ColumnLayout {
                     Layout.fillWidth: true
                     RowLayout {

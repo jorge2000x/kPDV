@@ -74,7 +74,7 @@ Kirigami.ScrollablePage {
                 Layout.preferredHeight: Kirigami.Units.gridUnit * 10
                 model: page.logLinhas
                 clip: true
-                ScrollBar.vertical: QQC2.ScrollBar {}
+                QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
                 delegate: QQC2.Label {
                     text: modelData
                     font.family: "monospace"

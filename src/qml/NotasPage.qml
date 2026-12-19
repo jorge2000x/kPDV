@@ -76,7 +76,7 @@ Kirigami.Page {
         }
 
         // ─── Filtros: status ───
-        ScrollView {
+        QQC2.ScrollView {
             Layout.fillWidth: true
             Layout.preferredHeight: Kirigami.Units.gridUnit * 3
             clip: true
@@ -154,7 +154,7 @@ Kirigami.Page {
             model: notasModel
             clip: true
             reuseItems: true
-            ScrollBar.vertical: QQC2.ScrollBar {}
+            QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
 
             delegate: Kirigami.Card {
                 width: notasList.width
@@ -225,7 +225,7 @@ Kirigami.Page {
                         Item { Layout.fillWidth: true }
                         QQC2.ToolButton {
                             icon.name: "view-formatted-text"
-                            ToolTip.text: "Detalhes"
+                            QQC2.ToolTip.text: "Detalhes"
                             Accessible.name: "Ver detalhes da nota"
                             onClicked: {
                                 detalhesDialog.notaId = model.id
@@ -239,20 +239,20 @@ Kirigami.Page {
                         }
                         QQC2.ToolButton {
                             icon.name: "document-print"
-                            ToolTip.text: "Reimprimir DANFE"
+                            QQC2.ToolTip.text: "Reimprimir DANFE"
                             Accessible.name: "Reimprimir DANFE"
                             onClicked: notasController.reimprimirDanfe(model.id)
                         }
                         QQC2.ToolButton {
                             icon.name: "view-refresh"
-                            ToolTip.text: "Reenviar"
+                            QQC2.ToolTip.text: "Reenviar"
                             Accessible.name: "Reenviar nota"
                             visible: model.status === "contingencia" || model.status === "rejeitada"
                             onClicked: notasController.reenviarNota(model.id)
                         }
                         QQC2.ToolButton {
                             icon.name: "edit-delete"
-                            ToolTip.text: "Cancelar"
+                            QQC2.ToolTip.text: "Cancelar"
                             Accessible.name: "Cancelar nota"
                             visible: model.status === "autorizada"
                             onClicked: {

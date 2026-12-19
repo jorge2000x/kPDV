@@ -55,7 +55,7 @@ Kirigami.Page {
             Layout.fillHeight: true
             model: page.usuarios
             clip: true
-            ScrollBar.vertical: QQC2.ScrollBar {}
+            QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
             delegate: Kirigami.Card {
                 width: userList.width
                 contentItem: RowLayout {
@@ -75,7 +75,7 @@ Kirigami.Page {
                     }
                     QQC2.ToolButton {
                         icon.name: modelData.ativo ? "edit-delete" : "edit-redo"
-                        ToolTip.text: modelData.ativo ? "Desativar" : "Reativar"
+                        QQC2.ToolTip.text: modelData.ativo ? "Desativar" : "Reativar"
                         Accessible.name: modelData.ativo ? "Desativar usuário" : "Reativar usuário"
                         onClicked: {
                             usuariosController.alternarAtivo(modelData.usuarioId)

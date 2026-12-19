@@ -89,7 +89,7 @@ Kirigami.Page {
             cellHeight: Kirigami.Units.gridUnit * 12
             model: mesasModel
             cacheBuffer: 200
-            ScrollBar.vertical: QQC2.ScrollBar {}
+            QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
 
             delegate: Kirigami.Card {
                 width: grid.cellWidth - Kirigami.Units.largeSpacing
@@ -158,7 +158,7 @@ Kirigami.Page {
 
                         QQC2.ToolButton {
                             icon.name: "go-jump"
-                            ToolTip.text: "Transferir para outra mesa"
+                            QQC2.ToolTip.text: "Transferir para outra mesa"
                             Accessible.name: "Transferir mesa"
                             onClicked: {
                                 page.mesaSelecionada = model.mesaId
@@ -167,7 +167,7 @@ Kirigami.Page {
                         }
                         QQC2.ToolButton {
                             icon.name: "edit-join"
-                            ToolTip.text: "Juntar com outra mesa"
+                            QQC2.ToolTip.text: "Juntar com outra mesa"
                             Accessible.name: "Juntar mesas"
                             onClicked: {
                                 page.mesaSelecionada = model.mesaId
@@ -176,7 +176,7 @@ Kirigami.Page {
                         }
                         QQC2.ToolButton {
                             icon.name: "document-print"
-                            ToolTip.text: "Imprimir pré-conta"
+                            QQC2.ToolTip.text: "Imprimir pré-conta"
                             Accessible.name: "Imprimir pré-conta"
                             onClicked: {
                                 pdvController.abrirMesa(model.mesaId)
@@ -185,7 +185,7 @@ Kirigami.Page {
                         }
                         QQC2.ToolButton {
                             icon.name: "list-add"
-                            ToolTip.text: "Nova comanda nesta mesa"
+                            QQC2.ToolTip.text: "Nova comanda nesta mesa"
                             Accessible.name: "Nova comanda"
                             onClicked: {
                                 comandaDialog.mesaId = model.mesaId
@@ -196,7 +196,7 @@ Kirigami.Page {
                         QQC2.ToolButton {
                             visible: page.modoEdicao
                             icon.name: "edit"
-                            ToolTip.text: "Editar posição/tamanho/setor"
+                            QQC2.ToolTip.text: "Editar posição/tamanho/setor"
                             Accessible.name: "Editar layout da mesa"
                             onClicked: {
                                 layoutDialog.mesaId = model.mesaId

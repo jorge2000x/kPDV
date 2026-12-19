@@ -58,7 +58,7 @@ FormCard.FormCardPage {
         }
         FormCard.FormComboBoxDelegate {
             id: crtCombo
-            label: "CRT (regime tributário)"
+            text: "CRT (regime tributário)"
             model: ["1 - Simples Nacional", "2 - Simples exc. de recolhimento", "3 - Regime normal"]
             currentIndex: configController.config.crt - 1
         }
@@ -77,7 +77,7 @@ FormCard.FormCardPage {
         }
         FormCard.FormComboBoxDelegate {
             id: ambienteCombo
-            label: "Ambiente"
+            text: "Ambiente"
             model: ["Homologação", "Produção"]
             currentIndex: configController.ambiente === 1 ? 1 : 0
         }
@@ -208,7 +208,7 @@ FormCard.FormCardPage {
     FormCard.FormCard {
         FormCard.FormComboBoxDelegate {
             id: caixaTipoCombo
-            label: "Impressora do caixa"
+            text: "Impressora do caixa"
             model: ["TCP (rede)", "USB", "Serial"]
             currentIndex: configController.config.impressora_caixa_tipo === "tcp" ? 0 :
                 configController.config.impressora_caixa_tipo === "usb" ? 1 : 2
@@ -220,7 +220,7 @@ FormCard.FormCardPage {
         }
         FormCard.FormComboBoxDelegate {
             id: cozinhaTipoCombo
-            label: "Impressora da cozinha"
+            text: "Impressora da cozinha"
             model: ["TCP (rede)", "USB", "Serial"]
             currentIndex: configController.config.impressora_cozinha_tipo === "tcp" ? 0 :
                 configController.config.impressora_cozinha_tipo === "usb" ? 1 : 2
@@ -232,7 +232,7 @@ FormCard.FormCardPage {
         }
         FormCard.FormComboBoxDelegate {
             id: barTipoCombo
-            label: "Impressora do bar (fallback: cozinha)"
+            text: "Impressora do bar (fallback: cozinha)"
             model: ["TCP (rede)", "USB", "Serial"]
             currentIndex: configController.config.impressora_bar_tipo === "usb" ? 1 :
                 configController.config.impressora_bar_tipo === "serial" ? 2 : 0
@@ -297,7 +297,7 @@ FormCard.FormCardPage {
         }
         FormCard.FormComboBoxDelegate {
             id: trocoRedondoCombo
-            label: "Troco redondo (arredondar para cima)"
+            text: "Troco redondo (arredondar para cima)"
             model: ["Desligado", "R$ 0,05", "R$ 0,10"]
             currentIndex: {
                 var v = configController.obterParametro("troco_redondo_centavos", "0")
@@ -357,7 +357,7 @@ FormCard.FormCardPage {
 
         FormCard.FormComboBoxDelegate {
             id: backupCombo
-            label: "Backup disponível"
+            text: "Backup disponível"
             model: parent.backups
             textRole: "nome"
         }

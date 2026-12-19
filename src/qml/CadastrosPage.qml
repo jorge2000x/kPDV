@@ -150,7 +150,7 @@ Kirigami.Page {
                     Layout.fillHeight: true
                     model: produtosModel
                     clip: true
-                    ScrollBar.vertical: QQC2.ScrollBar {}
+                    QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
                     delegate: Kirigami.Card {
                         width: ListView.view.width
                         contentItem: RowLayout {
@@ -205,7 +205,7 @@ Kirigami.Page {
                             RowLayout {
                                 QQC2.ToolButton {
                                     icon.name: "edit"
-                                    ToolTip.text: "Editar"
+                                    QQC2.ToolTip.text: "Editar"
                                     Accessible.name: "Editar produto"
                                     onClicked: {
                                         produtoDialog.categorias = page.categorias
@@ -241,7 +241,7 @@ Kirigami.Page {
                                 }
                                 QQC2.ToolButton {
                                     icon.name: model.ativo ? "edit-delete" : "edit-undo"
-                                    ToolTip.text: model.ativo ? "Desativar" : "Reativar"
+                                    QQC2.ToolTip.text: model.ativo ? "Desativar" : "Reativar"
                                     Accessible.name: model.ativo ? "Desativar produto" : "Reativar produto"
                                     onClicked: {
                                         if (model.ativo) {
@@ -265,7 +265,7 @@ Kirigami.Page {
                     Layout.fillHeight: true
                     model: page.categorias
                     clip: true
-                    ScrollBar.vertical: QQC2.ScrollBar {}
+                    QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
                     delegate: Kirigami.Card {
                         width: ListView.view.width
                         contentItem: RowLayout {
@@ -276,7 +276,7 @@ Kirigami.Page {
                             }
                             QQC2.ToolButton {
                                 icon.name: "go-up"
-                                ToolTip.text: "Mover acima"
+                                QQC2.ToolTip.text: "Mover acima"
                                 Accessible.name: "Mover categoria acima"
                                 onClicked: {
                                     // TODO: reordenar
@@ -284,7 +284,7 @@ Kirigami.Page {
                             }
                             QQC2.ToolButton {
                                 icon.name: "go-down"
-                                ToolTip.text: "Mover abaixo"
+                                QQC2.ToolTip.text: "Mover abaixo"
                                 Accessible.name: "Mover categoria abaixo"
                                 onClicked: {
                                     // TODO: reordenar
@@ -292,7 +292,7 @@ Kirigami.Page {
                             }
                             QQC2.ToolButton {
                                 icon.name: "edit"
-                                ToolTip.text: "Editar"
+                                QQC2.ToolTip.text: "Editar"
                                 Accessible.name: "Editar item"
                                 onClicked: {
                                     categoriaDialog.categoriaId = modelData.id
@@ -304,7 +304,7 @@ Kirigami.Page {
                             }
                             QQC2.ToolButton {
                                 icon.name: "edit-delete"
-                                ToolTip.text: "Excluir"
+                                QQC2.ToolTip.text: "Excluir"
                                 Accessible.name: "Excluir categoria"
                                 onClicked: {
                                     cadastrosController.excluirCategoria(modelData.id)
@@ -323,7 +323,7 @@ Kirigami.Page {
                     Layout.fillHeight: true
                     model: page.adicionais
                     clip: true
-                    ScrollBar.vertical: QQC2.ScrollBar {}
+                    QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
                     delegate: Kirigami.Card {
                         width: ListView.view.width
                         contentItem: RowLayout {
@@ -338,7 +338,7 @@ Kirigami.Page {
                             }
                             QQC2.ToolButton {
                                 icon.name: "edit"
-                                ToolTip.text: "Editar"
+                                QQC2.ToolTip.text: "Editar"
                                 Accessible.name: "Editar item"
                                 onClicked: {
                                     adicionalDialog.adicionalId = modelData.id
@@ -350,7 +350,7 @@ Kirigami.Page {
                             }
                             QQC2.ToolButton {
                                 icon.name: "edit-delete"
-                                ToolTip.text: "Desativar"
+                                QQC2.ToolTip.text: "Desativar"
                                 Accessible.name: "Desativar adicional"
                                 onClicked: {
                                     cadastrosController.desativarAdicional(modelData.id)
@@ -384,7 +384,7 @@ Kirigami.Page {
                     Layout.fillHeight: true
                     model: page.clientes
                     clip: true
-                    ScrollBar.vertical: QQC2.ScrollBar {}
+                    QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
                     delegate: Kirigami.Card {
                         width: ListView.view.width
                         contentItem: RowLayout {
@@ -399,7 +399,7 @@ Kirigami.Page {
                             }
                             QQC2.ToolButton {
                                 icon.name: "edit-delete"
-                                ToolTip.text: "Remover"
+                                QQC2.ToolTip.text: "Remover"
                                 Accessible.name: "Remover cliente"
                                 onClicked: {
                                     clientController.removerCliente(modelData.id)
@@ -539,7 +539,7 @@ Kirigami.Page {
             page.carregarClientes()
         }
 
-        ScrollView {
+        QQC2.ScrollView {
             anchors.fill: parent
             clip: true
             ColumnLayout {

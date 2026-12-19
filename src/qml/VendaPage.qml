@@ -176,7 +176,7 @@ Kirigami.Page {
         }
 
         // ─── Chips de categoria com scroll ───
-        ScrollView {
+        QQC2.ScrollView {
             Layout.fillWidth: true
             Layout.preferredHeight: Kirigami.Units.gridUnit * 3
             clip: true
@@ -232,7 +232,7 @@ Kirigami.Page {
                     model: produtosModel
                     cacheBuffer: 200
                     reuseItems: true
-                    ScrollBar.vertical: QQC2.ScrollBar {}
+                    QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
 
                     delegate: ProdutoCard {
                         width: productGrid.cellWidth - Kirigami.Units.smallSpacing
@@ -313,7 +313,7 @@ Kirigami.Page {
                     model: carrinhoModel
                     clip: true
                     reuseItems: true
-                    ScrollBar.vertical: QQC2.ScrollBar {}
+                    QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
 
                     delegate: ItemCarrinhoCard {
                         width: cartList.width
@@ -402,7 +402,7 @@ Kirigami.Page {
                         QQC2.ToolButton {
                             icon.name: "edit"
                             onClicked: descontoDialog.open()
-                            ToolTip.text: "Aplicar desconto (F9)"
+                            QQC2.ToolTip.text: "Aplicar desconto (F9)"
                             Accessible.name: "Aplicar desconto"
                         }
                     }
@@ -451,7 +451,7 @@ Kirigami.Page {
 
                     QQC2.ToolButton {
                         icon.name: "document-print"
-                        ToolTip.text: "KOTs do dia — reimprimir"
+                        QQC2.ToolTip.text: "KOTs do dia — reimprimir"
                         Accessible.name: "KOTs do dia"
                         onClicked: {
                             page.kotsDoDia = pdvController.listarKotsDoDia()
@@ -545,7 +545,7 @@ Kirigami.Page {
                     }
                     QQC2.ToolButton {
                         icon.name: "document-print"
-                        ToolTip.text: "Reimprimir este KOT"
+                        QQC2.ToolTip.text: "Reimprimir este KOT"
                         onClicked: {
                             pdvController.reimprimirKot(modelData.id)
                             page.kotsDoDia = pdvController.listarKotsDoDia()

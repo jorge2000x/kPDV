@@ -33,7 +33,7 @@ jobs:
       - name: Testes (com Qt real)
         env:
           QT_QPA_PLATFORM: offscreen
-        run: python -m pytest -q
+        run: python -m pytest -q --ignore=tests/test_qml_paginas.py
 
       - name: Bundle PyInstaller
         run: python packaging/build.py
@@ -62,6 +62,24 @@ jobs:
           name: kPDV-x86_64.AppImage
           path: kPDV-x86_64.AppImage
           if-no-files-found: error
+
+  qml:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    steps:
+      - name: Instalar Qt 6 e Kirigami 6
+        run: |
+          pacman-key --init
+          pacman-key --populate archlinux
+          pacman -Syu --noconfirm
+          pacman -S --noconfirm --needed git python pyside6 kirigami kirigami-addons \
+            qqc2-desktop-style python-keyring python-pytest
+      - uses: actions/checkout@v4
+      - name: Compilar todas as páginas QML
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest -q tests/test_qml_paginas.py
 
   smoke:
     needs: appimage

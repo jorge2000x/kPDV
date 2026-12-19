@@ -239,7 +239,7 @@ Kirigami.ScrollablePage {
                         Layout.preferredHeight: Kirigami.Units.gridUnit * 8
                         model: page.pagamentos
                         clip: true
-                        ScrollBar.vertical: QQC2.ScrollBar {}
+                        QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
 
                         delegate: Kirigami.Card {
                             width: pagList.width
@@ -276,7 +276,7 @@ Kirigami.ScrollablePage {
                                             page.pagamentos = copia
                                         }
                                     }
-                                    ToolTip.text: "Remover pagamento"
+                                    QQC2.ToolTip.text: "Remover pagamento"
                                     Accessible.name: "Remover pagamento"
                                 }
                             }
@@ -526,7 +526,7 @@ Kirigami.ScrollablePage {
                 Layout.preferredHeight: Kirigami.Units.gridUnit * 10
                 model: clienteNfeDialog.clientes
                 clip: true
-                ScrollBar.vertical: QQC2.ScrollBar {}
+                QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
                 delegate: QQC2.RadioButton {
                     text: modelData.nome + " (" + modelData.tipo + ")"
                     checked: index === clienteNfeDialog.clienteSelecionadoId
