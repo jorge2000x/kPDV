@@ -188,9 +188,9 @@ Kirigami.ScrollablePage {
         }
 
         // Ticket médio diário
+        FormCard.FormHeader { title: "Ticket Médio Diário (30 dias)" }
         FormCard.FormCard {
             Layout.fillWidth: true
-            title: "Ticket Médio Diário (30 dias)"
 
             ListView {
                 Layout.fillWidth: true
