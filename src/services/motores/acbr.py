@@ -3,12 +3,15 @@
 Carrega a ``.so`` Linux 64-bit via ``ctypes`` e implementa o contrato ``MotorFiscal``.
 Requer a biblioteca ACBrLibNFe baixada (assinatura ACBr Pro ou compilada do trunk2 LGPL).
 
-Correções aplicadas (auditoria v2):
+Correções aplicadas (auditoria v2/v3):
 - Buffer de retorno 8192 bytes (respostas SOAP da SEFAZ são grandes)
 - ``CSCID`` sem espaço à esquerda
 - ``PathSalvar`` com capitalização consistente
 - ``NFE_Inicializar`` chamado UMA vez por sessão (com ``_inicializado`` flag)
-- ``argtypes``/``restype`` declarados explicitamente
+- ``argtypes``/``restype`` declarados explicitamente via loop
+- Verificação de retorno de configuração e carregamento
+- Arquivo temp único para reenvio de contingência
+- Verificação de cStat por regex (não substring frágil)
 
 **IMPORTANTE:** As assinaturas das funções ACBrLib variam por versão. Esta implementação
 segue o padrão das versões recentes. Antes de usar em produção, confira a documentação
@@ -24,6 +27,7 @@ from __future__ import annotations
 
 import ctypes
 import os
+import re
 import threading
 from pathlib import Path
 
@@ -33,6 +37,13 @@ NOMES_BIBLIOTECA = ("libacbrnfe64.so", "libacbrnfe.so")
 
 # Buffer grande para respostas SOAP/erros da SEFAZ
 BUFFER_RETORNO = 8192
+
+# Padrões de cStat da SEFAZ (uso de regex exato, não substring)
+_CSTAT_AUTORIZADA = re.compile(r"\b(100|150|151|156)\b")
+_CSTAT_CONTINGENCIA = re.compile(r"\b(108|109|504|510)\b")
+_CSTAT_CANCELADA = re.compile(r"\b(135|155)\b")
+_CSTAT_INUTILIZADA = re.compile(r"\b102\b")
+_CSTAT_SERVICO_OK = re.compile(r"\b107\b")
 
 
 class AcbrLibError(RuntimeError):
@@ -55,6 +66,24 @@ def localizar_biblioteca(extra_dirs: tuple[Path, ...] = ()) -> Path | None:
     return None
 
 
+# Assinaturas das funções ACBrLib: (nome, argtypes, restype)
+_FUNCS_ACBR = [
+    ("NFE_Inicializar", [], ctypes.c_int),
+    ("NFE_Finalizar", [], None),
+    ("NFE_ConfigGravarValor", [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p], ctypes.c_int),
+    ("NFE_CarregarINI", [ctypes.c_char_p], ctypes.c_int),
+    ("NFE_Assinar", [], ctypes.c_int),
+    ("NFE_Enviar", [ctypes.c_int, ctypes.c_int, ctypes.c_int], ctypes.c_int),
+    ("NFE_UltimoRetorno", [ctypes.c_char_p, ctypes.POINTER(ctypes.c_int)], None),
+    ("NFE_LimparLista", [], ctypes.c_int),
+    ("NFE_CarregarXML", [ctypes.c_char_p], ctypes.c_int),
+    ("NFE_Cancelar", [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_int], ctypes.c_int),
+    ("NFE_Inutilizar", [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p,
+                        ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p], ctypes.c_int),
+    ("NFE_StatusServico", [], ctypes.c_int),
+]
+
+
 class AcbrMotor:
     """Implementa ``MotorFiscal`` sobre a ACBrLibNFe via ctypes.
 
@@ -71,57 +100,17 @@ class AcbrMotor:
         self._configurar_tipagem()
 
     def _configurar_tipagem(self) -> None:
-        """Declara argtypes/restype das funções ACBrLib_used.
-
-        Assinaturas típicas da ACBrLibNFe Linux 64-bit (versões recentes).
-        CONFIRA contra a versão baixada antes de usar em produção.
-        """
+        """Declara argtypes/restype das funções ACBrLib via loop."""
         if self._lib is None:
             return
-        # NFE_Inicializar() -> int (sem argumentos nas versões recentes)
-        try:
-            self._lib.NFE_Inicializar.argtypes = []
-            self._lib.NFE_Inicializar.restype = ctypes.c_int
-        except AttributeError:
-            pass
-        # NFE_Finalizar() -> void
-        try:
-            self._lib.NFE_Finalizar.argtypes = []
-            self._lib.NFE_Finalizar.restype = None
-        except AttributeError:
-            pass
-        # NFE_ConfigGravarValor(sessao, chave, valor) -> int
-        try:
-            self._lib.NFE_ConfigGravarValor.argtypes = [
-                ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p
-            ]
-            self._lib.NFE_ConfigGravarValor.restype = ctypes.c_int
-        except AttributeError:
-            pass
-        # NFE_CarregarINI(caminho) -> int
-        try:
-            self._lib.NFE_CarregarINI.argtypes = [ctypes.c_char_p]
-            self._lib.NFE_CarregarINI.restype = ctypes.c_int
-        except AttributeError:
-            pass
-        # NFE_Assinar() -> int
-        try:
-            self._lib.NFE_Assinar.argtypes = []
-            self._lib.NFE_Assinar.restype = ctypes.c_int
-        except AttributeError:
-            pass
-        # NFE_Enviar(lote, imprimir, sincrono) -> int
-        try:
-            self._lib.NFE_Enviar.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_int]
-            self._lib.NFE_Enviar.restype = ctypes.c_int
-        except AttributeError:
-            pass
-        # NFE_UltimoRetorno(buffer, tamanho) -> void
-        try:
-            self._lib.NFE_UltimoRetorno.argtypes = [ctypes.c_char_p, ctypes.POINTER(ctypes.c_int)]
-            self._lib.NFE_UltimoRetorno.restype = None
-        except AttributeError:
-            pass
+        for nome, argtypes, restype in _FUNCS_ACBR:
+            func = getattr(self._lib, nome, None)
+            if func is not None:
+                try:
+                    func.argtypes = argtypes
+                    func.restype = restype
+                except AttributeError:
+                    pass
 
     @property
     def disponivel(self) -> bool:
@@ -235,21 +224,15 @@ class AcbrMotor:
             ini_path = self._payload_para_ini(payload, contingencia)
             self._configurar_sessao(ini_path)
 
-            ret = self._chamar("NFE_LimparLista")
-            if ret != 0:
-                _, msg = self._ultimo_retorno()
-                return ResultadoFiscal(
-                    status=StatusNota.REJEITADA,
-                    motivo_sefaz=f"Falha ao limpar lista: {msg}",
-                )
-
-            ret = self._chamar("NFE_CarregarINI", ini_path.encode())
-            if ret != 0:
-                _, msg = self._ultimo_retorno()
-                return ResultadoFiscal(
-                    status=StatusNota.REJEITADA,
-                    motivo_sefaz=f"Falha ao carregar INI: {msg}",
-                )
+            for func_name in ("NFE_LimparLista", "NFE_CarregarINI"):
+                args = (ini_path.encode(),) if func_name == "NFE_CarregarINI" else ()
+                ret = self._chamar(func_name, *args)
+                if ret != 0:
+                    _, msg = self._ultimo_retorno()
+                    return ResultadoFiscal(
+                        status=StatusNota.REJEITADA,
+                        motivo_sefaz=f"Falha em {func_name}: {msg}",
+                    )
 
             if self._chamar("NFE_Assinar") != 0:
                 _, msg = self._ultimo_retorno()
@@ -261,24 +244,24 @@ class AcbrMotor:
             if contingencia:
                 return ResultadoFiscal(
                     status=StatusNota.CONTINGENCIA,
-                    xml=self._ler_xml_gerado(),
+                    xml=self._ler_xml_gerado(payload),
                     erro_de_rede=True,
                 )
 
             resultado = self._chamar("NFE_Enviar", 1, 0, 1)
             _, msg = self._ultimo_retorno()
-            if resultado == 0 and ("100" in msg or "150" in msg):
+            if resultado == 0 and _CSTAT_AUTORIZADA.search(msg):
                 return ResultadoFiscal(
                     status=StatusNota.AUTORIZADA,
                     codigo_status_sefaz="100",
                     motivo_sefaz=msg,
-                    xml=self._ler_xml_gerado(),
+                    xml=self._ler_xml_gerado(payload),
                 )
-            elif "108" in msg or "109" in msg or "504" in msg:
+            elif _CSTAT_CONTINGENCIA.search(msg):
                 return ResultadoFiscal(
                     status=StatusNota.CONTINGENCIA,
                     motivo_sefaz=msg,
-                    xml=self._ler_xml_gerado(),
+                    xml=self._ler_xml_gerado(payload),
                     erro_de_rede=True,
                 )
             return ResultadoFiscal(
@@ -305,10 +288,16 @@ class AcbrMotor:
                 tmp.write(xml)
                 tmp_path = tmp.name
             try:
-                self._chamar("NFE_CarregarXML", tmp_path.encode())
+                ret = self._chamar("NFE_CarregarXML", tmp_path.encode())
+                if ret != 0:
+                    _, msg = self._ultimo_retorno()
+                    return ResultadoFiscal(
+                        status=StatusNota.REJEITADA,
+                        motivo_sefaz=f"Falha ao carregar XML: {msg}",
+                    )
                 resultado = self._chamar("NFE_Enviar", 1, 0, 1)
                 _, msg = self._ultimo_retorno()
-                if resultado == 0 and ("100" in msg or "150" in msg):
+                if resultado == 0 and _CSTAT_AUTORIZADA.search(msg):
                     return ResultadoFiscal(
                         status=StatusNota.AUTORIZADA,
                         codigo_status_sefaz="100",
@@ -336,7 +325,7 @@ class AcbrMotor:
                 chave_acesso.encode(), justificativa.encode(), cnpj.encode(), 1,
             )
             _, msg = self._ultimo_retorno()
-            if resultado == 0 and ("135" in msg or "155" in msg):
+            if resultado == 0 and _CSTAT_CANCELADA.search(msg):
                 return ResultadoFiscal(
                     status=StatusNota.CANCELADA,
                     codigo_status_sefaz="135",
@@ -361,7 +350,7 @@ class AcbrMotor:
                 str(serie).encode(), str(numero_inicial).encode(), str(numero_final).encode(),
             )
             _, msg = self._ultimo_retorno()
-            if resultado == 0 and "102" in msg:
+            if resultado == 0 and _CSTAT_INUTILIZADA.search(msg):
                 return ResultadoFiscal(
                     status=StatusNota.INUTILIZADA,
                     codigo_status_sefaz="102",
@@ -379,7 +368,7 @@ class AcbrMotor:
             self._configurar_sessao("")
             resultado = self._chamar("NFE_StatusServico")
             _, msg = self._ultimo_retorno()
-            if resultado == 0 and "107" in msg:
+            if resultado == 0 and _CSTAT_SERVICO_OK.search(msg):
                 return ResultadoFiscal(
                     status=StatusNota.AUTORIZADA,
                     codigo_status_sefaz="107",
@@ -429,6 +418,16 @@ class AcbrMotor:
                 tmp.write(f"[pag{idx:03d}]\ntPag={pg['tPag']}\nvPag={pg['vPag']}\n")
         return tmp.name
 
-    def _ler_xml_gerado(self) -> str | None:
-        """Lê o XML gerado pela ACBrLib. Retorna None (worker salva o XML)."""
+    def _ler_xml_gerado(self, payload: dict) -> str | None:
+        """Lê o XML gerado pela ACBrLib do diretório de salvamento."""
+        try:
+            from src import config
+            numero = payload.get("numero", 0)
+            serie = payload.get("serie", 0)
+            xml_dir = config.data_dir() / "xml" / __import__("datetime").datetime.now().strftime("%Y-%m")
+            xml_path = xml_dir / f"nfe-{serie}-{numero}.xml"
+            if xml_path.exists():
+                return xml_path.read_text(encoding="utf-8")
+        except Exception:  # noqa: BLE001
+            pass
         return None
