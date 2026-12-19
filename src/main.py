@@ -11,8 +11,8 @@ import sys
 from pathlib import Path
 
 # Precisa estar definido ANTES de criar a aplicação/engine.
-# Force o tema Breeze (padrão visual KDE Plasma) explicitamente.
-os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "breeze")
+# Usa o estilo nativo do KDE Plasma (org.kde.desktop) com fallback para breeze.
+os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "org.kde.desktop")
 
 from PySide6.QtCore import QTimer, QUrl
 from PySide6.QtQml import QQmlApplicationEngine
@@ -42,7 +42,14 @@ def main() -> int:
 
     app = QApplication(sys.argv)
     app.setApplicationName("kPDV")
+    app.setApplicationDisplayName("kPDV — Ponto de Venda")
     app.setOrganizationName("kPDV")
+    app.setDesktopFileName("br.com.kpdv")
+
+    # Fallback de ícone: define tema Breeze se nenhum tema estiver ativo
+    from PySide6.QtGui import QIcon
+    if not QIcon.themeName():
+        QIcon.setThemeName("breeze")
 
     engine = QQmlApplicationEngine()
     # Import paths QML: env var ou fallback automático
