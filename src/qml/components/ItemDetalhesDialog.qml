@@ -3,7 +3,7 @@ import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 
-QQC2.Dialog {
+Kirigami.Dialog {
     id: root
 
     property int row: -1
@@ -15,8 +15,8 @@ QQC2.Dialog {
     property int categoriaProdutoId: 0  // 0 = todos
 
     title: "Detalhes do item"
-    standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
-    width: Kirigami.Units.gridUnit * 20
+    standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+    preferredWidth: Kirigami.Units.gridUnit * 20
     modal: true
 
     signal detalhesConfirmados(int row, string observacao, var adicionaisIds, int descontoCentavos)

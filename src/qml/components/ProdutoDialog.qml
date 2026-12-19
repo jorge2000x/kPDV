@@ -3,15 +3,15 @@ import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 
-QQC2.Dialog {
+Kirigami.Dialog {
     id: root
 
     property int produtoId: -1  // -1 = novo, >=0 = edição
     property var categorias: []
 
     title: produtoId < 0 ? "Novo produto" : "Editar produto"
-    standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
-    width: Kirigami.Units.gridUnit * 22
+    standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+    preferredWidth: Kirigami.Units.gridUnit * 22
     height: Kirigami.Units.gridUnit * 28
     modal: true
 

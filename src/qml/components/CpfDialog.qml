@@ -3,15 +3,15 @@ import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 
-QQC2.Dialog {
+Kirigami.Dialog {
     id: root
 
     property int totalCentavos: 0
     property int limiteCpfObrigatorioCentavos: 50000  // R$ 500,00
 
     title: "CPF/CNPJ na nota"
-    standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
-    width: Kirigami.Units.gridUnit * 18
+    standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+    preferredWidth: Kirigami.Units.gridUnit * 18
     modal: true
 
     signal cpfConfirmado(string cpfCnpj)

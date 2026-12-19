@@ -3,7 +3,7 @@ import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 
-QQC2.Dialog {
+Kirigami.Dialog {
     id: root
 
     property string produtoNome: ""
@@ -12,8 +12,8 @@ QQC2.Dialog {
     property int rowAlvo: -1  // -1 = multiplicador global, >=0 = linha do carrinho
 
     title: "Quantidade"
-    standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
-    width: Kirigami.Units.gridUnit * 14
+    standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+    preferredWidth: Kirigami.Units.gridUnit * 14
     modal: true
 
     signal quantidadeConfirmada(real quantidade)
