@@ -204,13 +204,16 @@ class ConfigController(QObject):
     def restaurarBackup(self, caminho_arquivo: str):
         """Restaura um backup .db a partir de um arquivo.
 
-        Exige permissão de admin. Cria cópia .bak antes de restaurar.
+        Exige permissão de admin. Cria snapshot pre-restore e troca atômica.
         """
         if self._conn is None:
             return
         try:
             self._exigir_permissao("restaurar_backup", caminho_arquivo)
+            from datetime import datetime
             from pathlib import Path
+            import os
+            import shutil
 
             from src import config
             from src.services import backup_service
@@ -221,16 +224,22 @@ class ConfigController(QObject):
             if not backup_service.verificar_integridade(arquivo):
                 raise RegraDeNegocioError("Backup corrompido — integridade falhou")
 
-            # Cria cópia de segurança do banco atual
             db_atual = config.db_path()
+            # Cria snapshot pre-restore com timestamp
             if db_atual.exists():
-                import shutil
-                backup_path = db_atual.with_suffix(".db.bak")
-                shutil.copy2(db_atual, backup_path)
+                timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+                snapshot_path = db_atual.parent / f"pdv-pre-restore-{timestamp}.db"
+                shutil.copy2(db_atual, snapshot_path)
 
-            # Restaura
-            backup_service.restaurar(arquivo)
-            self.sucesso.emit(f"Backup restaurado de {arquivo}")
+            # Restaura para arquivo temporário e faz troca atômica
+            tmp_path = db_atual.with_suffix(".db.tmp")
+            shutil.copy2(arquivo, tmp_path)
+            if not backup_service.verificar_integridade(tmp_path):
+                tmp_path.unlink(missing_ok=True)
+                raise RegraDeNegocioError("Backup temporário corrompido — integridad falhou")
+            # Troca atômica
+            os.replace(tmp_path, db_atual)
+            self.sucesso.emit(f"Backup restaurado de {arquivo} (snapshot: {snapshot_path.name})")
             self.carregar()
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
