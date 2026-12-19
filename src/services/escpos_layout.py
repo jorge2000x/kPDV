@@ -158,3 +158,21 @@ def comanda_item(quantidade: str, nome: str, observacao: str = "",
 
 def comanda_rodape(codepage: str = "cp860") -> bytes:
     return separador("=", codepage=codepage) + corte_parcial() + alimentacao(2)
+
+
+# ---------- Relatório X/Z de caixa ----------
+
+def relatorio_x(titulo: str, linhas: list[tuple[str, str]],
+                codepage: str = "cp860") -> bytes:
+    """Gera relatório X/Z de fechamento de caixa.
+
+    `linhas`: lista de tuplas (label, valor) já formatadas.
+    """
+    parts = [inicializar(), codigo_pagina(codepage)]
+    parts.append(centralizar(titulo, codepage))
+    parts.append(separador("=", codepage=codepage))
+    for label, valor in linhas:
+        parts.append(linha_simples(f"{label}: {valor}", codepage))
+    parts.append(separador("=", codepage=codepage))
+    parts.append(alimentacao(2))
+    return b"".join(parts)

@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
@@ -13,6 +14,15 @@ Kirigami.ScrollablePage {
         var limpo = (texto || "").replace(/\./g, "").replace(",", ".").trim()
         var num = parseFloat(limpo)
         return isNaN(num) ? 0 : Math.round(num * 100)
+    }
+
+    Kirigami.InlineMessage {
+        id: sucessoMsg
+        visible: false
+        type: Kirigami.MessageType.Positive
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.margins: Kirigami.Units.largeSpacing
     }
 
     Kirigami.InlineMessage {
@@ -117,6 +127,14 @@ Kirigami.ScrollablePage {
                     enabled: caixaController.turnoAberto
                     onClicked: suprimentoDialog.open()
                 }
+
+                QQC2.Button {
+                    text: "Relatório X"
+                    icon.name: "document-print"
+                    Layout.fillWidth: true
+                    enabled: caixaController.turnoAberto
+                    onClicked: caixaController.imprimirRelatorioX()
+                }
             }
         }
 
@@ -205,6 +223,15 @@ Kirigami.ScrollablePage {
         ColumnLayout {
             QQC2.TextField { id: valorSuprimento; placeholderText: "Valor (R$)"; inputMethodHints: Qt.ImhFormattedNumbersOnly; Layout.fillWidth: true }
             QQC2.TextField { id: motivoSuprimento; placeholderText: "Motivo"; Layout.fillWidth: true }
+        }
+    }
+
+    Connections {
+        target: caixaController
+        function onErro(msg) { erroMsg.text = msg; erroMsg.visible = true }
+        function onSucesso(msg) {
+            sucessoMsg.text = msg
+            sucessoMsg.visible = true
         }
     }
 }

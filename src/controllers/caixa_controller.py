@@ -19,6 +19,7 @@ QML_IMPORT_MAJOR_VERSION = 1
 class CaixaController(QObject):
     turnoAlterado = Signal()
     erro = Signal(str)
+    sucesso = Signal(str)
     resumoAlterado = Signal()
 
     def __init__(self, conn: sqlite3.Connection | None = None, parent=None):
@@ -138,6 +139,68 @@ class CaixaController(QObject):
             self.resumoAlterado.emit()
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
+
+    @Slot()
+    def imprimirRelatorioX(self):
+        """Gera e enfileira relatório X (resumo do turno atual)."""
+        if self._conn is None or self._turno_atual_id is None:
+            self.erro.emit("Nenhum turno aberto")
+            return
+        try:
+            self._verificar("fechar_caixa")
+            from src.db.repos import config_emitente as config_repo
+            from src.db.repos import fila_impressao as fila_repo
+            from src.domain.dinheiro import formatar_brl
+            from src.services import escpos_layout as lay
+
+            cfg = config_repo.obter(self._conn)
+            resumo = caixa_repo.resumir_turno(self._conn, self._turno_atual_id)
+            turno = caixa_repo.obter_turno(self._conn, self._turno_atual_id)
+            linhas = [
+                ("Turno", f"#{self._turno_atual_id}"),
+                ("Aberto em", turno.aberto_em or ""),
+                ("", ""),
+                ("Vendas em dinheiro", formatar_brl(resumo.vendas_dinheiro_liquido)),
+                ("Vendas em cartão", formatar_brl(resumo.vendas_cartao)),
+                ("Vendas em Pix", formatar_brl(resumo.vendas_pix)),
+                ("Vendas em VR", formatar_brl(resumo.vendas_vr)),
+                ("Suprimentos", formatar_brl(resumo.suprimentos)),
+                ("Sangrias", formatar_brl(resumo.sangrias)),
+                ("", ""),
+                ("Dinheiro esperado", formatar_brl(resumo.dinheiro_esperado)),
+                ("Notas autorizadas", str(resumo.notas_emitidas)),
+                ("Notas em contingência", str(resumo.notas_contingencia)),
+            ]
+            bytes_rel = lay.relatorio_x("RELATÓRIO X — FECHAMENTO DE CAIXA", linhas)
+            fila_repo.enfileirar(self._conn, "caixa", bytes_rel)
+            self.sucesso.emit("Relatório X enfileirado para impressão")
+            self._disparar_impressao("caixa")
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    def _disparar_impressao(self, destino: str):
+        """Dispara ImpressaoWorker para um destino."""
+        from src import config
+        from src.db.repos import config_emitente as config_repo
+        from src.services import printer_service
+        from src.services.fiscal_worker import ImpressaoWorker
+        try:
+            cfg = config_repo.obter(self._conn)
+            if destino == "caixa":
+                tipo = cfg.impressora_caixa_tipo
+                address = cfg.impressora_caixa_destino
+            else:
+                tipo = cfg.impressora_cozinha_tipo
+                address = cfg.impressora_cozinha_destino
+            if not address:
+                return
+            transporte = printer_service.transporte_por_config(tipo, address)
+            from PySide6.QtCore import QThreadPool
+            worker = ImpressaoWorker(str(config.db_path()), destino, transporte)
+            QThreadPool.globalInstance().start(worker)
+        except Exception as e:  # noqa: BLE001
+            import logging
+            logging.getLogger("kpdv").warning(f"Falha ao iniciar worker: {e}")
 
     @Slot(int)
     def refreshResumo(self, turno_id: int):
