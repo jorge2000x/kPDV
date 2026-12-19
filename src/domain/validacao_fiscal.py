@@ -45,6 +45,19 @@ def validar_csosn_cst(valor: str, crt: int) -> str:
     return digits
 
 
+def sugerir_tributacao(crt: int) -> str:
+    """CSOSN/CST sugerido pelo regime do emitente (F-1).
+
+    Simples Nacional (CRT 1/2) com tributação pelo ICMS: ``102``.
+    Lucro presumido/real (CRT 3): CST ``00`` (tributado integralmente).
+    """
+    if crt in (1, 2):
+        return "102"
+    if crt == 3:
+        return "00"
+    raise ValidationError(f"CRT inválido: {crt}")
+
+
 def validar_gtin(valor: str) -> str:
     """GTIN: 'SEM GTIN' ou 8/12/13/14 dígitos com dígito verificador (módulo 10)."""
     v = (valor or "").strip().upper()

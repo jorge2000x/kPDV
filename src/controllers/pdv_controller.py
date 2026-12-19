@@ -1003,6 +1003,7 @@ class PdvController(BaseViewModel):
             autorizacao=p.get("autorizacao") or None,
             parcelas=int(p.get("parcelas") or 1),
             contactless=bool(p.get("contactless", False)),
+            instituicao_cnpj=p.get("instituicaoCnpj") or None,
         )
 
     @Slot(list)

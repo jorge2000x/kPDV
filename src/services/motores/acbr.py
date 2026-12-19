@@ -575,6 +575,16 @@ class AcbrMotor:
                 tmp.write(f"{k}={v}\n")
             for idx, pg in enumerate(payload["pagamentos"], 1):
                 tmp.write(f"[pag{idx:03d}]\ntPag={pg['tPag']}\nvPag={pg['vPag']}\n")
+                if pg.get("vTroco") and pg["vTroco"] != "0.00":
+                    tmp.write(f"vTroco={pg['vTroco']}\n")
+                tmp.write(f"tpIntegra={pg.get('tpIntegra', 2)}\n")
+                card = pg.get("card") or {}
+                if card.get("CNPJ"):
+                    tmp.write(f"CNPJPag={card['CNPJ']}\n")
+                if card.get("tBand"):
+                    tmp.write(f"tBand={card['tBand']}\n")
+                if card.get("cAut"):
+                    tmp.write(f"cAut={card['cAut']}\n")
         return tmp.name
 
     def _payload_nfe55_para_ini(self, payload: dict, contingencia: bool) -> str:
@@ -630,6 +640,16 @@ class AcbrMotor:
                 tmp.write(f"{k}={v}\n")
             for idx, pg in enumerate(payload["pagamentos"], 1):
                 tmp.write(f"[pag{idx:03d}]\ntPag={pg['tPag']}\nvPag={pg['vPag']}\n")
+                if pg.get("vTroco") and pg["vTroco"] != "0.00":
+                    tmp.write(f"vTroco={pg['vTroco']}\n")
+                tmp.write(f"tpIntegra={pg.get('tpIntegra', 2)}\n")
+                card = pg.get("card") or {}
+                if card.get("CNPJ"):
+                    tmp.write(f"CNPJPag={card['CNPJ']}\n")
+                if card.get("tBand"):
+                    tmp.write(f"tBand={card['tBand']}\n")
+                if card.get("cAut"):
+                    tmp.write(f"cAut={card['cAut']}\n")
         return tmp.name
 
     def _ler_xml_gerado_nfe55(self, payload: dict) -> str | None:

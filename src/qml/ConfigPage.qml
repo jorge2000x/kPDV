@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls as QQC2
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.kirigamiaddons.formcard as FormCard
@@ -13,13 +14,22 @@ FormCard.FormCardPage {
         applicationWindow().showPassiveNotification(msg, "short")
     }
 
-    // ─── Header: erros ───
-    header: Kirigami.InlineMessage {
-        id: erroMsg
-        visible: false
-        type: Kirigami.MessageType.Error
-        Layout.fillWidth: true
-        showCloseButton: true
+    // ─── Header: erros + banner de expiração do certificado (F-2) ───
+    header: ColumnLayout {
+        Kirigami.InlineMessage {
+            id: erroMsg
+            visible: false
+            type: Kirigami.MessageType.Error
+            Layout.fillWidth: true
+            showCloseButton: true
+        }
+        Kirigami.InlineMessage {
+            visible: configController.certificadoVenceEmDias >= 0
+                     && configController.certificadoVenceEmDias <= 30
+            type: Kirigami.MessageType.Warning
+            text: "Certificado A1 vence em " + configController.certificadoVenceEmDias + " dia(s) — renove antes de perder a emissão!"
+            Layout.fillWidth: true
+        }
     }
 
     // Emitente
@@ -119,6 +129,77 @@ FormCard.FormCardPage {
             icon.name: "document-save"
             onClicked: configController.salvarCsc(cscIdField.text, cscTokenField.text)
         }
+
+        // CSC por ambiente (F-059): pares próprios de homologação/produção
+        FormCard.FormTextFieldDelegate {
+            id: cscHomolIdField
+            label: "CSC ID (homologação)"
+        }
+        FormCard.FormTextFieldDelegate {
+            id: cscHomolTokenField
+            label: "CSC Token (homologação)"
+            echoMode: TextInput.Password
+        }
+        QQC2.Button {
+            Layout.fillWidth: true
+            text: "Salvar CSC homologação"
+            icon.name: "document-save"
+            onClicked: configController.salvarCscAmbiente(2, cscHomolIdField.text, cscHomolTokenField.text)
+        }
+        FormCard.FormTextFieldDelegate {
+            id: cscProdIdField
+            label: "CSC ID (produção)"
+        }
+        FormCard.FormTextFieldDelegate {
+            id: cscProdTokenField
+            label: "CSC Token (produção)"
+            echoMode: TextInput.Password
+        }
+        QQC2.Button {
+            Layout.fillWidth: true
+            text: "Salvar CSC produção"
+            icon.name: "document-save"
+            onClicked: configController.salvarCscAmbiente(1, cscProdIdField.text, cscProdTokenField.text)
+        }
+    }
+
+    // Certificado digital A1 (F-2)
+    FormCard.FormHeader { title: "Certificado A1" }
+
+    FormCard.FormCard {
+        FormCard.FormTextFieldDelegate {
+            id: certPathField
+            label: "Arquivo .pfx"
+            placeholderText: "Selecione o certificado"
+        }
+        FormCard.FormTextFieldDelegate {
+            id: certSenhaField
+            label: "Senha do certificado"
+            echoMode: TextInput.Password
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            QQC2.Button {
+                text: "Selecionar…"
+                icon.name: "document-open"
+                onClicked: certDialog.open()
+            }
+            QQC2.Button {
+                text: "Importar certificado"
+                icon.name: "document-save"
+                Layout.fillWidth: true
+                enabled: certPathField.text.length > 0
+                onClicked: configController.importarCertificado(certPathField.text, certSenhaField.text)
+            }
+        }
+    }
+
+    FileDialog {
+        id: certDialog
+        title: "Selecionar certificado A1"
+        fileMode: FileDialog.OpenFile
+        nameFilters: ["Certificado (*.pfx)"]
+        onAccepted: certPathField.text = String(selectedFile).replace(/^file:\/\//, "")
     }
 
     // Impressoras

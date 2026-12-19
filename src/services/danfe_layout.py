@@ -34,7 +34,15 @@ def danfe_nfce(emitente: dict, nota: dict, itens: list[dict], pagamentos: list[d
     if contingencia:
         parts.append(lay.negrito(True))
         parts.append(lay.centralizar("EMITIDA EM CONTINGÊNCIA", codepage))
-        parts.append(lay.centralizar("PENDENTE DE AUTORIZAÇÃO", codepage))
+        parts.append(lay.centralizar("PENDENTE DE TRANSMISSÃO", codepage))
+        parts.append(lay.negrito(False))
+        parts.append(lay.separador("-", codepage=codepage))
+
+    # Homologação não tem valor fiscal (F-7)
+    if nota.get("ambiente") == 2:
+        parts.append(lay.negrito(True))
+        parts.append(lay.centralizar("EMITIDO EM AMBIENTE DE HOMOLOGAÇÃO", codepage))
+        parts.append(lay.centralizar("SEM VALOR FISCAL", codepage))
         parts.append(lay.negrito(False))
         parts.append(lay.separador("-", codepage=codepage))
 
@@ -88,13 +96,13 @@ def danfe_nfce(emitente: dict, nota: dict, itens: list[dict], pagamentos: list[d
     parts.append(lay.negrito(True))
     parts.append(lay.linha_simples("CHAVE DE ACESSO:", codepage))
     parts.append(lay.negrito(False))
-    chave = chave_acesso or ""
-    for i in range(0, len(chave), 4):
-        bloco = chave[i:i+4]
-        if i + 4 >= len(chave):
-            parts.append(lay.linha_simples(bloco, codepage))
-        else:
-            parts.append(lay.linha_simples(bloco + " ", codepage))
+    chave = (chave_acesso or "").replace(" ", "")
+    grupos = [chave[i:i + 4] for i in range(0, len(chave), 4)]
+    for inicio in range(0, len(grupos), 6):
+        parts.append(lay.linha_simples(" ".join(grupos[inicio:inicio + 6]), codepage))
+    if len(chave) == 44:  # Code128 legível da chave (F-7)
+        parts.append(lay.codigo_barras(chave))
+        parts.append(lay.alimentacao(1))
     parts.append(lay.separador("-", codepage=codepage))
 
     # Protocolo

@@ -17,6 +17,8 @@ from src import config
 from src.db import database
 from src.db.repos import fila_impressao as fila_repo
 from src.db.repos import notas as notas_repo
+from src.domain.rejeicoes import enriquecer_motivo
+from src.services.fiscal_uf import obter_uf_config
 from src.services import backup_service, printer_service
 from src.services.fiscal_service import MotorFiscal, ResultadoFiscal, StatusNota
 
@@ -55,6 +57,55 @@ class BackupWorker(QRunnable):
             self.signals.erro.emit(str(e))
         finally:
             conn.close()
+
+
+def montar_url_qr_contingencia(xml: str, payload: dict, csc_id: str, csc_token: str,
+                               uf_cfg) -> str:
+    """URL do QR de contingência (Manual NFC-e): consulta + hash CSC (F-5).
+
+    Extrai chave/dhEmi/digVal do XML assinado; hash = SHA1(chave+idToken+CSC).
+    Retorna "" se faltar qualquer peça ou a UF não tiver URL configurada.
+    """
+    if not xml or not csc_id or not csc_token:
+        return ""
+    import hashlib
+    import xml.etree.ElementTree as ET
+
+    def local(tag: str) -> str:
+        return tag.rsplit("}", 1)[-1]
+
+    try:
+        raiz = ET.fromstring(xml.encode("utf-8") if isinstance(xml, str) else xml)
+    except ET.ParseError:
+        return ""
+    chave = ""
+    dh_emi = ""
+    dig_val = ""
+    for elem in raiz.iter():
+        nome = local(elem.tag)
+        if nome == "infNFe" and elem.get("Id"):
+            chave = elem.get("Id").removeprefix("NFe")
+        elif nome == "chNFe" and elem.text:
+            chave = elem.text.strip()
+        elif nome == "dhEmi" and elem.text:
+            dh_emi = elem.text.strip()
+        elif nome == "DigestValue" and elem.text:
+            dig_val = elem.text.strip()
+    if len(chave) != 44 or not dh_emi or not dig_val:
+        return ""
+    ambiente = payload.get("ambiente", 2)
+    base = uf_cfg.url_qr(ambiente)
+    if not base:
+        return ""
+    v_nf = payload.get("totais", {}).get("vNF", "0.00")
+    hash_qr = hashlib.sha1(f"{chave}{csc_id}{csc_token}".encode()).hexdigest().upper()
+    dh14 = "".join(c for c in dh_emi if c.isdigit())[:14]
+    dig_val_sem_padding = dig_val.rstrip("=")
+    # Formato pipe do QR v2 (NT 2025.001): ?p=chave|2|tpAmb|idCSC|hash|dhEmi|vNF|vICMS|digVal
+    return (
+        f"{base}?p={chave}|2|{ambiente}|{csc_id}|{hash_qr}"
+        f"|{dh14}|{v_nf}|0.00|{dig_val_sem_padding}"
+    )
 
 
 class ImpressaoWorker(QRunnable):
@@ -229,6 +280,7 @@ class EmitirNfceWorker(QRunnable):
             pagamentos=pagamentos,
             cpf_cnpj=pedido.cliente_cpf_cnpj,
             taxa_entrega_centavos=taxa_entrega,
+            limite_cpf_obrigatorio_centavos=obter_uf_config(cfg.uf).limite_cpf_centavos,
         )
 
     def _gravar_resultado(self, conn, resultado, payload, pedido, serie, numero):
@@ -288,7 +340,7 @@ class EmitirNfceWorker(QRunnable):
             notas_repo.atualizar_rejeitada(
                 conn, self._nota_id,
                 cstat=resultado.codigo_status_sefaz or "",
-                motivo=resultado.motivo_sefaz or "Erro desconhecido",
+                motivo=enriquecer_motivo(resultado.codigo_status_sefaz, resultado.motivo_sefaz or "Erro desconhecido"),
             )
 
     def _marcar_como_rejeitada(self, conn, motivo: str):
@@ -348,7 +400,17 @@ class EmitirNfceWorker(QRunnable):
             from src.db.repos import fila_impressao as fila_repo
             from src.services import danfe_layout
 
-            config_repo.obter(conn)  # valida config antes de enfileirar
+            cfg = config_repo.obter(conn)  # valida config antes de enfileirar
+            url_qr = resultado.url_qrcode
+            if not url_qr and resultado.status == StatusNota.CONTINGENCIA:
+                # QR de contingência (F-5): montar da URL de consulta da UF
+                from src.services.certificate_store import resolver_csc
+                from src.services.fiscal_uf import obter_uf_config
+                csc_id, csc_token = resolver_csc(conn, cfg.ambiente)
+                url_qr = montar_url_qr_contingencia(
+                    resultado.xml or "", payload, csc_id, csc_token,
+                    obter_uf_config(cfg.uf),
+                ) or None
             itens_danfe = [
                 {
                     "descricao": i["xProd"],
@@ -372,7 +434,7 @@ class EmitirNfceWorker(QRunnable):
                 totais=payload["totais"],
                 chave_acesso=resultado.chave_acesso or "",
                 protocolo=resultado.protocolo,
-                url_qrcode=resultado.url_qrcode,
+                url_qrcode=url_qr,
                 contingencia=resultado.status == StatusNota.CONTINGENCIA,
                 consumer_doc=payload.get("consumidor", {}).get("cpfCnpj") if payload.get("consumidor") else None,
             )
@@ -654,7 +716,7 @@ class EmitirNfe55Worker(QRunnable):
             notas_repo.atualizar_rejeitada(
                 conn, self._nota_id,
                 cstat=resultado.codigo_status_sefaz or "",
-                motivo=resultado.motivo_sefaz or "Erro desconhecido",
+                motivo=enriquecer_motivo(resultado.codigo_status_sefaz, resultado.motivo_sefaz or "Erro desconhecido"),
             )
 
     def _marcar_como_rejeitada(self, conn, motivo: str):

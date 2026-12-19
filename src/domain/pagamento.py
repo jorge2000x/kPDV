@@ -10,8 +10,16 @@ TPAG = {
     "dinheiro": "01",
     "credito": "03",
     "debito": "04",
-    "pix": "17",
+    "pix": "17",          # PIX dinâmico (exige grupo <card> com e2e na autorização)
+    "pix_estatico": "20",  # PIX estático (QR reutilizável, sem <card>)
     "vr": "10",
+}
+
+# Bandeira (texto do PDV) -> tBand numérico do grupo <card>
+TBAND_POR_NOME = {
+    "visa": "01", "mastercard": "02", "master": "02", "amex": "03",
+    "american express": "03", "sorocao": "04", "diners": "05",
+    "elo": "06", "hipercard": "08", "hiper": "08", "aura": "09", "cabal": "10",
 }
 
 
@@ -23,6 +31,7 @@ class Pagamento:
     autorizacao: str | None = None
     parcelas: int = 1  # cartão manual (P-3): 1–12, sem juros neste escopo
     contactless: bool = False  # aproximação (cartão manual, M4)
+    instituicao_cnpj: str | None = None  # CNPJ da instituição de pagamento (<card>)
 
     def __post_init__(self):
         if self.forma not in TPAG:

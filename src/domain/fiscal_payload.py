@@ -82,6 +82,22 @@ class PagamentoFiscal:
     bandeira: str | None = None
     autorizacao: str | None = None
     tp_integra: int = 2
+    # Grupo <card> (NT 2025.001/YA04-10): CNPJ da instituição, autorização/e2e, bandeira
+    card_cnpj: str | None = None
+    card_autorizacao: str | None = None
+    card_bandeira: str | None = None
+
+
+def _card_dict(p: PagamentoFiscal) -> dict | None:
+    """Grupo <card> só quando há dados de integração (tpIntegra=1)."""
+    card: dict = {}
+    if p.card_cnpj:
+        card["CNPJ"] = p.card_cnpj
+    if p.card_bandeira:
+        card["tBand"] = p.card_bandeira
+    if p.card_autorizacao:
+        card["cAut"] = p.card_autorizacao
+    return card or None
 
 
 @dataclass
@@ -136,6 +152,7 @@ class PayloadNfce:
                     "bandeira": p.bandeira,
                     "autorizacao": p.autorizacao,
                     "tpIntegra": p.tp_integra,
+                    **({"card": _card_dict(p)} if _card_dict(p) else {}),
                 }
                 for p in self.pagamentos
             ],
@@ -172,12 +189,24 @@ def _montar_pagamentos_fiscais(
     resultado = []
     for i, p in enumerate(pagamentos):
         troco_deste = _reais(resultado_pgto.troco) if i == ultimo_idx_dinheiro else Decimal(0)
+        # Integrado quando há autorização/instituição (cartão TEF, PIX dinâmico
+        # com e2e): tpIntegra=1 exige grupo <card> (Rejeição 391 sem ele)
+        integrado = bool(p.autorizacao or p.instituicao_cnpj)
+        t_band = None
+        if p.bandeira:
+            t_band = pgto.TBAND_POR_NOME.get(p.bandeira.strip().lower())
+            if t_band is None and p.bandeira.strip().isdigit():
+                t_band = p.bandeira.strip()
         resultado.append(PagamentoFiscal(
             t_pag=pgto.TPAG[p.forma],
             valor=_reais(p.valor),
             troco=troco_deste,
             bandeira=p.bandeira,
             autorizacao=p.autorizacao,
+            tp_integra=1 if integrado else 2,
+            card_cnpj="".join(c for c in (p.instituicao_cnpj or "") if c.isdigit()) or None,
+            card_autorizacao=p.autorizacao,
+            card_bandeira=t_band,
         ))
     return resultado
 
@@ -380,6 +409,7 @@ class PayloadNfe55:
                     "bandeira": p.bandeira,
                     "autorizacao": p.autorizacao,
                     "tpIntegra": p.tp_integra,
+                    **({"card": _card_dict(p)} if _card_dict(p) else {}),
                 }
                 for p in self.pagamentos
             ],

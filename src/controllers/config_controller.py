@@ -31,6 +31,12 @@ class ConfigController(BaseViewModel):
         self._motor = None
         self._usuario_atual_id: int | None = None
         self._papel_atual: str = "garcom"
+        self._certificado_dias: int = -1  # -1 = desconhecido/sem certificado
+
+    def set_certificado_dias(self, dias: int | None) -> None:
+        """Alimenta o banner de expiração do A1 (chamado pelo AppContext)."""
+        self._certificado_dias = -1 if dias is None else dias
+        self.configAlterada.emit()
 
     def set_connection(self, conn: sqlite3.Connection):
         self._conn = conn
@@ -141,6 +147,42 @@ class ConfigController(BaseViewModel):
             self.carregar()
             self.sucesso.emit("CSC salvo")
         except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    @Slot(int, str, str)
+    def salvarCscAmbiente(self, ambiente: int, csc_id: str, csc_token: str):
+        """CSC por ambiente (F-059): 2=homologação, 1=produção (token no keyring)."""
+        if self._conn is None:
+            return
+        try:
+            self._exigir_permissao("config_fiscal", f"CSC ambiente={ambiente}")
+            from src.services import segredos
+            sufixo = "homolog" if ambiente == 2 else "prod"
+            parametros_repo.definir(self._conn, f"csc_id_{sufixo}", csc_id)
+            marcador = segredos.salvar_csc_token(csc_token)
+            parametros_repo.definir(self._conn, f"csc_token_{sufixo}", marcador)
+            self.sucesso.emit("CSC do ambiente salvo")
+            self.configAlterada.emit()
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    @Slot(str, str)
+    def importarCertificado(self, caminho_arquivo: str, senha: str):
+        """Importa o A1 (cópia 0600 + senha no keyring) e atualiza o banner."""
+        if self._conn is None:
+            return
+        try:
+            self._exigir_permissao("config_fiscal", "importar certificado A1")
+            from src.services import certificate_store
+            caminho = caminho_arquivo.removeprefix("file://")
+            destino = certificate_store.importar_certificado_a1(self._conn, caminho, senha)
+            info = certificate_store.analisar_certificado(destino, senha)
+            self.set_certificado_dias(certificate_store.dias_para_vencer(info["vencimento"]))
+            self.carregar()
+            self.sucesso.emit("Certificado A1 importado")
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+        except Exception as e:  # noqa: BLE001 — ValidationError/outros viram erro de UI
             self.erro.emit(str(e))
 
     @Slot(str, str, str, str, str, str)
@@ -573,3 +615,8 @@ class ConfigController(BaseViewModel):
     @Property(int, notify=configAlterada)
     def ambiente(self) -> int:
         return self._config.get("ambiente", 2)
+
+    @Property(int, notify=configAlterada)
+    def certificadoVenceEmDias(self) -> int:
+        """Dias até vencer o A1 (-1 desconhecido); banner aparece <= 30 (F-2)."""
+        return self._certificado_dias

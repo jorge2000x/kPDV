@@ -95,6 +95,19 @@ class CadastrosController(BaseViewModel):
         if not csosn or not csosn.isdigit() or len(csosn) not in (2, 3):
             self.set_field_error("csosn", "CSOSN/CST deve ter 2 ou 3 dígitos")
             raise RegraDeNegocioError("CSOSN/CST deve ter 2 ou 3 dígitos")
+        # Regime do emitente: Simples -> CSOSN (3), Normal -> CST (2)
+        try:
+            from src.db.repos import config_emitente as config_repo
+            from src.domain.validacao_fiscal import sugerir_tributacao, validar_csosn_cst
+            crt = config_repo.obter(self._conn).crt if self._conn is not None else 1
+            validar_csosn_cst(csosn, crt)
+        except Exception as e:  # noqa: BLE001 — ValidationError vira erro de campo
+            from src.domain.erros import ValidationError as _VE
+            if isinstance(e, _VE):
+                sug = sugerir_tributacao(crt) if self._conn is not None else "102"
+                self.set_field_error("csosn", f"{e} (sugerido p/ o regime: {sug})")
+                raise RegraDeNegocioError(str(e)) from e
+            raise
         if preco_centavos <= 0:
             self.set_field_error("preco", "Preço deve ser maior que zero")
             raise RegraDeNegocioError("Preço deve ser maior que zero")

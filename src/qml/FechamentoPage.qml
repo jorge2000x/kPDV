@@ -245,11 +245,11 @@ Kirigami.ScrollablePage {
                             width: pagList.width
                             contentItem: RowLayout {
                                 QQC2.ComboBox {
-                                    model: ["Dinheiro", "Pix", "Crédito", "Débito", "VR"]
-                                    currentIndex: ["dinheiro", "pix", "credito", "debito", "vr"].indexOf(modelData.forma)
+                                    model: ["Dinheiro", "Pix", "Crédito", "Débito", "VR", "Pix estático"]
+                                    currentIndex: ["dinheiro", "pix", "credito", "debito", "vr", "pix_estatico"].indexOf(modelData.forma)
                                     Layout.preferredWidth: Kirigami.Units.gridUnit * 8
                                     onCurrentIndexChanged: {
-                                        var formas = ["dinheiro", "pix", "credito", "debito", "vr"]
+                                        var formas = ["dinheiro", "pix", "credito", "debito", "vr", "pix_estatico"]
                                         var copia = page.pagamentos.slice()
                                         copia[index].forma = formas[currentIndex]
                                         page.pagamentos = copia
@@ -338,6 +338,11 @@ Kirigami.ScrollablePage {
                             id: contactlessCheck
                             text: "Aproximação"
                         }
+                        QQC2.TextField {
+                            id: instPagField
+                            placeholderText: "CNPJ instituição (cartão/PIX)"
+                            Layout.preferredWidth: Kirigami.Units.gridUnit * 8
+                        }
                     }
 
                     // Adicionar pagamento rápido
@@ -367,7 +372,7 @@ Kirigami.ScrollablePage {
                             text: "Crédito"
                             onClicked: {
                                 var copia = page.pagamentos.slice()
-                                copia.push({ forma: "credito", valor: restante(), bandeira: "", autorizacao: "", parcelas: parcelasSpin.value, contactless: contactlessCheck.checked })
+                                copia.push({ forma: "credito", valor: restante(), bandeira: "", autorizacao: "", parcelas: parcelasSpin.value, contactless: contactlessCheck.checked, instituicaoCnpj: instPagField.text.trim() })
                                 page.pagamentos = copia
                             }
                             enabled: restante() > 0
@@ -376,7 +381,7 @@ Kirigami.ScrollablePage {
                             text: "Débito"
                             onClicked: {
                                 var copia = page.pagamentos.slice()
-                                copia.push({ forma: "debito", valor: restante(), bandeira: "", autorizacao: "", parcelas: parcelasSpin.value, contactless: contactlessCheck.checked })
+                                copia.push({ forma: "debito", valor: restante(), bandeira: "", autorizacao: "", parcelas: parcelasSpin.value, contactless: contactlessCheck.checked, instituicaoCnpj: instPagField.text.trim() })
                                 page.pagamentos = copia
                             }
                             enabled: restante() > 0
@@ -395,7 +400,7 @@ Kirigami.ScrollablePage {
                         }
                         QQC2.ComboBox {
                             id: formaManualCombo
-                            model: ["Dinheiro", "Pix", "Crédito", "Débito", "VR"]
+                            model: ["Dinheiro", "Pix", "Crédito", "Débito", "VR", "Pix estático"]
                             Layout.preferredWidth: Kirigami.Units.gridUnit * 7
                         }
                         QQC2.Button {
@@ -403,7 +408,7 @@ Kirigami.ScrollablePage {
                             icon.name: "list-add"
                             enabled: parseCentavos(valorManualField.text) > 0
                             onClicked: {
-                                var formas = ["dinheiro", "pix", "credito", "debito", "vr"]
+                                var formas = ["dinheiro", "pix", "credito", "debito", "vr", "pix_estatico"]
                                 var formaManual = formas[formaManualCombo.currentIndex]
                                 var copia = page.pagamentos.slice()
                                 copia.push({
@@ -411,7 +416,8 @@ Kirigami.ScrollablePage {
                                     valor: parseCentavos(valorManualField.text),
                                     bandeira: "", autorizacao: "",
                                     parcelas: (formaManual === "credito" || formaManual === "debito") ? parcelasSpin.value : 1,
-                                    contactless: (formaManual === "credito" || formaManual === "debito") ? contactlessCheck.checked : false
+                                    contactless: (formaManual === "credito" || formaManual === "debito") ? contactlessCheck.checked : false,
+                                    instituicaoCnpj: instPagField.text.trim()
                                 })
                                 page.pagamentos = copia
                                 valorManualField.text = ""

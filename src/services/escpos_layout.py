@@ -86,6 +86,12 @@ def abrir_gaveta(pulso_curto_ms: int = 50, pulso_longo_ms: int = 500) -> bytes:
     return ESC + b"p" + b"\x00" + bytes([t1, t2])
 
 
+def codigo_barras(texto: str, altura: int = 60) -> bytes:
+    """Código de barras Code128 (GS k 73) — usado na chave do DANFE (F-7)."""
+    dados = texto.encode("ascii", errors="ignore")
+    return GS + b"h" + bytes([altura]) + GS + b"k" + bytes([73, len(dados)]) + dados
+
+
 def qr_code(dados: str, tamanho_modulo: int = 4) -> bytes:
     """Gera QR Code ESC/POS (GS ( k). ``dados`` é a URL/string a codificar."""
     payload = dados.encode("utf-8")

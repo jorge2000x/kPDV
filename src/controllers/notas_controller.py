@@ -42,16 +42,19 @@ class _CancelarNotaWorker(QRunnable):
         try:
             nota = notas_repo.obter_nota(conn, self._nota_id)
 
-            # Valida janela de 30 min
+            # Valida janela da UF do emitente (SP/PE/PB em fiscal_uf, F-6)
+            from src.db.repos import config_emitente as config_repo
             from src.domain.contingencia import NotaCancelamentoInfo, pode_cancelar
             from src.domain.erros import ValidationError
+            from src.services.fiscal_uf import obter_uf_config
             try:
+                janela_min = obter_uf_config(config_repo.obter(conn).uf).janela_cancelamento_min
                 info = NotaCancelamentoInfo(
                     status=nota.status,
                     autorizada_em=datetime.fromisoformat(nota.autorizada_em) if nota.autorizada_em else None,
                     papel="admin",  # Supervisor já validou no controller
                 )
-                pode, motivo = pode_cancelar(info, datetime.now())
+                pode, motivo = pode_cancelar(info, datetime.now(), janela_min=janela_min)
                 if not pode:
                     self.signals.erro.emit(motivo)
                     return

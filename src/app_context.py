@@ -127,6 +127,9 @@ class AppContext:
         from src.services import segredos
 
         cfg = config_repo.obter(self.conn)
+        # CSC por ambiente (F-059): homologação/produção têm pares próprios
+        from src.services.certificate_store import resolver_csc
+        csc_id, csc_token = resolver_csc(self.conn, cfg.ambiente)
         motor.configurar(
             emitente={
                 "razao_social": cfg.razao_social,
@@ -142,8 +145,8 @@ class AppContext:
                 "bairro": cfg.bairro,
                 "cep": cfg.cep,
             },
-            csc_id=cfg.csc_id or "",
-            csc_token=segredos.obter_csc_token(cfg.csc_token) or "",
+            csc_id=csc_id,
+            csc_token=csc_token,
             caminho_pfx=cfg.caminho_certificado_a1 or "",
             senha_pfx=segredos.obter_senha_certificado(cfg.senha_certificado_a1) or "",
             ambiente=cfg.ambiente,
@@ -175,53 +178,39 @@ class AppContext:
         worker = ReconciliarPendentesWorker(str(config.db_path()), self.motor)
         QThreadPool.globalInstance().start(worker)
 
-    def verificar_certificado(self):
-        """Valida certificado A1 e alerta sobre vencimento (fase 1, passo 10)."""
+    def verificar_certificado(self) -> int | None:
+        """Valida o A1 (validade + CNPJ x emitente) e alimenta o banner de expiração.
+
+        Retorna os dias até vencer (None = sem certificado/ilegível) e avisa
+        o ConfigController via ``set_certificado_dias`` (banner 30 dias, F-2).
+        """
         import logging
-        import subprocess
-        from datetime import datetime
 
         logger = logging.getLogger("kpdv")
+        dias: int | None = None
         try:
             from src.db.repos import config_emitente as config_repo
+            from src.domain import seguranca as seg
+            from src.services import certificate_store
+
             cfg = config_repo.obter(self.conn)
-            cert_path = cfg.caminho_certificado_a1
-            if not cert_path:
-                return
-            cert_file = Path(cert_path)
-            if not cert_file.exists():
-                return
-            try:
-                result = subprocess.run(
-                    ["openssl", "pkcs12", "-in", str(cert_file), "-nokeys", "-passin", "pass:"],
-                    capture_output=True, text=True, timeout=5, check=False,
-                    stdin=subprocess.DEVNULL,
-                )
-                if result.returncode != 0:
-                    # Sem -passin o openssl pediria a senha no terminal e
-                    # travaria a inicialização; DEVNULL faz ele sair na hora.
-                    result = subprocess.run(
-                        ["openssl", "pkcs12", "-in", str(cert_file), "-nokeys"],
-                        capture_output=True, text=True, timeout=5, check=False,
-                        stdin=subprocess.DEVNULL,
-                    )
-                if result.returncode == 0:
-                    for line in result.stdout.split("\n"):
-                        if "notAfter" in line:
-                            date_str = " ".join(line.split("=", 1)[1].split())
-                            venc = datetime.strptime(date_str, "%b %d %H:%M:%S %Y %Z")
-                            dias = (venc - datetime.now()).days
-                            if dias <= 7:
-                                logger.warning(f"CERTIFICADO A1 VENCE EM {dias} DIAS!")
-                            elif dias <= 15:
-                                logger.warning(f"Certificado A1 vence em {dias} dias.")
-                            elif dias <= 30:
-                                logger.info(f"Certificado A1 vence em {dias} dias.")
-                            break
-            except (subprocess.SubprocessError, FileNotFoundError, ValueError) as e:
-                logger.debug(f"Não foi possível validar certificado: {e}")
+            if not cfg.caminho_certificado_a1 or not Path(cfg.caminho_certificado_a1).exists():
+                return None
+            info = certificate_store.analisar_certificado(cfg.caminho_certificado_a1)
+            alertas = seg.validar_certificado(
+                seg.InfoCertificado(
+                    cnpj=info["cnpj"], validade_ate=info["vencimento"], alias=info["alias"]
+                ),
+                cfg.cnpj,
+            )
+            for alerta in alertas:
+                logger.warning(f"Certificado A1: {alerta}")
+            dias = certificate_store.dias_para_vencer(info["vencimento"])
         except Exception as e:  # noqa: BLE001
             logger.debug(f"Erro na validação de certificado: {e}")
+        if hasattr(self.config_ctrl, "set_certificado_dias"):
+            self.config_ctrl.set_certificado_dias(dias)
+        return dias
 
     def context_properties(self) -> dict:
         """Retorna dict de context properties para injeção no QML."""
