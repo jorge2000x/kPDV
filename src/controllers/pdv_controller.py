@@ -111,6 +111,163 @@ class PdvController(QObject):
             self.erro.emit(str(e))
 
     @Slot(int, int, str)
+    def moverItemParaMesa(self, item_id: int, pedido_destino_id: int, motivo: str = ""):
+        """Move um item de um pedido para outro."""
+        if self._conn is None:
+            return
+        try:
+            self._verificar("transferir_item")
+            pedidos_repo.transferir_item(
+                self._conn, item_id, pedido_destino_id,
+                usuario_id=self._usuario_atual_id,
+            )
+            self.pedidoAlterado.emit()
+            self.sucesso.emit("Item movido")
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    @Slot(int, str)
+    def cancelarItem(self, item_id: int, motivo: str):
+        """Cancela um item. Exige supervisor se já foi impresso na cozinha."""
+        if self._conn is None:
+            return
+        try:
+            self._verificar("cancelar_item")
+            # Verifica se item foi impresso
+            item = self._conn.execute(
+                "SELECT impresso_cozinha FROM itens_pedido WHERE id = ?",
+                (item_id,),
+            ).fetchone()
+            if item and item["impresso_cozinha"]:
+                self._exigir_supervisor("Cancelamento de item já enviado")
+                info = pedidos_repo.cancelar_item_pos_envio(
+                    self._conn, item_id, self._usuario_atual_id or 0, motivo
+                )
+                # Enfileira ticket de cancelamento
+                self._enfileirar_ticket_cancelamento(info)
+            else:
+                pedidos_repo.cancelar_item(self._conn, item_id, motivo)
+            if self._pedido_atual_id:
+                pedidos_repo.recalcular(self._conn, self._pedido_atual_id)
+            self.pedidoAlterado.emit()
+            self.sucesso.emit("Item cancelado")
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    def _enfileirar_ticket_cancelamento(self, info: dict):
+        """Enfileira ticket de cancelamento na cozinha."""
+        from src.db.repos import fila_impressao as fila_repo
+        from src.services import escpos_layout as lay
+        setor = info.get("setor_impressao", "cozinha")
+        if setor == "nenhum":
+            return
+        bytes_ticket = lay.ticket_cancelamento_cozinha(
+            mesa="Balcão",
+            pedido_id=info["pedido_id"],
+            item_nome=info["produto_nome"],
+            quantidade=info["quantidade"],
+            motivo=info["motivo"],
+            usuario="Operador",
+        )
+        fila_repo.enfileirar(self._conn, setor, bytes_ticket)
+        self._disparar_impressao_setor(setor)
+
+    @Slot(int)
+    def definirPessoas(self, pessoas: int):
+        """Define o número de pessoas para divisão de conta."""
+        if self._conn is None or self._pedido_atual_id is None:
+            return
+        if pessoas < 1:
+            self.erro.emit("Número de pessoas deve ser >= 1")
+            return
+        self._conn.execute(
+            "UPDATE pedidos SET pessoas_qtd = ? WHERE id = ?",
+            (pessoas, self._pedido_atual_id),
+        )
+        self.pedidoAlterado.emit()
+
+    @Slot(int, result="QVariant")
+    def calcularDivisaoIgual(self, pessoas: int):
+        """Calcula divisão igualitária da conta atual."""
+        if self._conn is None or self._pedido_atual_id is None:
+            return []
+        from src.domain.salao import calcular_divisao_igual
+        pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
+        try:
+            return calcular_divisao_igual(pedido.total_centavos, pessoas)
+        except Exception as e:
+            self.erro.emit(str(e))
+            return []
+
+    @Slot(list, result="QVariant")
+    def calcularDivisaoPorItens(self, item_ids: list):
+        """Calcula total dos itens selecionados."""
+        if self._conn is None or self._pedido_atual_id is None:
+            return 0
+        pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
+        from src.domain.totais import ItemCalc
+        itens_calc = []
+        for item in pedido.itens:
+            if item.cancelado_em:
+                continue
+            itens_calc.append(ItemCalc(
+                qtd=item.quantidade,
+                preco_unit=item.preco_unitario_centavos,
+                desconto=item.desconto_centavos,
+                adicionais=tuple(a["preco_centavos"] for a in item.adicionais),
+            ))
+        from src.domain.salao import calcular_divisao_por_itens
+        try:
+            return calcular_divisao_por_itens(itens_calc, set(item_ids))
+        except Exception as e:
+            self.erro.emit(str(e))
+            return 0
+
+    @Slot()
+    def imprimirConferenciaMesa(self):
+        """Imprime pré-conta da mesa atual."""
+        if self._conn is None or self._pedido_atual_id is None:
+            return
+        try:
+            self._verificar("imprimir_conferencia")
+            pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
+            from src.db.repos import config_emitente as config_repo
+            from src.db.repos import fila_impressao as fila_repo
+            from src.domain.dinheiro import formatar_brl
+            from src.services import escpos_layout as lay
+
+            cfg = config_repo.obter(self._conn)
+            itens = [
+                (str(it.quantidade), it.nome_produto,
+                 formatar_brl(int(it.preco_unitario_centavos * it.quantidade) - it.desconto_centavos))
+                for it in pedido.itens if not it.cancelado_em
+            ]
+            total_sem = formatar_brl(pedido.subtotal_centavos)
+            total_com = formatar_brl(pedido.total_centavos)
+            pessoas = max(1, getattr(pedido, "pessoas_qtd", 1) or 1)
+            valor_pp = formatar_brl(pedido.total_centavos // pessoas)
+            mesa_num = "Balcão"
+            if pedido.mesa_id:
+                from src.db.repos import mesas as mesas_repo
+                mesa = mesas_repo.obter_mesa(self._conn, pedido.mesa_id)
+                mesa_num = str(mesa.numero)
+            bytes_conf = lay.conferencia_mesa(
+                emitente_nome=cfg.nome_fantasia or cfg.razao_social,
+                mesa=mesa_num,
+                pedido_id=pedido.id,
+                itens=itens,
+                total_sem_taxa=total_sem,
+                total_com_taxa=total_com,
+                valor_por_pessoa=valor_pp,
+                pessoas=pessoas,
+            )
+            fila_repo.enfileirar(self._conn, "caixa", bytes_conf)
+            self._disparar_impressao("caixa")
+            self.sucesso.emit("Pré-conta enfileirada")
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    @Slot(int, int, str)
     def transferirMesa(self, pedido_id: int, nova_mesa_id: int, motivo: str = ""):
         """Transfere um pedido aberto de uma mesa para outra."""
         if self._conn is None:
@@ -216,6 +373,29 @@ class PdvController(QObject):
         except Exception as e:  # noqa: BLE001
             import logging
             logging.getLogger("kpdv").warning(f"Falha ao iniciar worker de impressão: {e}")
+
+    def _disparar_impressao(self, destino: str):
+        """Dispara ImpressaoWorker para um destino (caixa ou cozinha)."""
+        from src import config
+        from src.db.repos import config_emitente as config_repo
+        from src.services import printer_service
+        from src.services.fiscal_worker import ImpressaoWorker
+        try:
+            cfg = config_repo.obter(self._conn)
+            if destino == "caixa":
+                tipo = cfg.impressora_caixa_tipo
+                address = cfg.impressora_caixa_destino
+            else:
+                tipo = cfg.impressora_cozinha_tipo
+                address = cfg.impressora_cozinha_destino
+            if not address:
+                return
+            transporte = printer_service.transporte_por_config(tipo, address)
+            worker = ImpressaoWorker(str(config.db_path()), destino, transporte)
+            self._threadpool.start(worker)
+        except Exception as e:  # noqa: BLE001
+            import logging
+            logging.getLogger("kpdv").warning(f"Falha ao iniciar worker: {e}")
 
     @Slot()
     def enviarParaCozinha(self):

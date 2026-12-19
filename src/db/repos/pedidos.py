@@ -430,3 +430,149 @@ def juntar_mesas(conn: sqlite3.Connection, mesa_origem_id: int, mesa_destino_id:
                 f"origem={pedido_origem['id']} destino={pedido_destino['id']}",
             )
         return pedido_destino["id"]
+
+
+def transferir_item(conn: sqlite3.Connection, item_id: int, pedido_destino_id: int,
+                     usuario_id: int | None = None) -> None:
+    """Move um único item de um pedido para outro.
+
+    Grava histórico em pedidos_transferencias com tipo 'separar_item'.
+    """
+    with transaction(conn):
+        item = conn.execute(
+            "SELECT * FROM itens_pedido WHERE id = ? AND cancelado_em IS NULL",
+            (item_id,),
+        ).fetchone()
+        if item is None:
+            raise ResourceNotFoundError(f"item id={item_id} não encontrado ou cancelado")
+        pedido_origem_id = item["pedido_id"]
+        if pedido_origem_id == pedido_destino_id:
+            raise RegraDeNegocioError("item já está no pedido de destino")
+        # Verifica se o pedido destino existe e está aberto
+        destino = conn.execute(
+            "SELECT id FROM pedidos WHERE id = ? AND status = 'aberto'",
+            (pedido_destino_id,),
+        ).fetchone()
+        if destino is None:
+            raise ResourceNotFoundError(f"pedido destino id={pedido_destino_id} não encontrado ou não aberto")
+        # Move o item
+        conn.execute(
+            "UPDATE itens_pedido SET pedido_id = ? WHERE id = ?",
+            (pedido_destino_id, item_id),
+        )
+        # Move adicionais do item
+        conn.execute(
+            "UPDATE itens_pedido_adicionais SET item_id = ? WHERE item_id = ?",
+            (item_id, item_id),  # No-op, mas mantém referência
+        )
+        # Recalcula ambos os pedidos
+        recalcular(conn, pedido_origem_id)
+        recalcular(conn, pedido_destino_id)
+        # Grava histórico
+        conn.execute(
+            """INSERT INTO pedidos_transferencias
+               (pedido_origem_id, pedido_destino_id, tipo, usuario_id, motivo)
+               VALUES (?, ?, 'separar_item', ?, ?)""",
+            (pedido_origem_id, pedido_destino_id, usuario_id, f"item={item_id}"),
+        )
+        if usuario_id is not None:
+            from src.db.repos import auditoria as auditoria_repo
+            auditoria_repo.registrar(
+                conn, usuario_id, "transferir_item",
+                f"item={item_id} origem={pedido_origem_id} destino={pedido_destino_id}",
+            )
+
+
+def cancelar_item_pos_envio(conn: sqlite3.Connection, item_id: int,
+                             usuario_id: int, motivo: str) -> dict:
+    """Cancela um item já enviado à cozinha.
+
+    Exige que o item esteja com impresso_cozinha=1. Retorna info para enfileirar ticket.
+    """
+    with transaction(conn):
+        item = conn.execute(
+            """SELECT i.*, p.nome AS produto_nome, c.setor_impressao, c.nome AS categoria_nome
+               FROM itens_pedido i
+               JOIN produtos p ON p.id = i.produto_id
+               JOIN categorias c ON c.id = p.categoria_id
+               WHERE i.id = ?""",
+            (item_id,),
+        ).fetchone()
+        if item is None:
+            raise ResourceNotFoundError(f"item id={item_id} não encontrado")
+        if not item["impresso_cozinha"]:
+            raise StateError("item ainda não foi enviado à cozinha")
+        if item["cancelado_em"] is not None:
+            raise StateError("item já está cancelado")
+        # Marca como cancelado com usuário
+        conn.execute(
+            """UPDATE itens_pedido SET cancelado_em = datetime('now','localtime'),
+               motivo_cancelamento = ?, usuario_cancelamento_id = ?
+               WHERE id = ?""",
+            (motivo, usuario_id, item_id),
+        )
+        # Recalcula o pedido
+        recalcular(conn, item["pedido_id"])
+        # Auditoria
+        from src.db.repos import auditoria as auditoria_repo
+        auditoria_repo.registrar(
+            conn, usuario_id, "cancelar_item_pos_envio",
+            f"item={item_id} motivo={motivo}",
+        )
+        return {
+            "item_id": item_id,
+            "pedido_id": item["pedido_id"],
+            "produto_nome": item["produto_nome"],
+            "quantidade": str(item["quantidade"]),
+            "setor_impressao": item["setor_impressao"],
+            "motivo": motivo,
+        }
+
+
+def dividir_conta_igual(conn: sqlite3.Connection, pedido_id: int, pessoas: int,
+                         usuario_id: int | None = None) -> list[int]:
+    """Divide a conta do pedido igualmente entre N pessoas.
+
+    Cria registros em conta_divisoes. Retorna lista de valores em centavos.
+    """
+    from src.domain.salao import calcular_divisao_igual
+    pedido = conn.execute(
+        "SELECT total_centavos, status FROM pedidos WHERE id = ?",
+        (pedido_id,),
+    ).fetchone()
+    if pedido is None:
+        raise ResourceNotFoundError(f"pedido id={pedido_id} não encontrado")
+    if pedido["status"] != "aberto":
+        raise StateError(f"pedido está {pedido['status']}, não aberto")
+    valores = calcular_divisao_igual(pedido["total_centavos"], pessoas)
+    with transaction(conn):
+        # Atualiza pessoas_qtd no pedido
+        conn.execute(
+            "UPDATE pedidos SET pessoas_qtd = ? WHERE id = ?",
+            (pessoas, pedido_id),
+        )
+        # Cria divisões
+        for idx, valor in enumerate(valores, 1):
+            conn.execute(
+                """INSERT INTO conta_divisoes
+                   (pedido_id, numero_parcela, descricao, valor_centavos)
+                   VALUES (?, ?, ?, ?)""",
+                (pedido_id, idx, f"Pessoa {idx}", valor),
+            )
+        if usuario_id is not None:
+            from src.db.repos import auditoria as auditoria_repo
+            auditoria_repo.registrar(
+                conn, usuario_id, "dividir_conta",
+                f"pedido={pedido_id} pessoas={pessoas}",
+            )
+    return valores
+
+
+def marcar_parcela_paga(conn: sqlite3.Connection, divisao_id: int,
+                         pagamento_id: int) -> None:
+    """Marca uma parcela de divisão de conta como paga."""
+    with transaction(conn):
+        conn.execute(
+            "UPDATE conta_divisoes SET status = 'pago', pagamento_id = ? WHERE id = ?",
+            (pagamento_id, divisao_id),
+        )
