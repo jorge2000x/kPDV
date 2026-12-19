@@ -170,9 +170,9 @@ Kirigami.ScrollablePage {
         }
 
         // Curva ABC
+        FormCard.FormHeader { title: "Top 10 Produtos Mais Vendidos" }
         FormCard.FormCard {
             Layout.fillWidth: true
-            title: "Top 10 Produtos Mais Vendidos"
 
             ListView {
                 Layout.fillWidth: true
