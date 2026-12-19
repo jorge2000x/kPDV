@@ -195,7 +195,7 @@ class PdvController(QObject):
         pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
         try:
             return calcular_divisao_igual(pedido.total_centavos, pessoas)
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             self.erro.emit(str(e))
             return []
 
@@ -219,7 +219,7 @@ class PdvController(QObject):
         from src.domain.salao import calcular_divisao_por_itens
         try:
             return calcular_divisao_por_itens(itens_calc, set(item_ids))
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             self.erro.emit(str(e))
             return 0
 
