@@ -44,7 +44,8 @@ jobs:
           mkdir -p AppDir/usr/bin
           cp -a dist/kpdv AppDir/usr/bin/kpdv
           install -m755 packaging/appimage/AppRun AppDir/AppRun
-          install -m644 packaging/appimage/kpdv.desktop AppDir/kpdv.desktop
+          # Nome = setDesktopFileName("br.com.kpdv"); sem isso o portal recusa o registro do app
+          install -m644 packaging/appimage/br.com.kpdv.desktop AppDir/br.com.kpdv.desktop
           install -m644 packaging/appimage/kpdv.svg AppDir/kpdv.svg
 
       - name: Gerar AppImage
@@ -86,11 +87,12 @@ jobs:
           rc=0
           timeout 40 ./kPDV-x86_64.AppImage > log.txt 2>&1 || rc=$?
           tail -40 log.txt
-          if grep -qE "is not installed|failed to load component|cannot be loaded" log.txt; then
+          if grep -qE "is not installed|failed to load component|cannot be loaded|QObject::|dispatcher" log.txt; then
             echo "FALHA: erro de QML/módulo no AppImage"
             exit 1
           fi
-          # 124 = ainda rodando quando o timeout venceu: o app subiu e ficou de pé
+          # 124 = ainda rodando quando o timeout venceu. Log vazio NÃO prova que a UI abriu,
+          # por isso o grep acima também barra avisos do próprio Qt.
           if [ "$rc" -ne 124 ]; then
             echo "FALHA: app saiu cedo (rc=$rc)"
             exit 1

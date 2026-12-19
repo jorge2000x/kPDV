@@ -37,10 +37,13 @@ def main() -> int:
     from src.app_context import criar_contexto
     from src.timers import ApplicationTimers
 
-    # Cria contexto da aplicação (conexão, motor, controllers, models)
+    # QApplication PRIMEIRO: controllers (ex.: ScreenLock) criam QTimer no __init__,
+    # e QObject::startTimer sem event dispatcher falha silenciosamente.
+    app = QApplication(sys.argv)
+
+    # Contexto da aplicação (conexão, motor, controllers, models) — depois do app
     ctx = criar_contexto()
 
-    app = QApplication(sys.argv)
     # i18n (S-1): carrega a tradução compilada se existir; sem ela, os
     # textos qsTr() usam o português do código-fonte como padrão.
     from PySide6.QtCore import QTranslator
