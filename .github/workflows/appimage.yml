@@ -72,7 +72,10 @@ jobs:
         run: |
           pacman-key --init
           pacman-key --populate archlinux
-          pacman -Sy --noconfirm --needed mesa fontconfig
+          pacman -Sy --noconfirm --needed mesa fontconfig \
+            xorg-server-xvfb xorg-xwd imagemagick \
+            libxkbcommon-x11 xcb-util-cursor xcb-util-image xcb-util-keysyms \
+            xcb-util-renderutil xcb-util-wm xcb-util
 
       - uses: actions/download-artifact@v4
         with:
@@ -98,6 +101,45 @@ jobs:
             exit 1
           fi
           echo "OK: AppImage subiu sem erro de QML"
+
+      # Caso real de desktop: plataforma xcb sob Xvfb (o offscreen acima não abre janela).
+      - name: Subir sob X11 (Xvfb, xcb) e capturar a tela
+        run: |
+          set -u
+          Xvfb :99 -screen 0 1280x800x24 > xvfb.log 2>&1 &
+          export DISPLAY=:99
+          sleep 3
+          export QT_QPA_PLATFORM=xcb APPIMAGE_EXTRACT_AND_RUN=1
+          export KPDV_DATA_DIR="$PWD/dados-xcb"
+          rc=0
+          timeout 40 ./kPDV-x86_64.AppImage > log-xcb.txt 2>&1 &
+          APP=$!
+          sleep 20
+          xwd -root -silent | convert xwd:- screenshot.png || echo "sem screenshot"
+          wait $APP || rc=$?
+          echo "--- log do app (xcb) ---"
+          cat log-xcb.txt
+          echo "rc=$rc"
+          if grep -qE "is not installed|failed to load component|cannot be loaded|QObject::|dispatcher" log-xcb.txt; then
+            echo "FALHA xcb: erro registrado no log"
+            exit 1
+          fi
+          if [ "$rc" -ne 124 ]; then
+            echo "FALHA xcb: app saiu cedo (rc=$rc)"
+            exit 1
+          fi
+          echo "OK xcb: janela ativa"
+
+      - name: Guardar diagnóstico (log e screenshot)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostico-xcb
+          path: |
+            log-xcb.txt
+            screenshot.png
+            xvfb.log
+          if-no-files-found: warn
 
       - name: Publicar no Release (só em tag)
         if: startsWith(github.ref, 'refs/tags/')
