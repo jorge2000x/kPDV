@@ -1,0 +1,102 @@
+name: appimage
+
+# Gera o kPDV-x86_64.AppImage em Arch (Qt 6 + Kirigami 6 dos pacotes oficiais),
+# testa o resultado numa imagem limpa sem Kirigami e, em tag v*, publica no Release.
+on:
+  push:
+    branches: [vibe/repos-base-06863c]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  appimage:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    steps:
+      - name: Instalar Qt 6, Kirigami 6 e PyInstaller
+        run: |
+          pacman-key --init
+          pacman-key --populate archlinux
+          pacman -Syu --noconfirm
+          pacman -S --noconfirm --needed git wget squashfs-tools python python-pip \
+            pyside6 kirigami kirigami-addons qqc2-desktop-style \
+            python-pyinstaller python-keyring python-pytest
+
+      - uses: actions/checkout@v4
+
+      - name: Testes (com Qt real)
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest -q
+
+      - name: Bundle PyInstaller
+        run: python packaging/build.py
+
+      - name: Montar AppDir
+        run: |
+          set -e
+          mkdir -p AppDir/usr/bin
+          cp -a dist/kpdv AppDir/usr/bin/kpdv
+          install -m755 packaging/appimage/AppRun AppDir/AppRun
+          install -m644 packaging/appimage/kpdv.desktop AppDir/kpdv.desktop
+          install -m644 packaging/appimage/kpdv.svg AppDir/kpdv.svg
+
+      - name: Gerar AppImage
+        run: |
+          set -e
+          wget -q -O appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool
+          APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 ./appimagetool AppDir kPDV-x86_64.AppImage
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kPDV-x86_64.AppImage
+          path: kPDV-x86_64.AppImage
+          if-no-files-found: error
+
+  smoke:
+    needs: appimage
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    steps:
+      # Imagem limpa: sem Kirigami, sem PySide6 do sistema. Só o AppImage e libs gráficas básicas.
+      - name: Dependências gráficas mínimas
+        run: |
+          pacman-key --init
+          pacman-key --populate archlinux
+          pacman -Sy --noconfirm --needed mesa fontconfig
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: kPDV-x86_64.AppImage
+
+      - name: Subir o AppImage e checar erros de QML
+        run: |
+          set -u
+          chmod +x kPDV-x86_64.AppImage
+          export QT_QPA_PLATFORM=offscreen APPIMAGE_EXTRACT_AND_RUN=1
+          export KPDV_DATA_DIR="$PWD/dados-teste"
+          timeout 40 ./kPDV-x86_64.AppImage > log.txt 2>&1
+          rc=$?
+          tail -40 log.txt
+          if grep -qE "is not installed|failed to load component|cannot be loaded" log.txt; then
+            echo "FALHA: erro de QML/módulo no AppImage"
+            exit 1
+          fi
+          # 124 = ainda rodando quando o timeout venceu: o app subiu e ficou de pé
+          if [ "$rc" -ne 124 ]; then
+            echo "FALHA: app saiu cedo (rc=$rc)"
+            exit 1
+          fi
+          echo "OK: AppImage subiu sem erro de QML"
+
+      - name: Publicar no Release (só em tag)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: kPDV-x86_64.AppImage

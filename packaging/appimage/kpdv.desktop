@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=kPDV
+GenericName=Frente de caixa para restaurante
+Comment=PDV local com NFC-e e impressão térmica
+Exec=kpdv
+Icon=kpdv
+Terminal=false
+Categories=Office;Finance;
+StartupWMClass=kPDV

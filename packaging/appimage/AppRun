@@ -1,0 +1,4 @@
+#!/bin/sh
+# Ponto de entrada do AppImage: executa o bundle PyInstaller montado em usr/bin/kpdv/.
+HERE="$(dirname "$(readlink -f "$0")")"
+exec "$HERE/usr/bin/kpdv/kpdv" "$@"

@@ -23,7 +23,8 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
 ALVO = RAIZ / "dist" / "kpdv"
-MODULOS_KDE = ("kirigami", "kirigamiaddons", "kirigamiaddons2")
+# "desktop" = estilo org.kde.desktop (pacote qqc2-desktop-style), usado em QT_QUICK_CONTROLS_STYLE
+MODULOS_KDE = ("kirigami", "kirigamiaddons", "kirigamiaddons2", "desktop")
 
 
 def _dirs_qml_sistema() -> list[Path]:
