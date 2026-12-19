@@ -278,6 +278,13 @@ def fechar_pedido(conn: sqlite3.Connection, pedido_id: int,
         )
         if pedido["mesa_id"] is not None:
             mesas_repo.atualizar_status(conn, pedido["mesa_id"], "livre")
+    # Baixa automática de estoque FORA da transação (Fase 4)
+    try:
+        from src.db.repos import estoque_repo
+        estoque_repo.bajar_estoque_pedido(conn, pedido_id)
+    except Exception as e:  # noqa: BLE001 — não bloqueia fechamento se estoque falhar
+        import logging
+        logging.getLogger("kpdv").warning(f"Falha ao baixar estoque do pedido {pedido_id}: {e}")
     return resultado
 
 

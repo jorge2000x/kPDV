@@ -79,6 +79,8 @@ class Produto:
     c_class_trib: str | None = None
     aliquota_ibs: float = 0.0
     aliquota_cbs: float = 0.0
+    controla_estoque: int = 0
+    custo_centavos: int = 0
 
 
 def criar_produto(conn: sqlite3.Connection, categoria_id: int, nome: str,
@@ -157,18 +159,32 @@ def atualizar_produto(conn: sqlite3.Connection, produto_id: int, nome: str,
                       codigo_interno: str | None = None, codigo_barras: str | None = None,
                       unidade: str = "UN", cest: str | None = None,
                       aliquota_icms: float = 0.0, aliquota_pis: float = 0.0,
-                      aliquota_cofins: float = 0.0) -> None:
+                      aliquota_cofins: float = 0.0,
+                      controla_estoque: int | None = None,
+                      custo_centavos: int | None = None) -> None:
     if preco_centavos <= 0:
         raise RegraDeNegocioError("preço deve ser maior que zero")
     with transaction(conn):
+        updates = [
+            "nome = ?", "preco_centavos = ?", "ncm = ?", "csosn_ou_cst = ?",
+            "cfop = ?", "codigo_interno = ?", "codigo_barras = ?", "unidade = ?",
+            "cest = ?", "aliquota_icms = ?", "aliquota_pis = ?", "aliquota_cofins = ?",
+        ]
+        values = [
+            nome, preco_centavos, ncm, csosn_ou_cst, cfop,
+            codigo_interno, codigo_barras, unidade, cest,
+            aliquota_icms, aliquota_pis, aliquota_cofins,
+        ]
+        if controla_estoque is not None:
+            updates.append("controla_estoque = ?")
+            values.append(controla_estoque)
+        if custo_centavos is not None:
+            updates.append("custo_centavos = ?")
+            values.append(custo_centavos)
+        values.append(produto_id)
         conn.execute(
-            """UPDATE produtos SET nome = ?, preco_centavos = ?, ncm = ?,
-               csosn_ou_cst = ?, cfop = ?, codigo_interno = ?, codigo_barras = ?,
-               unidade = ?, cest = ?, aliquota_icms = ?, aliquota_pis = ?,
-               aliquota_cofins = ? WHERE id = ?""",
-            (nome, preco_centavos, ncm, csosn_ou_cst, cfop,
-             codigo_interno, codigo_barras, unidade, cest,
-             aliquota_icms, aliquota_pis, aliquota_cofins, produto_id),
+            f"UPDATE produtos SET {', '.join(updates)} WHERE id = ?",
+            values,
         )
 
 
@@ -196,6 +212,8 @@ def _row_para_produto(row: sqlite3.Row) -> Produto:
         c_class_trib=d.get("c_class_trib"),
         aliquota_ibs=d.get("aliquota_ibs", 0.0),
         aliquota_cbs=d.get("aliquota_cbs", 0.0),
+        controla_estoque=d.get("controla_estoque", 0),
+        custo_centavos=d.get("custo_centavos", 0),
     )
 
 
