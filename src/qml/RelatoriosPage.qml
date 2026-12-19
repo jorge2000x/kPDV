@@ -107,9 +107,9 @@ Kirigami.ScrollablePage {
         }
 
         // Vendas por operador
+        FormCard.FormHeader { title: "Vendas por Operador" }
         FormCard.FormCard {
             Layout.fillWidth: true
-            title: "Vendas por Operador"
 
             ListView {
                 Layout.fillWidth: true

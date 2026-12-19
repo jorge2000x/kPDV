@@ -209,9 +209,9 @@ Kirigami.ScrollablePage {
                     }
                 }
 
+                FormCard.FormHeader { title: "Modelo Fiscal" }
                 FormCard.FormCard {
                     Layout.fillWidth: true
-                    title: "Modelo Fiscal"
 
                     QQC2.ComboBox {
                         id: modeloCombo

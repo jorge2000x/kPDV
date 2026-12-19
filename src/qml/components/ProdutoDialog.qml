@@ -118,7 +118,7 @@ Kirigami.Dialog {
                 QQC2.TabButton { text: "IBS/CBS" }
             }
 
-            QQC2.StackLayout {
+            StackLayout {
                 Layout.fillWidth: true
                 currentIndex: tabBar.currentIndex
 

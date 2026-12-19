@@ -70,10 +70,12 @@ Kirigami.Page {
             text: "Caixa fechado — abra um turno antes de vender"
             Layout.fillWidth: true
             showCloseButton: true
-            actions: QQC2.Button {
+            actions: [
+    Kirigami.Action {
                 text: "Abrir Caixa"
-                onClicked: applicationWindow().irPara("CaixaPage.qml")
+                onTriggered: applicationWindow().irPara("CaixaPage.qml")
             }
+]
         }
         Kirigami.InlineMessage {
             id: erroMsg
@@ -87,11 +89,13 @@ Kirigami.Page {
             type: Kirigami.MessageType.Warning
             text: "Impressora com falha — " + pdvController.impressaoComErro + " KOT(s) pendentes de reimpressão"
             Layout.fillWidth: true
-            actions: QQC2.Button {
+            actions: [
+    Kirigami.Action {
                 text: "Reimprimir tudo"
                 icon.name: "document-print"
-                onClicked: pdvController.reprocessarImpressora()
+                onTriggered: pdvController.reprocessarImpressora()
             }
+]
         }
     }
 

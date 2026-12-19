@@ -363,7 +363,9 @@ Kirigami.Page {
                 placeholderText: "Motivo do cancelamento..."
                 Layout.fillWidth: true
                 Layout.preferredHeight: Kirigami.Units.gridUnit * 4
-                maximumLength: 255
+                onTextChanged: {
+                    if (text.length > 255) text = text.substring(0, 255)
+                }
             }
         }
     }

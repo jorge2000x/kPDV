@@ -206,9 +206,9 @@ Kirigami.ScrollablePage {
         }
 
         // ─── Fechamento de turno ───
+        FormCard.FormHeader { title: "Fechamento"; visible: caixaController.turnoAberto }
         FormCard.FormCard {
             Layout.fillWidth: true
-            title: "Fechamento"
             visible: caixaController.turnoAberto
 
             Kirigami.InlineMessage {

@@ -69,9 +69,9 @@ Kirigami.Page {
         }
 
         // ─── Lista de insumos ───
+        FormCard.FormHeader { title: "Insumos & Saldo" }
         FormCard.FormCard {
             Layout.fillWidth: true
-            title: "Insumos & Saldo"
 
             ListView {
                 Layout.fillWidth: true
