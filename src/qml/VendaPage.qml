@@ -10,6 +10,7 @@ Kirigami.ScrollablePage {
     title: "Venda"
 
     property var categorias: []
+    property var adicionais: []
     property int categoriaSelecionada: 0  // 0 = todas
 
     function focarBusca() {
@@ -18,6 +19,7 @@ Kirigami.ScrollablePage {
 
     Component.onCompleted: {
         categorias = produtosModel.listarCategorias()
+        adicionais = cadastrosController.listarAdicionais()
     }
 
     Kirigami.InlineMessage {
@@ -285,20 +287,17 @@ Kirigami.ScrollablePage {
             }
 
             QQC2.Label { text: "Adicionais:"; font.bold: true; Layout.topMargin: Kirigami.Units.smallSpacing }
-            // Lista de adicionais (TODO: carregar do banco via controller)
+            // Lista de adicionais disponíveis (do banco via CadastrosController)
             ListView {
                 id: advList
                 Layout.fillWidth: true
                 Layout.preferredHeight: Kirigami.Units.gridUnit * 6
-                model: ListModel {
-                    ListElement { nome: "Bacon extra"; preco: 500 }
-                    ListElement { nome: "Queijo extra"; preco: 300 }
-                }
+                model: page.adicionais
                 delegate: QQC2.CheckBox {
-                    text: model.nome + " (R$ " + (model.preco/100).toFixed(2) + ")"
+                    text: modelData.nome + " (R$ " + (modelData.preco/100).toFixed(2) + ")"
                     onToggled: {
                         if (checked && itemIndex >= 0) {
-                            carrinhoModel.adicionarAdicional(itemIndex, model.preco)
+                            carrinhoModel.adicionarAdicional(itemIndex, modelData.id)
                         }
                     }
                 }
