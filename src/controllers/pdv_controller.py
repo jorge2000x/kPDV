@@ -608,8 +608,12 @@ class PdvController(QObject):
                 self.erro.emit("Pagamento insuficiente")
                 return
 
-            # Dispara worker de emissão NFC-e
-            if self._motor_fiscal is not None:
+            # Emissão automática NFC-e (parâmetro emitir_nfce_automatico)
+            from src.db.repos import parametros as params_repo
+            emitido_auto = params_repo.obter(self._conn, "emitir_nfce_automatico", "0") == "1"
+
+            # Dispara worker de emissão NFC-e apenas se automático está ativado
+            if self._motor_fiscal is not None and emitido_auto:
                 from src import config
                 worker = EmitirNfceWorker(
                     db_path=str(config.db_path()),

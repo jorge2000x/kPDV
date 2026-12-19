@@ -95,16 +95,19 @@ def fechamento_contador(conn: sqlite3.Connection, ano_mes: str,
         (ano_mes,),
     ).fetchall()
 
-    # Busca inutilizações do mês
-    inutilizacoes = conn.execute(
-        """SELECT numero_inicial, numero_final, serie, modelo, justificativa,=data
-           FROM numeros_inutilizados
-           WHERE substr(data, 1, 7) = ?
-           ORDER BY numero_inicial""",
-        (ano_mes,),
-    ).fetchall() if conn.execute(
+    # Busca inutilizações do mês (tabela opcional)
+    tem_tabela_inut = conn.execute(
         "SELECT name FROM sqlite_master WHERE type='table' AND name='numeros_inutilizados'"
-    ).fetchone() else []
+    ).fetchone()
+    inutilizacoes = []
+    if tem_tabela_inut:
+        inutilizacoes = conn.execute(
+            """SELECT numero_inicial, numero_final, serie, modelo, justificativa, data
+               FROM numeros_inutilizados
+               WHERE substr(data, 1, 7) = ?
+               ORDER BY numero_inicial""",
+            (ano_mes,),
+        ).fetchall()
 
     zip_path = diretorio_saida / f"fechamento-contador-{ano_mes}.zip"
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:

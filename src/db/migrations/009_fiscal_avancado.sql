@@ -28,3 +28,24 @@ ALTER TABLE config_emitente ADD COLUMN nfe_habilitada INTEGER NOT NULL DEFAULT 0
 
 CREATE INDEX IF NOT EXISTS idx_clientes_nome ON clientes(nome_razao_social);
 CREATE INDEX IF NOT EXISTS idx_clientes_telefone ON clientes(telefone);
+
+-- Controle de numeração inutilizada
+CREATE TABLE IF NOT EXISTS numeros_inutilizados (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    serie INTEGER NOT NULL,
+    modelo INTEGER NOT NULL DEFAULT 55,  -- 55=NF-e, 65=NFC-e
+    numero_inicial INTEGER NOT NULL,
+    numero_final INTEGER NOT NULL,
+    justificativa TEXT NOT NULL,
+    usuario_id INTEGER REFERENCES usuarios(id),
+    data TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    protocolo TEXT,
+    UNIQUE (serie, modelo, numero_inicial, numero_final)
+);
+
+CREATE INDEX IF NOT EXISTS idx_inutilizados_data ON numeros_inutilizados(data);
+CREATE INDEX IF NOT EXISTS idx_inutilizados_serie ON numeros_inutilizados(serie, modelo);
+
+INSERT OR IGNORE INTO parametros (chave, valor) VALUES
+    ('emitir_nfce_automatico', '0'),
+    ('prazo_transmissao_contingencia_h', '24');
