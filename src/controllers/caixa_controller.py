@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 
 from PySide6.QtCore import Property, Signal, Slot
@@ -10,6 +11,7 @@ from PySide6.QtQml import QmlElement
 from src.db.database import transaction
 from src.db.repos import caixa as caixa_repo
 from src.domain.dinheiro import formatar_brl
+from src.domain import contagem as contagem_dominio
 from src.domain.erros import RegraDeNegocioError
 from src.ui.viewmodels.base import BaseViewModel
 
@@ -458,6 +460,15 @@ class CaixaController(BaseViewModel):
             import logging
 
             logging.getLogger("kpdv").warning(f"Falha ao iniciar worker: {e}")
+
+    @Slot(str, result=int)
+    def calcularTotalContagem(self, quantidades_json: str) -> int:
+        """Total em centavos da contagem de cédulas (JSON: lista de quantidades)."""
+        try:
+            quantidades = json.loads(quantidades_json)
+            return contagem_dominio.total_contagem_centavos(quantidades)
+        except (ValueError, TypeError):
+            return 0
 
     @Slot(int)
     def refreshResumo(self, turno_id: int):

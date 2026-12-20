@@ -394,24 +394,29 @@ Kirigami.ScrollablePage {
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         preferredWidth: Kirigami.Units.gridUnit * 20
 
-        property var valores: [200, 100, 50, 20, 10, 5, 2, 1, 0.50, 0.25, 0.10, 0.05]
+        // Denominações em centavos (espelho de src/domain/contagem.py)
+        property var valores: [20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50, 25, 10, 5]
+        property int totalCentavos: 0
 
-        function calcularTotal() {
-            var total = 0
+        // Lê as quantidades pelos delegates do Repeater; o total vem do backend
+        function recalcular() {
+            var qtds = []
             for (var i = 0; i < valores.length; i++) {
-                var field = countdownFields.children[i]
-                if (field) {
-                    var qtd = parseInt(field.text) || 0
-                    total += qtd * Math.round(valores[i] * 100)
-                }
+                var item = contagemRep.itemAt(i)
+                qtds.push(item ? (parseInt(item.campo.text) || 0) : 0)
             }
-            return total
+            totalCentavos = caixaController.calcularTotalContagem(JSON.stringify(qtds))
         }
 
-        onAccepted: {
-            var total = calcularTotal()
-            contadoDinheiroField.text = (total / 100).toFixed(2).replace(".", ",")
+        onOpened: {
+            for (var i = 0; i < valores.length; i++) {
+                var item = contagemRep.itemAt(i)
+                if (item) item.campo.text = ""
+            }
+            recalcular()
         }
+
+        onAccepted: contadoDinheiroField.text = (totalCentavos / 100).toFixed(2).replace(".", ",")
 
         ColumnLayout {
             Layout.fillWidth: true
@@ -422,17 +427,20 @@ Kirigami.ScrollablePage {
                 columns: 3
                 Layout.fillWidth: true
                 Repeater {
+                    id: contagemRep
                     model: contagemDialog.valores
                     delegate: RowLayout {
+                        property alias campo: qtdField
                         QQC2.Label {
-                            text: "R$ " + modelData.toFixed(2).replace(".", ",")
+                            text: page.formatarBRL(modelData)
                             Layout.preferredWidth: Kirigami.Units.gridUnit * 6
                         }
                         QQC2.TextField {
-                            property var countdownField: true
+                            id: qtdField
                             placeholderText: "0"
                             inputMethodHints: Qt.ImhDigitsOnly
                             Layout.preferredWidth: Kirigami.Units.gridUnit * 4
+                            onTextChanged: contagemDialog.recalcular()
                         }
                     }
                 }
@@ -441,7 +449,7 @@ Kirigami.ScrollablePage {
             Kirigami.Separator { Layout.fillWidth: true }
 
             QQC2.Label {
-                text: "Total contado: " + page.formatarBRL(contagemDialog.calcularTotal())
+                text: "Total contado: " + page.formatarBRL(contagemDialog.totalCentavos)
                 font.bold: true
                 color: Kirigami.Theme.highlightColor
             }
