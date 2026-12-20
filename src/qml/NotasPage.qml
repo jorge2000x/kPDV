@@ -161,7 +161,14 @@ Kirigami.Page {
 
             delegate: Kirigami.Card {
                 width: notasList.width
-                contentItem: ColumnLayout {
+                contentItem: Item {
+                    implicitWidth: wrapNotas.implicitWidth
+                    implicitHeight: wrapNotas.implicitHeight
+                    ColumnLayout {
+                        id: wrapNotas
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
                     Layout.fillWidth: true
 
                     // Linha 1: título + badge
@@ -280,6 +287,7 @@ Kirigami.Page {
                             }
                         }
                     }
+                }
                 }
             }
         }

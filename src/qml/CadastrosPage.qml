@@ -189,7 +189,14 @@ Kirigami.Page {
                     QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
                     delegate: Kirigami.Card {
                         width: ListView.view.width
-                        contentItem: RowLayout {
+                        contentItem: Item {
+                            implicitWidth: cadLinhaA.implicitWidth
+                            implicitHeight: cadLinhaA.implicitHeight
+                            RowLayout {
+                                id: cadLinhaA
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
                             ColumnLayout {
                                 Layout.fillWidth: true
                                 RowLayout {
@@ -307,6 +314,7 @@ Kirigami.Page {
                                 }
                             }
                         }
+                        }
                     }
                 }
             }
@@ -321,7 +329,14 @@ Kirigami.Page {
                     QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
                     delegate: Kirigami.Card {
                         width: ListView.view.width
-                        contentItem: RowLayout {
+                        contentItem: Item {
+                            implicitWidth: cadLinhaB.implicitWidth
+                            implicitHeight: cadLinhaB.implicitHeight
+                            RowLayout {
+                                id: cadLinhaB
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
                             ColumnLayout {
                                 Layout.fillWidth: true
                                 QQC2.Label { text: modelData.nome; font.bold: true }
@@ -374,6 +389,7 @@ Kirigami.Page {
                                 }
                             }
                         }
+                        }
                     }
                 }
             }
@@ -388,7 +404,14 @@ Kirigami.Page {
                     QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
                     delegate: Kirigami.Card {
                         width: ListView.view.width
-                        contentItem: RowLayout {
+                        contentItem: Item {
+                            implicitWidth: cadLinhaC.implicitWidth
+                            implicitHeight: cadLinhaC.implicitHeight
+                            RowLayout {
+                                id: cadLinhaC
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
                             ColumnLayout {
                                 Layout.fillWidth: true
                                 QQC2.Label { text: modelData.nome; Layout.fillWidth: true }
@@ -423,7 +446,7 @@ Kirigami.Page {
                                 onClicked: {
                                     adicionalDialog.adicionalId = modelData.id
                                     adicionalDialog.nomeField.text = modelData.nome
-                                    adicionalDialog.precoField.text = (modelData.preco / 100).toFixed(2).replace(".", ",")
+                                    adicionalDialog.precoField.text = calculosController.formatarBRL(modelData.preco).replace("R$ ", "")
                                     adicionalDialog.categoriaCombo.currentIndex = page.indiceCategoria(modelData.categoriaId)
                                     adicionalDialog.open()
                                 }
@@ -442,6 +465,7 @@ Kirigami.Page {
                                     })
                                 }
                             }
+                        }
                         }
                     }
                 }
@@ -472,7 +496,14 @@ Kirigami.Page {
                     QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
                     delegate: Kirigami.Card {
                         width: ListView.view.width
-                        contentItem: RowLayout {
+                        contentItem: Item {
+                            implicitWidth: cadLinhaD.implicitWidth
+                            implicitHeight: cadLinhaD.implicitHeight
+                            RowLayout {
+                                id: cadLinhaD
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
                             ColumnLayout {
                                 Layout.fillWidth: true
                                 QQC2.Label { text: modelData.nome; font.bold: true }
@@ -496,6 +527,7 @@ Kirigami.Page {
                                     })
                                 }
                             }
+                        }
                         }
                     }
                 }
@@ -524,7 +556,14 @@ Kirigami.Page {
                     QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
                     delegate: Kirigami.Card {
                         width: ListView.view.width
-                        contentItem: RowLayout {
+                        contentItem: Item {
+                            implicitWidth: cadLinhaE.implicitWidth
+                            implicitHeight: cadLinhaE.implicitHeight
+                            RowLayout {
+                                id: cadLinhaE
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
                             ColumnLayout {
                                 Layout.fillWidth: true
                                 QQC2.Label { text: modelData.nome; font.bold: true }
@@ -534,6 +573,7 @@ Kirigami.Page {
                                     color: Kirigami.Theme.disabledTextColor
                                 }
                             }
+                        }
                         }
                     }
                 }

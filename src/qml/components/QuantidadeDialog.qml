@@ -18,12 +18,16 @@ Kirigami.Dialog {
 
     signal quantidadeConfirmada(real quantidade)
 
+    // Quantidade (não é dinheiro): parseFloat basta. OK só habilita com valor > 0,
+    // para o diálogo não fechar e descartar a entrada.
+    readonly property real quantidadeDigitada: parseFloat(qtdField.text.replace(",", "."))
+    readonly property bool quantidadeValida: !isNaN(quantidadeDigitada) && quantidadeDigitada > 0
+    Component.onCompleted: standardButton(Kirigami.Dialog.Ok).enabled = Qt.binding(function() { return root.quantidadeValida })
+
     onAccepted: {
-        var valor = parseFloat(qtdField.text.replace(",", "."))
-        if (!isNaN(valor) && valor > 0) {
-            root.quantidadeConfirmada(valor)
-            qtdField.text = ""
-        }
+        if (!quantidadeValida) return
+        root.quantidadeConfirmada(quantidadeDigitada)
+        qtdField.text = ""
     }
 
     ColumnLayout {
@@ -53,6 +57,15 @@ Kirigami.Dialog {
             Layout.fillWidth: true
             Layout.preferredWidth: Kirigami.Units.gridUnit * 8
             Layout.alignment: Qt.AlignHCenter
+            horizontalAlignment: Text.AlignHCenter
+        }
+
+        QQC2.Label {
+            visible: qtdField.text.length > 0 && !root.quantidadeValida
+            text: qsTr("Informe uma quantidade maior que zero.")
+            color: Kirigami.Theme.negativeTextColor
+            wrapMode: Text.WordWrap
+            Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
         }
 

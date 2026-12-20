@@ -423,12 +423,8 @@ Kirigami.Page {
                             itemDetalhesDialog.observacaoAtual = model.observacao
                             itemDetalhesDialog.adicionaisAtuais = model.adicionais
                             itemDetalhesDialog.descontoAtualCentavos = model.descontoCentavos
-                            itemDetalhesDialog.usarGrupos =
-                                cadastrosController.listarGruposDoProduto(model.produtoId).length > 0
                             itemDetalhesDialog.adicionaisDisponiveis =
                                 cadastrosController.listarAdicionaisDoProduto(model.produtoId)
-                            var prodInfo = produtosModel.produtoPorCodigo(model.codigoInterno)
-                            itemDetalhesDialog.categoriaProdutoId = prodInfo ? (prodInfo.categoriaId || 0) : 0
                             itemDetalhesDialog.open()
                         }
                     }
@@ -578,7 +574,7 @@ Kirigami.Page {
                 QQC2.Button {
                     Layout.fillWidth: true
                     Layout.preferredHeight: Kirigami.Units.gridUnit * 2.4
-                    text: modelData.chave + " — R$ " + (modelData.centavos / 100).toFixed(2).replace(".", ",")
+                    text: modelData.chave + " — " + calculosController.formatarBRL(modelData.centavos)
                     onClicked: {
                         carrinhoModel.adicionarComGrade(gradeDialog.produtoAlvo, page.multiplicador, modelData.chave)
                         page.multiplicador = 1.0
@@ -813,16 +809,8 @@ Kirigami.Page {
         onDetalhesConfirmados: function(row, obs, advIds, descCent) {
             carrinhoModel.definirObservacao(row, obs)
             carrinhoModel.aplicarDescontoItem(row, descCent)
-            // Aplica só a diferença, sobre os adicionais que o diálogo mostra
-            // (filtrados pela categoria). Adicionais de outras categorias não são tocados.
-            var disponiveis = itemDetalhesDialog.adicionaisFiltrados()
-            for (var i = 0; i < disponiveis.length; i++) {
-                var advId = disponiveis[i].id
-                var marcado = advIds.indexOf(advId) >= 0
-                var presente = carrinhoModel.temAdicional(row, advId)
-                if (marcado && !presente) carrinhoModel.adicionarAdicional(row, advId)
-                else if (!marcado && presente) carrinhoModel.removerAdicional(row, advId)
-            }
+            // A regra (o que adicionar/remover) fica no backend.
+            carrinhoModel.aplicarAdicionaisSelecionados(row, advIds)
         }
     }
 

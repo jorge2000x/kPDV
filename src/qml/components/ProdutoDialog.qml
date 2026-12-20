@@ -16,7 +16,7 @@ Kirigami.Dialog {
         try {
             var g = JSON.parse(jsonGrade)
             return Object.keys(g).sort().map(function(k) {
-                return k + "=" + (g[k] / 100).toFixed(2).replace(".", ",")
+                return k + "=" + calculosController.formatarBRL(g[k]).replace("R$ ", "")
             }).join("; ")
         } catch (e) { return "" }
     }
@@ -33,8 +33,8 @@ Kirigami.Dialog {
         produtoId = dados.produtoId || -1
         nomeField.text = dados.nome || ""
         categoriaCombo.currentIndex = Math.max(0, categorias.findIndex(function(c) { return c.id === dados.categoriaId }))
-        precoField.text = dados.precoCentavos ? (dados.precoCentavos / 100).toFixed(2).replace(".", ",") : ""
-        custoField.text = dados.custoCentavos ? (dados.custoCentavos / 100).toFixed(2).replace(".", ",") : ""
+        precoField.text = dados.precoCentavos ? calculosController.formatarBRL(dados.precoCentavos).replace("R$ ", "") : ""
+        custoField.text = dados.custoCentavos ? calculosController.formatarBRL(dados.custoCentavos).replace("R$ ", "") : ""
         codigoField.text = dados.codigoInterno || ""
         barrasField.text = dados.codigoBarras || ""
         ncmField.text = dados.ncm || ""
@@ -62,7 +62,13 @@ Kirigami.Dialog {
         title: qsTr("Selecionar foto do produto")
         fileMode: FileDialog.OpenFile
         nameFilters: ["Imagens (*.png *.jpg *.jpeg *.webp)"]
-        onAccepted: fotoCaminho = String(selectedFile).replace(/^file:\/\//, "")
+        onAccepted: {
+            try {
+                fotoCaminho = decodeURIComponent(String(selectedFile).replace(/^file:\/\//, ""))
+            } catch (e) {
+                fotoCaminho = String(selectedFile).replace(/^file:\/\//, "")
+            }
+        }
     }
 
     // Regras de cadastro: o backend converte e valida dinheiro/alíquota. OK só habilita

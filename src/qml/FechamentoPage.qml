@@ -98,7 +98,14 @@ Kirigami.ScrollablePage {
             Layout.fillWidth: true
             Layout.maximumWidth: Kirigami.Units.gridUnit * 40
             Layout.alignment: Qt.AlignHCenter
-            contentItem: ColumnLayout {
+            contentItem: Item {
+                implicitWidth: wrapFech1.implicitWidth
+                implicitHeight: wrapFech1.implicitHeight
+                ColumnLayout {
+                    id: wrapFech1
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
                 Kirigami.Heading {
                     level: 3
                     text: qsTr("Total a pagar")
@@ -148,6 +155,7 @@ Kirigami.ScrollablePage {
                         }
                     }
                 }
+            }
             }
         }
 
@@ -255,7 +263,14 @@ Kirigami.ScrollablePage {
 
                         delegate: Kirigami.Card {
                             width: pagList.width
-                            contentItem: RowLayout {
+                            contentItem: Item {
+                                implicitWidth: wrapFech2.implicitWidth
+                                implicitHeight: wrapFech2.implicitHeight
+                                RowLayout {
+                                    id: wrapFech2
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
                                 QQC2.ComboBox {
                                     model: ["Dinheiro", "Pix", "Crédito", "Débito", "VR", "Pix estático"]
                                     currentIndex: ["dinheiro", "pix", "credito", "debito", "vr", "pix_estatico"].indexOf(modelData.forma)
@@ -293,6 +308,7 @@ Kirigami.ScrollablePage {
                                     QQC2.ToolTip.text: "Remover pagamento"
                                     Accessible.name: qsTr("Remover pagamento")
                                 }
+                            }
                             }
                         }
                     }

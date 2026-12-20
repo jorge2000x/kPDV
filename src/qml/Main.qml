@@ -41,14 +41,6 @@ Kirigami.ApplicationWindow {
                 text: qsTr("Bloquear tela")
                 icon.name: "system-lock-screen"
                 onTriggered: screenLock.bloquearAgora()
-            },
-            Kirigami.Action {
-                text: qsTr("Sair")
-                icon.name: "system-log-out"
-                onTriggered: {
-                    authController.logout()
-                    screenLock.bloquearAgora()
-                }
             }
         ]
     }

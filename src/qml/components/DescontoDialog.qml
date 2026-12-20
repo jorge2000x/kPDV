@@ -106,13 +106,21 @@ Kirigami.Dialog {
 
         Kirigami.Card {
             Layout.fillWidth: true
-            contentItem: RowLayout {
+            contentItem: Item {
+                implicitWidth: wrapDesc.implicitWidth
+                implicitHeight: wrapDesc.implicitHeight
+                RowLayout {
+                    id: wrapDesc
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
                 QQC2.Label { text: "Novo total:"; Layout.fillWidth: true }
                 QQC2.Label {
                     text: root.calculos ? root.calculos.formatarBRL(root.previa.novoTotal) : ""
                     font.bold: true
                     color: Kirigami.Theme.highlightColor
                 }
+            }
             }
         }
 

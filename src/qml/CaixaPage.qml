@@ -67,7 +67,14 @@ Kirigami.ScrollablePage {
             Layout.maximumWidth: Kirigami.Units.gridUnit * 40
             Layout.alignment: Qt.AlignHCenter
             visible: !caixaController.turnoAberto
-            contentItem: ColumnLayout {
+            contentItem: Item {
+                implicitWidth: wrapCx1.implicitWidth
+                implicitHeight: wrapCx1.implicitHeight
+                ColumnLayout {
+                    id: wrapCx1
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
                 Kirigami.Heading {
                     level: 3
                     text: qsTr("Abrir turno de caixa")
@@ -91,6 +98,7 @@ Kirigami.ScrollablePage {
                     }
                 }
             }
+            }
         }
 
         // ─── Status do turno ───
@@ -99,7 +107,14 @@ Kirigami.ScrollablePage {
             Layout.maximumWidth: Kirigami.Units.gridUnit * 40
             Layout.alignment: Qt.AlignHCenter
             visible: caixaController.turnoAberto
-            contentItem: ColumnLayout {
+            contentItem: Item {
+                implicitWidth: wrapCx2.implicitWidth
+                implicitHeight: wrapCx2.implicitHeight
+                ColumnLayout {
+                    id: wrapCx2
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
                 RowLayout {
                     Layout.fillWidth: true
                     Kirigami.Heading {
@@ -135,6 +150,7 @@ Kirigami.ScrollablePage {
                     text: qsTr("Valores ocultos. Informe a contagem ao fechar o turno.")
                     Layout.fillWidth: true
                 }
+            }
             }
         }
 
@@ -413,7 +429,7 @@ Kirigami.ScrollablePage {
             recalcular()
         }
 
-        onAccepted: contadoDinheiroField.text = (totalCentavos / 100).toFixed(2).replace(".", ",")
+        onAccepted: contadoDinheiroField.text = calculosController.formatarBRL(totalCentavos).replace("R$ ", "")
 
         ColumnLayout {
             Layout.fillWidth: true

@@ -34,7 +34,14 @@ Kirigami.Page {
             QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
             delegate: Kirigami.Card {
                 width: auditList.width
-                contentItem: ColumnLayout {
+                contentItem: Item {
+                    implicitWidth: wrapAud.implicitWidth
+                    implicitHeight: wrapAud.implicitHeight
+                    ColumnLayout {
+                        id: wrapAud
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
                     RowLayout {
                         QQC2.Label { text: model.acao; font.bold: true; Layout.fillWidth: true }
                         QQC2.Label {
@@ -48,6 +55,7 @@ Kirigami.Page {
                         wrapMode: Text.WordWrap
                         font: Kirigami.Theme.smallFont
                     }
+                }
                 }
             }
         }

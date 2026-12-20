@@ -12,6 +12,7 @@ from PySide6.QtQml import QmlElement
 from src.db.database import transaction
 from src.db.repos import pedidos as pedidos_repo
 from src.domain import totais as totais_mod
+from src.domain.adicionais import diff_adicionais
 from src.domain.dinheiro import formatar_brl
 from src.domain.erros import RegraDeNegocioError
 from src.domain.totais import ItemCalc
@@ -354,6 +355,31 @@ class CarrinhoModel(QAbstractListModel):
             return
         item = self._itens[row]
         item.adicionais = [a for a in item.adicionais if a.get("adicionalId") != adicional_id]
+        idx = self.index(row, 0)
+        self.dataChanged.emit(idx, idx)
+        self._recalcular_e_persistir()
+
+    @Slot(int, "QVariantList")
+    def aplicarAdicionaisSelecionados(self, row: int, marcados: list):
+        """Aplica a seleção do diálogo: a regra de diff fica no domínio."""
+        if row < 0 or row >= len(self._itens) or self._conn is None:
+            return
+        from src.db.repos import produtos as produtos_repo
+
+        item = self._itens[row]
+        ofertaveis = {a.id: a for a in produtos_repo.listar_adicionais_do_produto(self._conn, item.produto_id)}
+        presentes = [a.get("adicionalId") for a in item.adicionais]
+        adicionar, remover = diff_adicionais(
+            presentes=[p for p in presentes if p is not None],
+            marcados=[int(m) for m in marcados],
+            ofertaveis=ofertaveis.keys(),
+        )
+        if not adicionar and not remover:
+            return
+        item.adicionais = [a for a in item.adicionais if a.get("adicionalId") not in remover]
+        for aid in adicionar:
+            adv = ofertaveis[aid]
+            item.adicionais.append({"adicionalId": adv.id, "nome": adv.nome, "precoCentavos": adv.preco_centavos})
         idx = self.index(row, 0)
         self.dataChanged.emit(idx, idx)
         self._recalcular_e_persistir()

@@ -69,7 +69,14 @@ Kirigami.Page {
             ScrollBar.vertical: QQC2.ScrollBar {}
             delegate: Kirigami.Card {
                 width: kdsList.width
-                contentItem: RowLayout {
+                contentItem: Item {
+                    implicitWidth: kdsLinha.implicitWidth
+                    implicitHeight: kdsLinha.implicitHeight
+                    RowLayout {
+                    id: kdsLinha
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
                     ColumnLayout {
                         Layout.fillWidth: true
                         QQC2.Label {
@@ -110,6 +117,7 @@ Kirigami.Page {
                             pdvController.marcarItemServido(modelData.itemId)
                             page.carregar()
                         }
+                    }
                     }
                 }
             }

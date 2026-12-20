@@ -251,7 +251,13 @@ FormCard.FormCardPage {
         title: qsTr("Selecionar certificado A1")
         fileMode: FileDialog.OpenFile
         nameFilters: ["Certificado (*.pfx)"]
-        onAccepted: certPathField.text = String(selectedFile).replace(/^file:\/\//, "")
+        onAccepted: {
+            try {
+                certPathField.text = decodeURIComponent(String(selectedFile).replace(/^file:\/\//, ""))
+            } catch (e) {
+                certPathField.text = String(selectedFile).replace(/^file:\/\//, "")
+            }
+        }
     }
 
     // Impressoras

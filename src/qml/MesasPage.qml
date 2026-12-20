@@ -106,7 +106,14 @@ Kirigami.Page {
                 width: grid.cellWidth - Kirigami.Units.largeSpacing
                 height: grid.cellHeight - Kirigami.Units.largeSpacing
 
-                contentItem: ColumnLayout {
+                contentItem: Item {
+                    implicitWidth: mesaCard.implicitWidth
+                    implicitHeight: mesaCard.implicitHeight
+                    ColumnLayout {
+                    id: mesaCard
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
                     spacing: Kirigami.Units.smallSpacing
 
                     RowLayout {
@@ -261,6 +268,7 @@ Kirigami.Page {
 
         // Modo mapa: retângulos por x/y/w/h persistidos; arrastar grava a posição
         Item {
+            id: mapaArea
             visible: page.modoMapa
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -277,6 +285,7 @@ Kirigami.Page {
             Repeater {
                 model: mesasModel
                 Rectangle {
+                    id: mesaRet
                     property bool temLayout: model.w > 0 && model.h > 0
                     x: temLayout ? model.x : 20 + (index % 6) * 190
                     y: temLayout ? model.y : 40 + Math.floor(index / 6) * 140
@@ -311,17 +320,18 @@ Kirigami.Page {
                     }
                     MouseArea {
                         anchors.fill: parent
-                        drag.target: parent
+                        drag.target: mesaRet
                         drag.minimumX: 0
                         drag.minimumY: 0
-                        drag.maximumX: Math.max(0, parent.parent.width - parent.width)
-                        drag.maximumY: Math.max(0, parent.parent.height - parent.height)
+                        drag.maximumX: Math.max(0, mapaArea.width - mesaRet.width)
+                        drag.maximumY: Math.max(0, mapaArea.height - mesaRet.height)
                         onReleased: mesasModel.salvarLayout(
-                            model.mesaId, parent.x, parent.y, parent.width, parent.height, model.area)
+                            model.mesaId, mesaRet.x, mesaRet.y, mesaRet.width, mesaRet.height, model.area)
                         onDoubleClicked: {
                             pdvController.abrirMesa(model.mesaId)
                             applicationWindow().irPara("VendaPage.qml")
                         }
+                    }
                     }
                 }
             }

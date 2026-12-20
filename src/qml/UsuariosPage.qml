@@ -64,7 +64,14 @@ Kirigami.Page {
             QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
             delegate: Kirigami.Card {
                 width: userList.width
-                contentItem: RowLayout {
+                contentItem: Item {
+                    implicitWidth: cartaoLinha.implicitWidth
+                    implicitHeight: cartaoLinha.implicitHeight
+                    RowLayout {
+                    id: cartaoLinha
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
                     ColumnLayout {
                         Layout.fillWidth: true
                         QQC2.Label { text: modelData.nome; font.bold: true }
@@ -135,6 +142,7 @@ Kirigami.Page {
                             }
                         }
                     }
+                    }
                 }
             }
         }
@@ -165,7 +173,19 @@ Kirigami.Page {
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         preferredWidth: Kirigami.Units.gridUnit * 16
 
+        // OK só habilita com campos obrigatórios; a senha mínima repete a regra do backend
+        // (criarUsuario) para não fechar o diálogo e descartar a entrada.
+        readonly property string erroFormulario: {
+            if (nomeField.text.trim().length === 0) return qsTr("Informe o nome completo.")
+            if (loginField.text.trim().length === 0) return qsTr("Informe o login.")
+            if (senhaField.text.length < 8) return qsTr("A senha deve ter pelo menos 8 caracteres.")
+            if (papelCombo.currentIndex < 0) return qsTr("Escolha o papel do usuário.")
+            return ""
+        }
+        Component.onCompleted: standardButton(Kirigami.Dialog.Ok).enabled = Qt.binding(function() { return userDialog.erroFormulario === "" })
+
         onAccepted: {
+            if (erroFormulario !== "") return
             usuariosController.criarUsuario(
                 nomeField.text, loginField.text, senhaField.text,
                 papelCombo.currentText, pinNovoField.text
@@ -174,6 +194,13 @@ Kirigami.Page {
         }
 
         ColumnLayout {
+            QQC2.Label {
+                visible: userDialog.erroFormulario !== ""
+                text: userDialog.erroFormulario
+                color: Kirigami.Theme.negativeTextColor
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
             QQC2.TextField { id: nomeField; placeholderText: "Nome completo"; Layout.fillWidth: true }
             QQC2.TextField { id: loginField; placeholderText: "Login"; Layout.fillWidth: true }
             Kirigami.PasswordField { id: senhaField; placeholderText: "Senha"; Layout.fillWidth: true }
@@ -193,12 +220,27 @@ Kirigami.Page {
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         preferredWidth: Kirigami.Units.gridUnit * 16
         modal: true
+        // OK só habilita com nome e papel preenchidos (regra de negócio fica no backend)
+        readonly property string erroFormulario: {
+            if (nomeEditField.text.trim().length === 0) return qsTr("Informe o nome completo.")
+            if (papelEditCombo.currentIndex < 0) return qsTr("Escolha o papel do usuário.")
+            return ""
+        }
+        Component.onCompleted: standardButton(Kirigami.Dialog.Ok).enabled = Qt.binding(function() { return editarDialog.erroFormulario === "" })
         onAccepted: {
+            if (erroFormulario !== "") return
             usuariosController.editarUsuario(
                 usuarioIdAlvo, nomeEditField.text, papelEditCombo.currentText)
             page.carregarUsuarios()
         }
         ColumnLayout {
+            QQC2.Label {
+                visible: editarDialog.erroFormulario !== ""
+                text: editarDialog.erroFormulario
+                color: Kirigami.Theme.negativeTextColor
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
             QQC2.TextField { id: nomeEditField; placeholderText: qsTr("Nome completo"); Layout.fillWidth: true }
             QQC2.ComboBox {
                 id: papelEditCombo

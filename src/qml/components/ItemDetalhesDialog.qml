@@ -12,8 +12,6 @@ Kirigami.Dialog {
     property var adicionaisDisponiveis: []
     property var adicionaisAtuais: []
     property int descontoAtualCentavos: 0
-    property int categoriaProdutoId: 0  // 0 = todos
-    property bool usarGrupos: false  // adicionais já vêm filtrados pelos grupos do produto
 
     title: qsTr("Detalhes do item")
     standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
@@ -22,30 +20,24 @@ Kirigami.Dialog {
 
     signal detalhesConfirmados(int row, string observacao, var adicionaisIds, int descontoCentavos)
 
-    function adicionaisFiltrados() {
-        var base = (usarGrupos || categoriaProdutoId === 0)
-            ? adicionaisDisponiveis
-            : adicionaisDisponiveis.filter(function(a) {
-                return a.categoriaId === categoriaProdutoId || a.categoriaId === 0
-            })
-        // Adicionais já no item mas fora da lista ofertável (ex.: categoria,
-        // produto com grupos) continuam visíveis/marcados — confirmar o
-        // diálogo não os remove em silêncio.
-        var idsBase = base.map(function(a) { return a.id })
+    // Lista exibida: os adicionais ofertáveis do produto (o backend já filtra
+    // por grupos/categoria) + os já presentes no item que saíram dessa lista,
+    // para que apareçam marcados e não sejam removidos em silêncio.
+    function adicionaisMostrados() {
+        var ids = adicionaisDisponiveis.map(function(a) { return a.id })
         var extras = adicionaisAtuais
             .filter(function(a) {
                 var aid = a.id !== undefined ? a.id : a.adicionalId
-                return aid !== undefined && idsBase.indexOf(aid) < 0
+                return aid !== undefined && ids.indexOf(aid) < 0
             })
             .map(function(a) {
                 return {
                     "id": a.id !== undefined ? a.id : a.adicionalId,
                     "nome": a.nome,
-                    "precoCentavos": a.precoCentavos !== undefined ? a.precoCentavos : (a.preco || 0),
-                    "categoriaId": 0
+                    "precoCentavos": a.precoCentavos !== undefined ? a.precoCentavos : (a.preco || 0)
                 }
             })
-        return base.concat(extras)
+        return adicionaisDisponiveis.concat(extras)
     }
 
     onAccepted: {
@@ -98,17 +90,17 @@ Kirigami.Dialog {
         Kirigami.Heading {
             level: 4
             text: qsTr("Adicionais:")
-            visible: adicionaisFiltrados().length > 0
+            visible: adicionaisMostrados().length > 0
         }
         ColumnLayout {
             id: adicionaisCheckboxes
             Layout.fillWidth: true
-            visible: adicionaisFiltrados().length > 0
+            visible: adicionaisMostrados().length > 0
             Repeater {
-                model: adicionaisFiltrados()
+                model: adicionaisMostrados()
                 delegate: QQC2.CheckBox {
                     property int adicionalId: modelData.id
-                    text: modelData.nome + "  (+R$ " + (((modelData.precoCentavos !== undefined ? modelData.precoCentavos : modelData.preco) || 0) / 100).toFixed(2).replace(".", ",") + ")"
+                    text: modelData.nome + "  (+" + calculosController.formatarBRL((modelData.precoCentavos !== undefined ? modelData.precoCentavos : modelData.preco) || 0) + ")"
                     checked: root.adicionaisAtuais.some(function(a) {
                         return (a.id !== undefined ? a.id : a.adicionalId) === modelData.id
                     })
@@ -120,7 +112,7 @@ Kirigami.Dialog {
         Kirigami.Heading { level: 4; text: qsTr("Desconto no item (R$):") }
         QQC2.TextField {
             id: descontoField
-            text: (root.descontoAtualCentavos / 100).toFixed(2).replace(".", ",")
+            text: calculosController.formatarBRL(root.descontoAtualCentavos).replace("R$ ", "")
             placeholderText: qsTr("0,00")
             inputMethodHints: Qt.ImhFormattedNumbersOnly
             Layout.fillWidth: true

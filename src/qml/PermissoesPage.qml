@@ -66,7 +66,14 @@ Kirigami.Page {
                 id: cardItem
                 property var perm: modelData
                 width: matrizList.width
-                contentItem: RowLayout {
+                contentItem: Item {
+                    implicitWidth: wrapPerm.implicitWidth
+                    implicitHeight: wrapPerm.implicitHeight
+                    RowLayout {
+                        id: wrapPerm
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
                     ColumnLayout {
                         Layout.fillWidth: true
                         QQC2.Label { text: cardItem.perm.chave; font.bold: true }
@@ -87,6 +94,7 @@ Kirigami.Page {
                             }
                         }
                     }
+                }
                 }
             }
         }
