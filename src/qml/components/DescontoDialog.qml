@@ -3,46 +3,49 @@ import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 
+// Desconto na venda. A regra (conversão, limite e autorização) fica no backend
+// (calculosController -> domain/desconto.py). Aqui só se digita, mostra a prévia
+// e confirma. O OK só habilita com entrada válida: o diálogo não fecha em silêncio.
 Kirigami.Dialog {
     id: root
 
     property int subtotalCentavos: 0
-    property int descontoGrandePercentual: 10
+    // Em produção é o calculosController; em testes de QML recebe um stub de mesmo contrato.
+    property var calculos: (typeof calculosController !== "undefined") ? calculosController : null
+    property var previa: ({ ok: false, erro: "", centavos: 0, percentual: 0, novoTotal: 0, exigeSupervisor: false })
+    property int limitePercentual: calculos ? calculos.limiteDescontoGrandePercentual() : 10
 
     title: "Desconto"
     standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
     preferredWidth: Kirigami.Units.gridUnit * 18
     modal: true
 
+    // Contrato com a página: (centavos, 0) para desconto em R$; (0, percentual) para %.
     signal descontoConfirmado(int centavos, real percentual)
 
-    function calcularNovoTotal() {
-        var modo = modoCombo.currentIndex
-        var valor = 0
-        if (modo === 0) {  // R$
-            var txt = valorField.text.replace(/\./g, "").replace(",", ".")
-            valor = Math.round((parseFloat(txt) || 0) * 100)
-        } else {  // %
-            var pct = parseFloat(percentField.text.replace(",", ".")) || 0
-            valor = Math.round(root.subtotalCentavos * pct / 100)
+    function modoAtual() { return modoCombo.currentIndex === 0 ? "valor" : "percentual" }
+    function textoAtual() { return modoCombo.currentIndex === 0 ? valorField.text : percentField.text }
+
+    function atualizarPrevia() {
+        if (!calculos) {
+            previa = { ok: false, erro: "Cálculo indisponível", centavos: 0, percentual: 0, novoTotal: subtotalCentavos, exigeSupervisor: false }
+            return
         }
-        return root.subtotalCentavos - valor
+        previa = calculos.validarDesconto(subtotalCentavos, modoAtual(), textoAtual())
     }
 
+    function calcularNovoTotal() { return previa.novoTotal }
+
+    onSubtotalCentavosChanged: atualizarPrevia()
+    onOpened: atualizarPrevia()
+
+    Component.onCompleted: standardButton(Kirigami.Dialog.Ok).enabled = Qt.binding(function() { return root.previa.ok })
+
     onAccepted: {
-        var modo = modoCombo.currentIndex
-        if (modo === 0) {
-            var txt = valorField.text.replace(/\./g, "").replace(",", ".")
-            var centavos = Math.round((parseFloat(txt) || 0) * 100)
-            if (centavos > 0 && centavos <= root.subtotalCentavos) {
-                root.descontoConfirmado(centavos, 0)
-            }
-        } else {
-            var pct = parseFloat(percentField.text.replace(",", ".")) || 0
-            if (pct > 0 && pct <= 100) {
-                root.descontoConfirmado(0, pct)
-            }
-        }
+        atualizarPrevia()
+        if (!previa.ok) return
+        if (modoCombo.currentIndex === 0) root.descontoConfirmado(previa.centavos, 0)
+        else root.descontoConfirmado(0, previa.percentual)
         valorField.text = ""
         percentField.text = ""
     }
@@ -51,15 +54,14 @@ Kirigami.Dialog {
         Layout.fillWidth: true
         spacing: Kirigami.Units.largeSpacing
 
-        // Seletor de modo
         QQC2.ComboBox {
             id: modoCombo
             objectName: "modoCombo"
             model: ["Desconto em R$", "Desconto em %"]
             Layout.fillWidth: true
+            onCurrentIndexChanged: root.atualizarPrevia()
         }
 
-        // Campo de valor (R$)
         QQC2.TextField {
             id: valorField
             objectName: "valorField"
@@ -67,9 +69,9 @@ Kirigami.Dialog {
             placeholderText: "Valor do desconto (R$)"
             inputMethodHints: Qt.ImhFormattedNumbersOnly
             Layout.fillWidth: true
+            onTextChanged: root.atualizarPrevia()
         }
 
-        // Campo de percentual
         QQC2.TextField {
             id: percentField
             objectName: "percentField"
@@ -77,9 +79,10 @@ Kirigami.Dialog {
             placeholderText: "Percentual (ex.: 10)"
             inputMethodHints: Qt.ImhFormattedNumbersOnly
             Layout.fillWidth: true
+            onTextChanged: root.atualizarPrevia()
         }
 
-        // Chips de atalho
+        // Atalhos de percentual
         RowLayout {
             visible: modoCombo.currentIndex === 1
             Layout.fillWidth: true
@@ -87,36 +90,36 @@ Kirigami.Dialog {
                 model: ["5%", "10%", "15%", "Zerar"]
                 delegate: QQC2.Button {
                     text: modelData
-                    onClicked: {
-                        if (modelData === "Zerar") {
-                            percentField.text = "0"
-                        } else {
-                            percentField.text = modelData.replace("%", "")
-                        }
-                    }
+                    onClicked: percentField.text = modelData === "Zerar" ? "0" : modelData.replace("%", "")
                 }
             }
         }
 
-        // Prévia do novo total
+        // Erro da entrada (vem do backend, não de regra local)
+        QQC2.Label {
+            visible: root.textoAtual().length > 0 && !root.previa.ok
+            text: root.previa.erro
+            color: Kirigami.Theme.negativeTextColor
+            wrapMode: Text.WordWrap
+            Layout.fillWidth: true
+        }
+
         Kirigami.Card {
             Layout.fillWidth: true
             contentItem: RowLayout {
                 QQC2.Label { text: "Novo total:"; Layout.fillWidth: true }
                 QQC2.Label {
-                    text: "R$ " + (calcularNovoTotal() / 100).toFixed(2).replace(".", ",")
+                    text: root.calculos ? root.calculos.formatarBRL(root.previa.novoTotal) : ""
                     font.bold: true
                     color: Kirigami.Theme.highlightColor
                 }
             }
         }
 
-        // Alerta de desconto grande
         Kirigami.InlineMessage {
-            visible: modoCombo.currentIndex === 1 &&
-                     (parseFloat(percentField.text.replace(",", ".")) || 0) > root.descontoGrandePercentual
+            visible: root.previa.ok && root.previa.exigeSupervisor
             type: Kirigami.MessageType.Warning
-            text: "Desconto acima de " + root.descontoGrandePercentual + "% exige autorização de supervisor"
+            text: "Desconto acima de " + root.limitePercentual + "% exige autorização de supervisor"
             Layout.fillWidth: true
         }
     }

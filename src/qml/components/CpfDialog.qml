@@ -3,11 +3,24 @@ import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 
+// CPF/CNPJ na nota. Os dígitos verificadores são conferidos pelo backend; acima do
+// limite de valor o documento é obrigatório. O OK só habilita com entrada válida.
 Kirigami.Dialog {
     id: root
 
     property int totalCentavos: 0
-    property int limiteCpfObrigatorioCentavos: 50000  // R$ 500,00
+    property int limiteCpfObrigatorioCentavos: 50000
+
+    readonly property string documento: cpfField.text.trim()
+    readonly property bool obrigatorio: totalCentavos > limiteCpfObrigatorioCentavos
+    readonly property string erroAtual: {
+        if (documento.length === 0) {
+            return obrigatorio
+                ? "CPF ou CNPJ obrigatório para valores acima de " + calculosController.formatarBRL(limiteCpfObrigatorioCentavos)
+                : ""
+        }
+        return calculosController.documentoValido(documento) ? "" : "CPF ou CNPJ inválido"
+    }
 
     title: "CPF/CNPJ na nota"
     standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
@@ -16,20 +29,17 @@ Kirigami.Dialog {
 
     signal cpfConfirmado(string cpfCnpj)
 
-    function validarDocumento(doc) {
-        var digitos = doc.replace(/\D/g, "")
-        if (digitos.length === 0) return true  // vazio é permitido
-        if (digitos.length === 11) return true  // CPF
-        if (digitos.length === 14) return true  // CNPJ
-        return false
+    onOpened: {
+        limiteCpfObrigatorioCentavos = calculosController.limiteCpfCentavos()
+        cpfField.forceActiveFocus()
     }
 
+    Component.onCompleted: standardButton(Kirigami.Dialog.Ok).enabled = Qt.binding(function() { return root.erroAtual === "" })
+
     onAccepted: {
-        var doc = cpfField.text.trim()
-        if (root.validarDocumento(doc)) {
-            root.cpfConfirmado(doc)
-            cpfField.text = ""
-        }
+        if (root.erroAtual !== "") return
+        root.cpfConfirmado(root.documento)
+        cpfField.text = ""
     }
 
     ColumnLayout {
@@ -49,11 +59,18 @@ Kirigami.Dialog {
             Layout.fillWidth: true
         }
 
-        // Alerta de CPF obrigatório
+        QQC2.Label {
+            visible: root.erroAtual !== ""
+            text: root.erroAtual
+            color: Kirigami.Theme.negativeTextColor
+            wrapMode: Text.WordWrap
+            Layout.fillWidth: true
+        }
+
         Kirigami.InlineMessage {
-            visible: root.totalCentavos > root.limiteCpfObrigatorioCentavos
+            visible: root.obrigatorio
             type: Kirigami.MessageType.Warning
-            text: "CPF obrigatório para valores above R$ 500,00"
+            text: "CPF obrigatório para valores acima de " + calculosController.formatarBRL(root.limiteCpfObrigatorioCentavos)
             Layout.fillWidth: true
         }
 

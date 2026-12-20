@@ -36,8 +36,7 @@ Kirigami.Dialog {
                 ids.push(child.adicionalId)
             }
         }
-        var descTxt = descontoField.text.replace(/\./g, "").replace(",", ".")
-        var descCent = Math.round((parseFloat(descTxt) || 0) * 100)
+        var descCent = calculosController.parseDinheiro(descontoField.text)
         root.detalhesConfirmados(root.row, obsField.text, ids, descCent)
     }
 

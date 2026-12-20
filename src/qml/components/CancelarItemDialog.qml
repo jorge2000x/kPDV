@@ -3,26 +3,33 @@ import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 
+// Cancelamento de item. Exige motivo de pelo menos 5 caracteres; o OK só habilita
+// com motivo válido, então o diálogo não fecha sem cancelar nada.
 Kirigami.Dialog {
     id: root
 
     property int itemId: -1
     property string itemNome: ""
     property string itemQtd: ""
+    readonly property string motivo: motivoField.text.trim()
+    readonly property bool motivoValido: motivo.length >= 5
 
     title: "Cancelar item"
     standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
     preferredWidth: Kirigami.Units.gridUnit * 18
     modal: true
 
-    onAccepted: {
-        if (motivoField.text.trim().length >= 5) {
-            root.cancelarConfirmado(root.itemId, motivoField.text.trim())
-            motivoField.text = ""
-        }
-    }
-
     signal cancelarConfirmado(int itemId, string motivo)
+
+    onOpened: motivoField.text = ""
+
+    Component.onCompleted: standardButton(Kirigami.Dialog.Ok).enabled = Qt.binding(function() { return root.motivoValido })
+
+    onAccepted: {
+        if (!root.motivoValido) return
+        root.cancelarConfirmado(root.itemId, root.motivo)
+        motivoField.text = ""
+    }
 
     ColumnLayout {
         Layout.fillWidth: true
@@ -45,9 +52,10 @@ Kirigami.Dialog {
         QQC2.Label {
             text: "Motivo do cancelamento (obrigatório, mín. 5 caracteres):"
             Layout.fillWidth: true
+            wrapMode: Text.WordWrap
         }
 
-        // Chips de motivos rápidos
+        // Motivos rápidos
         RowLayout {
             Layout.fillWidth: true
             Repeater {
@@ -62,6 +70,13 @@ Kirigami.Dialog {
         QQC2.TextField {
             id: motivoField
             placeholderText: "Descreva o motivo..."
+            Layout.fillWidth: true
+        }
+
+        QQC2.Label {
+            visible: root.motivo.length > 0 && !root.motivoValido
+            text: "Informe pelo menos 5 caracteres para cancelar o item"
+            color: Kirigami.Theme.negativeTextColor
             Layout.fillWidth: true
         }
     }

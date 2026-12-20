@@ -19,6 +19,7 @@ Kirigami.Dialog {
     signal autorizado()
 
     onOpened: {
+        pinPad.limpar()
         loginField.text = ""
         senhaField.text = ""
         erroMsg.visible = false
@@ -77,6 +78,7 @@ Kirigami.Dialog {
         }
 
         PinPad {
+            id: pinPad
             Layout.alignment: Qt.AlignHCenter
             Layout.preferredWidth: Kirigami.Units.gridUnit * 11
             onPinEntered: function(pinSupervisor) {
