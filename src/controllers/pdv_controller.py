@@ -41,6 +41,7 @@ class PdvController(BaseViewModel):
     avisoSucesso = Signal(str)
     itemCancelado = Signal(int)  # item_id
     contextoAlterado = Signal()
+    vendaFechada = Signal(int)  # pedidoId; só quando não há emissão automática pendente
 
     def __init__(self, conn: sqlite3.Connection | None = None, parent=None):
         super().__init__(parent)
@@ -1197,6 +1198,10 @@ class PdvController(BaseViewModel):
                 worker.signals.resultado.connect(self._on_nota_emitida)
                 worker.signals.erro.connect(self.erro.emit)
                 self._threadpool.start(worker)
+            else:
+                # Sem worker, a tela não recebe notaEmitida: avisa que a venda fechou,
+                # para a tela liberar o botão de finalizar.
+                self.vendaFechada.emit(pedido.id)
 
             # Venda concluída: não deixar o controller apontando para o
             # pedido já fechado (uma segunda chamada fecharia de novo).

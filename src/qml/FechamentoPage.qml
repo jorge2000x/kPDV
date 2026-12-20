@@ -610,5 +610,9 @@ Kirigami.ScrollablePage {
             processando = false
             page.notificarSucesso("Nota emitida com sucesso!")
         }
+        function onVendaFechada(pedidoId) {
+            processando = false
+            page.notificarSucesso("Venda fechada")
+        }
     }
 }
