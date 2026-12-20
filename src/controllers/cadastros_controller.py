@@ -11,6 +11,7 @@ from src.db.database import transaction
 from src.db.repos import auditoria as auditoria_repo
 from src.db.repos import produtos as produtos_repo
 from src.domain import seguranca as seg
+from src.domain.dinheiro import parse_brl
 from src.domain.erros import (
     DuplicateError,
     RegraDeNegocioError,
@@ -56,6 +57,17 @@ class CadastrosController(BaseViewModel):
             return []
         cats = produtos_repo.listar_categorias(self._conn)
         return [{"id": c.id, "nome": c.nome, "setor": c.setor_impressao, "ordem": c.ordem} for c in cats]
+
+    @Slot(str, result=int)
+    def parseDinheiro(self, texto: str) -> int:
+        """Texto digitado (ex.: '1.234,56') em centavos; 0 se vazio ou inválido.
+
+        O QML não converte dinheiro: a regra de parse é ``dinheiro.parse_brl``.
+        """
+        try:
+            return parse_brl(texto or "")
+        except ValueError:
+            return 0
 
     @Slot(str, str, int)
     def criarCategoria(self, nome: str, setor: str, ordem: int = 0):

@@ -66,8 +66,8 @@ Kirigami.Dialog {
     }
 
     onAccepted: {
-        var preco = Math.round((parseFloat(precoField.text.replace(",", ".")) || 0) * 100)
-        var custo = Math.round((parseFloat(custoField.text.replace(",", ".")) || 0) * 100)
+        var preco = cadastrosController.parseDinheiro(precoField.text)
+        var custo = cadastrosController.parseDinheiro(custoField.text)
         if (nomeField.text.trim().length === 0) return
         if (preco <= 0) return
         if (categoriaCombo.currentIndex < 0) return

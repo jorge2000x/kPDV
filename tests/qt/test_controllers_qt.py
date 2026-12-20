@@ -54,3 +54,14 @@ def test_segundo_admin_e_recusado_com_erro(qtbot, conn_migrado):
     with qtbot.waitSignal(ctrl.erro, timeout=2000) as bloqueio:
         ctrl.criarAdmin("Bia", "bia", "senha-forte-2", "senha-forte-2")
     assert "já existe um administrador" in bloqueio.args[0]
+
+
+def test_parse_dinheiro_respeita_separador_de_milhar(qtbot, conn_migrado):
+    """Regressão: '1.234,56' virava R$ 1,23 quando o QML só trocava a vírgula."""
+    from src.controllers.cadastros_controller import CadastrosController
+
+    ctrl = CadastrosController(conn_migrado)
+    assert ctrl.parseDinheiro("1.234,56") == 123456
+    assert ctrl.parseDinheiro("12,5") == 1250
+    assert ctrl.parseDinheiro("") == 0
+    assert ctrl.parseDinheiro("abc") == 0

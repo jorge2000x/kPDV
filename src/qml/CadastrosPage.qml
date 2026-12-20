@@ -27,7 +27,7 @@ Kirigami.Page {
             texto.split(";").forEach(function(parte) {
                 var kv = parte.split("=")
                 if (kv.length === 2) {
-                    var c = Math.round((parseFloat(kv[1].trim().replace(",", ".")) || 0) * 100)
+                    var c = cadastrosController.parseDinheiro(kv[1].trim())
                     if (c > 0) g[kv[0].trim()] = c
                 }
             })
@@ -499,7 +499,7 @@ Kirigami.Page {
         property alias categoriaCombo: advCategoriaCombo
 
         onAccepted: {
-            var preco = Math.round((parseFloat(advPrecoField.text.replace(",", ".")) || 0) * 100)
+            var preco = cadastrosController.parseDinheiro(advPrecoField.text)
             var catId = advCategoriaCombo.currentIndex === 0 ? 0 : page.categorias[advCategoriaCombo.currentIndex - 1].id
             if (adicionalId < 0) {
                 cadastrosController.criarAdicional(advNomeField.text, preco, catId)
