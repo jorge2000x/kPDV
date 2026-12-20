@@ -17,18 +17,10 @@ from pathlib import Path
 
 import pytest
 
+from tests.qml_utils import RUIDO_ESPERADO
+
 RAIZ = Path(__file__).resolve().parent.parent
 
-# Ruído conhecido do próprio Kirigami/Qt sem relação com o código do app
-RUIDO_ESPERADO = (
-    "not placed in the graphics scene",  # página criada fora de uma janela
-    'Binding loop detected for property "bottomMargin"',  # DrawerHandle do Kirigami
-    'Icon theme "breeze-internal" not found',  # tema de ícones ausente no CI
-    "No speller backends available",  # corretor ortográfico ausente no CI
-    # PENDENTE: aviso ao criar CaixaPage com o contexto (workers do criar_contexto?).
-    # Não reproduzido fora do CI; investigar antes de remover daqui.
-    "installEventFilter(): Cannot filter events for objects in a different thread",
-)
 
 SCRIPT = r"""
 import json, os, sys, tempfile
@@ -58,7 +50,7 @@ for p in ("/usr/lib/qt6/qml", "/usr/lib64/qt6/qml", "/usr/lib/x86_64-linux-gnu/q
         engine.addImportPath(p)
 
 compilacao = {}
-for arq in sorted(qml_dir.glob("*.qml")):
+for arq in sorted(qml_dir.rglob("*.qml")):
     erros = []
     comp = QQmlComponent(engine, QUrl.fromLocalFile(str(arq)))
     if comp.isError():
@@ -83,7 +75,7 @@ except Exception as e:  # não derruba a fase 1
     execucao["__contexto__"] = [f"criar_contexto falhou: {e!r}"]
 
 if "__contexto__" not in execucao:
-    for arq in sorted(qml_dir.glob("*.qml")):
+    for arq in sorted(qml_dir.rglob("*.qml")):
         if compilacao.get(arq.name):
             continue  # página que nem compila já foi reportada
         mensagens.clear()

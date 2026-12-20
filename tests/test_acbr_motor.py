@@ -1,3 +1,5 @@
+import itertools
+
 import pytest
 
 from src.services.motores.acbr import AcbrLibError, AcbrMotor, localizar_biblioteca
@@ -92,7 +94,7 @@ def test_emissao_concorrente_nao_intercala_sequencia(tmp_path):
     assert all(r.status == StatusNota.AUTORIZADA for r in resultados.values())
     esperado = ["NFE_LimparLista", "NFE_CarregarINI", "NFE_Assinar", "NFE_Enviar"]
     threads_seq = [tid for tid, _ in sequencia]
-    trocas = sum(1 for a, b in zip(threads_seq, threads_seq[1:]) if a != b)
+    trocas = sum(1 for a, b in itertools.pairwise(threads_seq) if a != b)
     assert trocas == 1  # uma emissão inteira, depois a outra — sem intercalar
     metade = len(esperado)
     assert [n for _, n in sequencia[:metade]] == esperado

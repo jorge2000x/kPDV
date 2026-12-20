@@ -13,7 +13,7 @@ import queue
 import sqlite3
 import threading
 from collections.abc import Callable
-from typing import Any, TypeVar
+from typing import Any, ClassVar, TypeVar
 
 from src.db.database import transaction
 
@@ -69,7 +69,7 @@ class Repository:
         rows = repo.read("SELECT * FROM tabela")
     """
 
-    _instancias: set[Repository] = set()
+    _instancias: ClassVar[set[Repository]] = set()
     _instancias_lock = threading.Lock()
 
     def __init__(self, conn_factory: Callable[[], sqlite3.Connection]):

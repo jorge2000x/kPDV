@@ -345,7 +345,9 @@ class NotasController(BaseViewModel):
                     "qtd": str(it.quantidade),
                     "unidade": "UN",
                     "valor_unit": f"{it.preco_unitario_centavos / 100:.2f}",
-                    "valor_total": f"{(int(it.preco_unitario_centavos * it.quantidade) - it.desconto_centavos) / 100:.2f}",
+                    "valor_total": (
+                        f"{(int(it.preco_unitario_centavos * it.quantidade) - it.desconto_centavos) / 100:.2f}"
+                    ),
                 }
                 for it in pedido.itens
                 if not it.cancelado_em

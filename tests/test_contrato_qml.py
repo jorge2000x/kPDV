@@ -115,7 +115,7 @@ def membros_por_property():
 def chamadas_qml():
     """Extrai todas as chamadas QML uma vez por módulo."""
     todas = []
-    for qml_file in QML_DIR.glob("*.qml"):
+    for qml_file in QML_DIR.rglob("*.qml"):
         todas.extend(extrair_chamadas_qml(qml_file))
     return todas
 

@@ -9,6 +9,7 @@ ainda funciona como função pura.
 
 from __future__ import annotations
 
+import logging
 import platform
 import sqlite3
 import sys
@@ -37,7 +38,7 @@ def formatar_diagnostico(tipo, valor, tb) -> str:
         partes.append(f"Dados: {config.data_dir()}")
         partes.append(f"Log: {config.log_dir() / 'kpdv.log'}")
     except Exception:
-        pass
+        logging.getLogger("kpdv").debug("falha ignorada (best-effort)")
     return "\n".join(partes)
 
 

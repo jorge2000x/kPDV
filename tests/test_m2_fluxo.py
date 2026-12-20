@@ -205,7 +205,7 @@ def test_pre_conta_invalida_sem_entrega(conn):
 
 def test_cancelar_item_apos_envio_enfileira_ticket(conn):
     seed.seed_cardapio_demo(conn)
-    uid, turno_id = _turno(conn)
+    _uid, turno_id = _turno(conn)
     pid = pedidos_repo.abrir_pedido(conn, "balcao", turno_id)
     burger = next(p for p in produtos_repo.listar_produtos(conn) if p.nome == "X-Burguer")
     item_id = pedidos_repo.adicionar_item(conn, pid, burger.id, Decimal(1), burger.preco_centavos)

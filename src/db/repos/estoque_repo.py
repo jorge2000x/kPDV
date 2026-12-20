@@ -112,7 +112,7 @@ def atualizar_insumo(conn: sqlite3.Connection, insumo_id: int, **campos) -> Insu
         raise ValidationError(f"campos inválidos para atualizar: {sorted(invalidos)}")
     sets = ", ".join(f"{k} = ?" for k in campos)
     valores = [*list(campos.values()), insumo_id]
-    conn.execute(f"UPDATE insumos SET {sets} WHERE id = ?", valores)
+    conn.execute(f"UPDATE insumos SET {sets} WHERE id = ?", valores)  # noqa: S608 — colunas só de allowlist; valores via ?
     row = conn.execute("SELECT * FROM insumos WHERE id = ?", (insumo_id,)).fetchone()
     if row is None:
         raise ValidationError(f"insumo {insumo_id} não encontrado")

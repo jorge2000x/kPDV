@@ -96,7 +96,8 @@ def test_exportacao_csv_bom_e_separador(conn, tmp_path):
     conn.execute("INSERT INTO mesas (numero, identificacao) VALUES (1, 'M1')")
     mid = conn.execute("SELECT id FROM mesas").fetchone()["id"]
     conn.execute(
-        "INSERT INTO pedidos (tipo, mesa_id, turno_id, status, total_centavos, fechado_em) VALUES ('salao', ?, ?, 'fechado', 5000, datetime('now'))",
+        "INSERT INTO pedidos (tipo, mesa_id, turno_id, status, total_centavos, fechado_em) "
+        "VALUES ('salao', ?, ?, 'fechado', 5000, datetime('now'))",
         (mid, tid),
     )
 

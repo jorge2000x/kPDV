@@ -1,10 +1,10 @@
-"""Smoke test QML com Qt real. Fase 0, item 4.
+"""Smoke test QML com Qt real (fase 0, item 4). Ver também tests/test_qml_paginas.py.
 
-Roda apenas quando PySide6 está disponível. Usa QT_QPA_PLATFORM=offscreen
-para não precisar de display. Sobe um banco temporário, instancia os
-controllers e carrega Main.qml e cada página, falhando se houver erro.
+Sobe o contexto real do app (banco temporário), carrega Main.qml e cada página
+(src/qml/**/*.qml) e falha se o Qt emitir aviso que não seja ruído conhecido
+(ReferenceError, TypeError, binding loop, propriedade inexistente...).
 
-Para rodar com Qt real:
+Roda só com PySide6 real. Para rodar:
     QT_QPA_PLATFORM=offscreen pytest tests/qt/test_smoke_qml.py -m qt
 """
 
@@ -14,6 +14,10 @@ import os
 from pathlib import Path
 
 import pytest
+
+from tests.qml_utils import RUIDO_ESPERADO
+
+QML_DIR = Path(__file__).resolve().parent.parent.parent / "src" / "qml"
 
 
 # Pula todos os testes deste módulo se PySide6 real não estiver disponível.
@@ -35,6 +39,10 @@ pytestmark = [
 ]
 
 
+def _reais(avisos: list[str]) -> list[str]:
+    return [m for m in avisos if not any(r in m for r in RUIDO_ESPERADO)]
+
+
 @pytest.fixture
 def qapp():
     """Cria uma QApplication offscreen para os testes."""
@@ -48,44 +56,53 @@ def qapp():
 
 
 @pytest.fixture
-def db_path(tmp_path):
-    """Banco SQLite temporário com migrações aplicadas."""
-    from src.db import database
+def contexto_qml(qapp, tmp_path, monkeypatch):
+    """Engine com os context properties reais do app e captura de avisos do Qt."""
+    from PySide6.QtCore import QtMsgType, qInstallMessageHandler
+    from PySide6.QtQml import QQmlApplicationEngine
 
-    path = tmp_path / "smoke.db"
-    conn = database.connect(path)
-    database.migrate(conn)
-    conn.close()
-    return str(path)
+    from src.app_context import criar_contexto
 
+    monkeypatch.setenv("KPDV_DATA_DIR", str(tmp_path / "dados"))
+    ctx = criar_contexto()
+    engine = QQmlApplicationEngine()
+    engine.addImportPath(str(QML_DIR))
+    for nome, obj in ctx.context_properties().items():
+        engine.rootContext().setContextProperty(nome, obj)
 
-def _qml_files() -> list[Path]:
-    qml_dir = Path(__file__).parent.parent.parent / "src" / "qml"
-    return sorted(qml_dir.glob("*.qml"))
+    avisos: list[str] = []
+
+    def _captura(tipo, _contexto, msg):
+        if tipo in (QtMsgType.QtWarningMsg, QtMsgType.QtCriticalMsg, QtMsgType.QtFatalMsg):
+            avisos.append(msg)
+
+    qInstallMessageHandler(_captura)
+    yield engine, avisos
+    qInstallMessageHandler(None)
+    ctx.close()
 
 
 class TestSmokeQml:
-    def test_main_qml_carrega(self, qapp, db_path):
-        """Main.qml carrega sem erro e produz root object."""
+    def test_main_qml_carrega_sem_avisos(self, contexto_qml):
         from PySide6.QtCore import QUrl
-        from PySide6.QtQml import QQmlApplicationEngine
 
-        engine = QQmlApplicationEngine()
-        main_qml = Path(__file__).parent.parent.parent / "src" / "qml" / "Main.qml"
-        engine.load(QUrl.fromLocalFile(str(main_qml)))
+        engine, avisos = contexto_qml
+        engine.load(QUrl.fromLocalFile(str(QML_DIR / "Main.qml")))
         assert engine.rootObjects(), "Main.qml não produziu root object"
+        assert not _reais(avisos), f"avisos do Qt ao carregar Main.qml: {_reais(avisos)}"
 
-    def test_todas_paginas_carrega(self, qapp, db_path):
-        """Cada página QML carrega individually sem erro de sintaxe."""
-        from PySide6.QtCore import QUrl
-        from PySide6.QtQml import QQmlApplicationEngine
+    def test_todas_paginas_sem_avisos(self, contexto_qml):
+        from PySide6.QtCore import QCoreApplication, QUrl
 
-        for qml_file in _qml_files():
-            if qml_file.name == "Main.qml":
+        engine, avisos = contexto_qml
+        problemas: dict[str, list[str]] = {}
+        for arq in sorted(QML_DIR.rglob("*.qml")):
+            if arq.name == "Main.qml":
                 continue  # já testado acima
-            engine = QQmlApplicationEngine()
-            engine.load(QUrl.fromLocalFile(str(qml_file)))
-            # Páginas podem não ter root object válido standalone,
-            # mas não devem gerar erro de sintaxe QML
-            # Verificamos apenas que o engine não crashed
-            assert engine is not None, f"Engine falhou ao carregar {qml_file.name}"
+            avisos.clear()
+            engine.load(QUrl.fromLocalFile(str(arq)))
+            for _ in range(5):
+                QCoreApplication.processEvents()
+            if _reais(avisos):
+                problemas[str(arq.relative_to(QML_DIR))] = _reais(avisos)
+        assert not problemas, f"avisos do Qt em {len(problemas)} arquivo(s): {problemas}"

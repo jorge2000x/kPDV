@@ -269,7 +269,7 @@ def atualizar_produto(
             values.append(estacao or None)
         values.append(produto_id)
         conn.execute(
-            f"UPDATE produtos SET {', '.join(updates)} WHERE id = ?",
+            f"UPDATE produtos SET {', '.join(updates)} WHERE id = ?",  # noqa: S608 — fragmentos fixos; valores via ?
             values,
         )
 

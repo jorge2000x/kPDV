@@ -75,7 +75,7 @@ def configurar(diretorio_log: Path | None = None, nivel: str | None = None) -> l
 
             notificar_excecao(type_, value, tb)
         except Exception:
-            pass
+            logging.getLogger("kpdv").debug("falha ignorada (best-effort)")
 
     def excepthook(type_, value, traceback):
         logger.critical("Exceção não tratada", exc_info=(type_, value, traceback))

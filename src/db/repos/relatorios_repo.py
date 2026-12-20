@@ -216,7 +216,7 @@ def vendas_por_forma_pagamento(
             JOIN pedidos p ON p.id = pg.pedido_id
             {where}
             GROUP BY pg.forma
-            ORDER BY total DESC""",
+            ORDER BY total DESC""",  # noqa: S608 — fragmentos fixos; filtros via ?
         params,
     ).fetchall()
     return [
@@ -251,7 +251,7 @@ def vendas_por_operador(
             JOIN usuarios u ON u.id = ct.usuario_abertura_id
             {where}
             GROUP BY u.id, u.nome
-            ORDER BY total DESC""",
+            ORDER BY total DESC""",  # noqa: S608 — fragmentos fixos; filtros via ?
         params,
     ).fetchall()
     return [
@@ -291,7 +291,7 @@ def auditoria_cancelamentos_descontos(
             {where}
             AND a.acao IN ('cancelar_pedido', 'cancelar_item', 'aplicar_desconto', 'remover_desconto')
             ORDER BY a.criado_em DESC
-            LIMIT ?""",
+            LIMIT ?""",  # noqa: S608 — fragmentos fixos; filtros via ?
         params,
     ).fetchall()
     return [

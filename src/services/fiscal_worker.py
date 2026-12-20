@@ -74,7 +74,7 @@ def montar_url_qr_contingencia(xml: str, payload: dict, csc_id: str, csc_token: 
         return tag.rsplit("}", 1)[-1]
 
     try:
-        raiz = ET.fromstring(xml.encode("utf-8") if isinstance(xml, str) else xml)
+        raiz = ET.fromstring(xml.encode("utf-8") if isinstance(xml, str) else xml)  # noqa: S314 — parser de resposta SEFAZ; defusedxml fica para o P1
     except ET.ParseError:
         return ""
     chave = ""
@@ -97,7 +97,8 @@ def montar_url_qr_contingencia(xml: str, payload: dict, csc_id: str, csc_token: 
     if not base:
         return ""
     v_nf = payload.get("totais", {}).get("vNF", "0.00")
-    hash_qr = hashlib.sha1(f"{chave}{csc_id}{csc_token}".encode()).hexdigest().upper()
+    # SHA-1 exigido pela SEFAZ para o hash do QR code (não é uso de segurança)
+    hash_qr = hashlib.sha1(f"{chave}{csc_id}{csc_token}".encode(), usedforsecurity=False).hexdigest().upper()
     dh14 = "".join(c for c in dh_emi if c.isdigit())[:14]
     dig_val_sem_padding = dig_val.rstrip("=")
     # Formato pipe do QR v2 (NT 2025.001): ?p=chave|2|tpAmb|idCSC|hash|dhEmi|vNF|vICMS|digVal

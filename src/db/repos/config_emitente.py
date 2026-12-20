@@ -64,7 +64,7 @@ def _inserir_padrao(conn: sqlite3.Connection) -> None:
     vals = [1, *list(_DADOS_MINIMOS.values())]
     placeholders = ", ".join("?" for _ in cols)
     conn.execute(
-        f"INSERT OR IGNORE INTO config_emitente ({', '.join(cols)}) VALUES ({placeholders})",
+        f"INSERT OR IGNORE INTO config_emitente ({', '.join(cols)}) VALUES ({placeholders})",  # noqa: S608 — colunas são constantes do módulo
         vals,
     )
 
@@ -86,7 +86,7 @@ def salvar(conn: sqlite3.Connection, dados: ConfigEmitente) -> None:
     params["id"] = 1
     with transaction(conn):
         conn.execute(
-            f"INSERT INTO config_emitente (id, {', '.join(_CAMPOS)}) "
+            f"INSERT INTO config_emitente (id, {', '.join(_CAMPOS)}) "  # noqa: S608 — colunas são constantes do módulo; valores via :nome
             f"VALUES (:id, {', '.join(':' + c for c in _CAMPOS)}) "
             f"ON CONFLICT(id) DO UPDATE SET {sets}",
             params,

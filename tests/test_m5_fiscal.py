@@ -188,7 +188,7 @@ _XML_ASSINADO = (
 def test_qr_contingencia_por_uf(uf):
     payload = {"ambiente": 2, "totais": {"vNF": "39.90"}}
     url = montar_url_qr_contingencia(_XML_ASSINADO, payload, "000002", "token-secreto", obter_uf_config(uf))
-    esperado_hash = hashlib.sha1(f"{_CHAVE}000002token-secreto".encode()).hexdigest().upper()
+    esperado_hash = hashlib.sha1(f"{_CHAVE}000002token-secreto".encode(), usedforsecurity=False).hexdigest().upper()
     # Formato pipe NT 2025.001: ?p=chave|2|tpAmb|idCSC|hash|dhEmi|vNF|vICMS|digVal
     esperado = (
         f"{obter_uf_config(uf).url_qr(2)}?p={_CHAVE}|2|2|000002|{esperado_hash}|20261219120000|39.90|0.00|abcDEF123+/"

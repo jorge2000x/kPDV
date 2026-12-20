@@ -28,6 +28,7 @@ Regras:
 from __future__ import annotations
 
 import ctypes
+import logging
 import os
 import re
 import threading
@@ -735,5 +736,5 @@ class AcbrMotor:
             if recentes:
                 return recentes[0].read_text(encoding="utf-8")
         except Exception:
-            pass
+            logging.getLogger("kpdv").debug("falha ignorada (best-effort)")
         return None

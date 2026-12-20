@@ -284,7 +284,9 @@ class CaixaController(BaseViewModel):
             diferencas = [
                 (
                     r["forma"].upper(),
-                    f"{formatar_brl(r['informado_centavos'])} ({'+' if r['diferenca_centavos'] >= 0 else ''}{formatar_brl(r['diferenca_centavos'])})",
+                    f"{formatar_brl(r['informado_centavos'])} "
+                    f"({'+' if r['diferenca_centavos'] >= 0 else ''}"
+                    f"{formatar_brl(r['diferenca_centavos'])})",
                 )
                 for r in formas_rows
             ]
@@ -383,7 +385,9 @@ class CaixaController(BaseViewModel):
             diferencas = [
                 (
                     r["forma"].upper(),
-                    f"{formatar_brl(r['informado_centavos'])} ({'+' if r['diferenca_centavos'] >= 0 else ''}{formatar_brl(r['diferenca_centavos'])})",
+                    f"{formatar_brl(r['informado_centavos'])} "
+                    f"({'+' if r['diferenca_centavos'] >= 0 else ''}"
+                    f"{formatar_brl(r['diferenca_centavos'])})",
                 )
                 for r in formas_rows
             ]

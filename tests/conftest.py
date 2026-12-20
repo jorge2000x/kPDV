@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 import types
 from unittest.mock import MagicMock
@@ -9,6 +10,9 @@ from unittest.mock import MagicMock
 
 def _install_qt_mocks():
     """Instala mocks de PySide6.QtCore e PySide6.QtQml no sys.modules."""
+    # KPDV_QT_REAL=1 (job qml do CI): usa o PySide6 real para os testes em tests/qt/
+    if os.environ.get("KPDV_QT_REAL") == "1":
+        return
     if "PySide6" in sys.modules:
         return
 

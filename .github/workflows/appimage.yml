@@ -74,12 +74,36 @@ jobs:
           pacman-key --populate archlinux
           pacman -Syu --noconfirm
           pacman -S --noconfirm --needed git python pyside6 kirigami kirigami-addons \
-            qqc2-desktop-style python-keyring python-pytest
+            qqc2-desktop-style python-keyring python-pytest qt6-declarative
       - uses: actions/checkout@v4
-      - name: Compilar todas as páginas QML
+      - name: Compilar e executar todas as páginas QML
         env:
           QT_QPA_PLATFORM: offscreen
-        run: python -m pytest -q tests/test_qml_paginas.py
+          KPDV_QT_REAL: "1"
+        run: |
+          python -m pytest -q tests/test_qml_paginas.py tests/qt/test_smoke_qml.py
+      - name: qmllint nas páginas e componentes
+        run: |
+          # Avisos completos vão para o artifact; o gate é só: erro de sintaxe ou Kirigami
+          # que não importa. Avisos de tipos KPdv (registrados pelo Python) são esperados.
+          /usr/lib/qt6/bin/qmllint -I /usr/lib/qt6/qml -I src/qml \
+            $(find src/qml -name '*.qml') > qmllint.txt 2>&1 || true
+          echo "avisos: $(grep -c '^Warning' qmllint.txt || true)  erros: $(grep -c '^Error' qmllint.txt || true)"
+          if grep -q '^Error' qmllint.txt; then
+            echo "FALHA qmllint: erro de sintaxe QML"
+            grep '^Error' qmllint.txt | head -40
+            exit 1
+          fi
+          if grep -q 'Failed to import org.kde.kirigami' qmllint.txt; then
+            echo "FALHA qmllint: Kirigami não importou (pipeline, não o app)"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qmllint
+          path: qmllint.txt
+          if-no-files-found: warn
 
   smoke:
     needs: appimage

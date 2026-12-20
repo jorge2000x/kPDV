@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import sqlite3
 from datetime import datetime
 
@@ -67,7 +68,7 @@ class SupervisorAuth(BaseViewModel):
 
             auditoria_repo.registrar(self._conn, user.id, "supervisor_override", f"login={user.login}")
         except Exception:
-            pass
+            logging.getLogger("kpdv").debug("falha ignorada (best-effort)")
         self.autorizado.emit(True)
         return True
 

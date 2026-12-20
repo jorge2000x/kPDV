@@ -86,9 +86,12 @@ def analisar_certificado(caminho: str | Path | None, senha: str = "") -> dict:
     resultado: dict = {"vencimento": None, "cnpj": None, "alias": None}
     if not caminho or not Path(caminho).exists():
         return resultado
+    openssl = shutil.which("openssl")
+    if openssl is None:
+        return resultado
     try:
-        proc = subprocess.run(
-            ["openssl", "pkcs12", "-in", str(caminho), "-nokeys", "-passin", f"pass:{senha}"],
+        proc = subprocess.run(  # noqa: S603 — lista de argumentos, sem shell
+            [openssl, "pkcs12", "-in", str(caminho), "-nokeys", "-passin", f"pass:{senha}"],
             capture_output=True,
             text=True,
             timeout=5,
@@ -96,8 +99,8 @@ def analisar_certificado(caminho: str | Path | None, senha: str = "") -> dict:
             stdin=subprocess.DEVNULL,
         )
         if proc.returncode != 0:
-            proc = subprocess.run(
-                ["openssl", "pkcs12", "-in", str(caminho), "-nokeys"],
+            proc = subprocess.run(  # noqa: S603 — lista de argumentos, sem shell
+                [openssl, "pkcs12", "-in", str(caminho), "-nokeys"],
                 capture_output=True,
                 text=True,
                 timeout=5,

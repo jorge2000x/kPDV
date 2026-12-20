@@ -133,7 +133,7 @@ def migrate(conn: sqlite3.Connection) -> list[int]:
         if versao in ja_aplicadas:
             continue
         sql = arq.read_text(encoding="utf-8")
-        registro = f"INSERT INTO schema_migrations (versao, nome) VALUES ({versao}, '{nome}');"
+        registro = f"INSERT INTO schema_migrations (versao, nome) VALUES ({versao}, '{nome}');"  # noqa: S608 — migrações vêm de arquivos do repositório
         try:
             conn.executescript(f"BEGIN IMMEDIATE;\n{sql}\n{registro}\nCOMMIT;")
         except BaseException:
