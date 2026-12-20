@@ -66,12 +66,31 @@ def obter_nota_por_pedido(conn: sqlite3.Connection, pedido_id: int) -> NotaFisca
     return _row_para_nota(row) if row else None
 
 
-def listar_notas(conn: sqlite3.Connection, status: str | None = None, limite: int = 100) -> list[NotaFiscal]:
-    sql = "SELECT * FROM notas_fiscais"
+def listar_notas(
+    conn: sqlite3.Connection,
+    status: str | None = None,
+    limite: int = 100,
+    modelo: int | None = None,
+    periodo: tuple[str, str] | None = None,
+) -> list[NotaFiscal]:
+    """Lista notas mais recentes, com filtros aplicados no SQL (antes do LIMIT).
+
+    ``periodo`` é ``(inicio, fim)`` com ``fim`` exclusivo, em ``YYYY-MM-DD``.
+    """
+    condicoes: list[str] = []
     params: list = []
     if status:
-        sql += " WHERE status = ?"
+        condicoes.append("status = ?")
         params.append(status)
+    if modelo is not None:
+        condicoes.append("modelo = ?")
+        params.append(modelo)
+    if periodo is not None:
+        condicoes.append("emitida_em >= ? AND emitida_em < ?")
+        params.extend(periodo)
+    sql = "SELECT * FROM notas_fiscais"
+    if condicoes:
+        sql += " WHERE " + " AND ".join(condicoes)
     sql += " ORDER BY id DESC LIMIT ?"
     params.append(limite)
     return [_row_para_nota(r) for r in conn.execute(sql, params)]

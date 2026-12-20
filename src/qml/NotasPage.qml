@@ -12,6 +12,8 @@ Kirigami.Page {
     property string periodoSelecionado: "todos"
     property string modeloSelecionado: "todos"
 
+    TextEdit { id: clipboardHelper; visible: false }
+
     function formatarBRL(centavos) {
         var v = (Number(centavos || 0) / 100).toFixed(2).replace(".", ",")
         return "R$ " + v.replace(/\B(?=(\d{3})+(?!\d))/g, ".")
@@ -132,7 +134,7 @@ Kirigami.Page {
                 Layout.preferredWidth: Kirigami.Units.gridUnit * 10
                 onCurrentIndexChanged: {
                     page.periodoSelecionado = ["todos", "hoje", "7d", "mes_atual", "mes_anterior"][currentIndex]
-                    notasModel.refresh()
+                    notasModel.filtrarPorPeriodo(page.periodoSelecionado)
                 }
             }
             Item { Layout.fillWidth: true }
@@ -143,7 +145,7 @@ Kirigami.Page {
                 Layout.preferredWidth: Kirigami.Units.gridUnit * 10
                 onCurrentIndexChanged: {
                     page.modeloSelecionado = ["todos", "65", "55"][currentIndex]
-                    notasModel.refresh()
+                    notasModel.filtrarPorModelo(page.modeloSelecionado)
                 }
             }
         }
@@ -310,7 +312,13 @@ Kirigami.Page {
                 QQC2.Button {
                     text: "Copiar"
                     icon.name: "edit-copy"
-                    onClicked: console.log("Chave copiada:", detalhesDialog.chaveAcesso)
+                    onClicked: {
+                        // Copia pelo TextEdit oculto (QML não tem acesso direto à área de transferência)
+                        clipboardHelper.text = detalhesDialog.chaveAcesso
+                        clipboardHelper.selectAll()
+                        clipboardHelper.copy()
+                        applicationWindow().showPassiveNotification("Chave copiada", "short")
+                    }
                 }
             }
 

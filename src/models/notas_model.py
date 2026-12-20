@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import date
 
 from PySide6.QtCore import Property, QAbstractListModel, QModelIndex, Qt, Signal, Slot
 from PySide6.QtQml import QmlElement
 
 from src.db.repos import notas as notas_repo
+from src.domain.periodo import intervalo_periodo
 
 QML_IMPORT_NAME = "KPdv"
 QML_IMPORT_MAJOR_VERSION = 1
@@ -36,6 +38,8 @@ class NotasModel(QAbstractListModel):
         self._notas: list[notas_repo.NotaFiscal] = []
         self._status_filtro: str | None = None
         self._busca: str = ""
+        self._periodo: str = "todos"
+        self._modelo: int | None = None
         self._numeros_contingencia: int = 0
 
     @Property(int, notify=countChanged)
@@ -123,6 +127,17 @@ class NotasModel(QAbstractListModel):
         self._recarregar()
 
     @Slot(str)
+    def filtrarPorPeriodo(self, periodo: str):
+        self._periodo = periodo or "todos"
+        self._recarregar()
+
+    @Slot(str)
+    def filtrarPorModelo(self, modelo: str):
+        """'65' = NFC-e, '55' = NF-e; qualquer outro valor (ex.: 'todos') não filtra."""
+        self._modelo = int(modelo) if modelo in ("55", "65") else None
+        self._recarregar()
+
+    @Slot(str)
     def buscar(self, texto: str):
         self._busca = texto
         self._recarregar()
@@ -148,10 +163,13 @@ class NotasModel(QAbstractListModel):
         if self._conn is None:
             return
         self.beginResetModel()
-        if self._status_filtro:
-            self._notas = notas_repo.listar_notas(self._conn, status=self._status_filtro)
-        else:
-            self._notas = notas_repo.listar_notas(self._conn)
+        janela = intervalo_periodo(self._periodo, date.today())
+        self._notas = notas_repo.listar_notas(
+            self._conn,
+            status=self._status_filtro,
+            modelo=self._modelo,
+            periodo=janela,
+        )
         if self._busca:
             termo = self._busca.lower()
             self._notas = [
