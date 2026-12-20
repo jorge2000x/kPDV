@@ -104,7 +104,7 @@ def info_sistema(conn: sqlite3.Connection) -> dict:
     import platform
 
     pyside, qt = _versao_qt()
-    info = {
+    info: dict[str, object] = {
         "versao_app": "0.1.0",
         "python": sys.version.split()[0],
         "pyside6": pyside,
