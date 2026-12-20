@@ -54,6 +54,7 @@ Kirigami.Dialog {
         // Seletor de modo
         QQC2.ComboBox {
             id: modoCombo
+            objectName: "modoCombo"
             model: ["Desconto em R$", "Desconto em %"]
             Layout.fillWidth: true
         }
@@ -61,6 +62,7 @@ Kirigami.Dialog {
         // Campo de valor (R$)
         QQC2.TextField {
             id: valorField
+            objectName: "valorField"
             visible: modoCombo.currentIndex === 0
             placeholderText: "Valor do desconto (R$)"
             inputMethodHints: Qt.ImhFormattedNumbersOnly
@@ -70,6 +72,7 @@ Kirigami.Dialog {
         // Campo de percentual
         QQC2.TextField {
             id: percentField
+            objectName: "percentField"
             visible: modoCombo.currentIndex === 1
             placeholderText: "Percentual (ex.: 10)"
             inputMethodHints: Qt.ImhFormattedNumbersOnly

@@ -88,6 +88,7 @@ Item {
         }
 
         QQC2.Button {
+            objectName: "btnConfirmarPin"
             Layout.fillWidth: true
             Layout.preferredHeight: Kirigami.Units.gridUnit * 2.4
             highlighted: true

@@ -74,14 +74,27 @@ jobs:
           pacman-key --populate archlinux
           pacman -Syu --noconfirm
           pacman -S --noconfirm --needed git python pyside6 kirigami kirigami-addons \
-            qqc2-desktop-style python-keyring python-defusedxml python-pytest qt6-declarative
+            qqc2-desktop-style python-keyring python-defusedxml python-pytest python-pytest-qt qt6-declarative
       - uses: actions/checkout@v4
       - name: Compilar e executar todas as páginas QML
         env:
           QT_QPA_PLATFORM: offscreen
           KPDV_QT_REAL: "1"
         run: |
-          python -m pytest -q tests/test_qml_paginas.py tests/qt/test_smoke_qml.py
+          python -m pytest -q tests/test_qml_paginas.py tests/qt/test_smoke_qml.py tests/qt/test_controllers_qt.py
+      - name: Testes de componentes (qmltestrunner)
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          /usr/lib/qt6/bin/qmltestrunner -input tests/qml -import src/qml
+      - name: qmlformat (relatório, não bloqueia)
+        run: |
+          # Diff contra o padrão do qmlformat; vira gate só depois de reformatar o QML de uma vez
+          : > qmlformat.txt
+          for f in $(find src/qml -name '*.qml'); do
+            /usr/lib/qt6/bin/qmlformat "$f" | diff -q "$f" - >/dev/null || echo "$f" >> qmlformat.txt
+          done
+          echo "arquivos fora do padrão qmlformat: $(wc -l < qmlformat.txt)"
       - name: qmllint nas páginas e componentes
         run: |
           # Avisos completos vão para o artifact; o gate é só: erro de sintaxe ou Kirigami

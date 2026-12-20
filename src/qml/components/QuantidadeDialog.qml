@@ -46,6 +46,7 @@ Kirigami.Dialog {
 
         QQC2.TextField {
             id: qtdField
+            objectName: "qtdField"
             placeholderText: root.modoDecimal ? "0,000" : "1"
             inputMethodHints: root.modoDecimal
                 ? Qt.ImhFormattedNumbersOnly : Qt.ImhDigitsOnly
