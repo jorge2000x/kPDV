@@ -24,14 +24,11 @@ Kirigami.ScrollablePage {
     }
 
     function parseCentavos(texto) {
-        var limpo = (texto || "").replace(/\./g, "").replace(",", ".").trim()
-        var num = parseFloat(limpo)
-        return isNaN(num) ? 0 : Math.round(num * 100)
+        return calculosController.parseDinheiro(texto)
     }
 
     function formatarBRL(centavos) {
-        var v = (Number(centavos || 0) / 100).toFixed(2).replace(".", ",")
-        return "R$ " + v.replace(/\B(?=(\d{3})+(?!\d))/g, ".")
+        return calculosController.formatarBRL(centavos)
     }
 
     function notificarSucesso(msg) {

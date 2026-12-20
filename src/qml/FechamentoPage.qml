@@ -12,17 +12,16 @@ Kirigami.ScrollablePage {
 
     property var pagamentos: []
     property bool processando: false
+    // Se o backend não responder (nem sucesso nem erro), destrava o botão após 60 s
+    Timer { id: watchdogProcessando; interval: 60000; onTriggered: page.processando = false }
     property string modeloFiscal: "65"
 
     function parseCentavos(texto) {
-        var limpo = (texto || "").replace(/\./g, "").replace(",", ".").trim()
-        var num = parseFloat(limpo)
-        return isNaN(num) ? 0 : Math.round(num * 100)
+        return calculosController.parseDinheiro(texto)
     }
 
     function formatarBRL(centavos) {
-        var v = (Number(centavos || 0) / 100).toFixed(2).replace(".", ",")
-        return "R$ " + v.replace(/\B(?=(\d{3})+(?!\d))/g, ".")
+        return calculosController.formatarBRL(centavos)
     }
 
     function notificarSucesso(msg) {
@@ -42,19 +41,11 @@ Kirigami.ScrollablePage {
     }
 
     function troco() {
-        var dinheiro = 0
-        var outros = 0
+        var pagos = []
         for (var i = 0; i < pagamentos.length; i++) {
-            if (pagamentos[i].forma === "dinheiro") dinheiro += pagamentos[i].valor
-            else outros += pagamentos[i].valor
+            pagos.push({ forma: pagamentos[i].forma, valor: pagamentos[i].valor })
         }
-        var total = carrinhoModel.totalCentavos
-        if (outros > total) return 0
-        var bruto = Math.max(0, dinheiro - (total - outros))
-        // Troco redondo configurável (F-068/M4): arredonda para cima
-        var multiplo = parseInt(configController.obterParametro("troco_redondo_centavos", "0")) || 0
-        if (multiplo > 0 && bruto > 0) return Math.ceil(bruto / multiplo) * multiplo
-        return bruto
+        return calculosController.calcularTroco(carrinhoModel.totalCentavos, JSON.stringify(pagos))
     }
 
     function fecharEEmitir() {
@@ -77,6 +68,7 @@ Kirigami.ScrollablePage {
         }
         erroMsg.visible = false
         processando = true
+        watchdogProcessando.restart()
         pdvController.fecharEEmitir(pagamentos)
     }
 
@@ -502,6 +494,7 @@ Kirigami.ScrollablePage {
 
         onOpened: {
             clientes = clientController.listarClientes()
+            clienteSelecionadoId = -1
         }
 
         onAccepted: {
@@ -511,8 +504,14 @@ Kirigami.ScrollablePage {
                 return
             }
             var cliente = clientes[clienteSelecionadoId]
+            if (!cliente) {
+                erroMsg.text = "Selecione um cliente PJ"
+                erroMsg.visible = true
+                return
+            }
             pdvController.definirCpf(cliente.cpf_cnpj)
             processando = true
+            watchdogProcessando.restart()
             pdvController.emitirNfe55(cliente.id, page.pagamentos)
             clienteNfeDialog.close()
         }

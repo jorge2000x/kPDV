@@ -11,7 +11,7 @@ Kirigami.Page {
     title: qsTr("Permissões")
 
     property var matriz: []
-    readonly property var papeis: ["admin", "caixa", "gerente", "garcom"]
+    readonly property var papeis: page.matriz.length > 0 ? Object.keys(page.matriz[0].papeis) : []
 
     function carregarMatriz() {
         matriz = configController.listarMatrizPermissoes()

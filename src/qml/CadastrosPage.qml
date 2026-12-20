@@ -16,8 +16,7 @@ Kirigami.Page {
     property string statusFiltro: "ativos"
 
     function formatarBRL(centavos) {
-        var v = (Number(centavos || 0) / 100).toFixed(2).replace(".", ",")
-        return "R$ " + v.replace(/\B(?=(\d{3})+(?!\d))/g, ".")
+        return calculosController.formatarBRL(centavos)
     }
 
     // "P=29,90; M=39,90" -> '{"P":2990,"M":3990}' para a grade de preço

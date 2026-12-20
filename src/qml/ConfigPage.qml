@@ -14,6 +14,25 @@ FormCard.FormCardPage {
         applicationWindow().showPassiveNotification(msg, "short")
     }
 
+    // Depois de salvar, os campos mostram o que ficou gravado (os bindings se desfazem ao digitar)
+    Connections {
+        target: configController
+        function onConfigAlterada() {
+            var c = configController.config
+            razaoField.text = c.razao_social || ""
+            fantasiaField.text = c.nome_fantasia || ""
+            cnpjField.text = c.cnpj || ""
+            ieField.text = c.inscricao_estadual || ""
+            municipioField.text = c.codigo_municipio_ibge || ""
+            ufField.text = c.uf || ""
+            cepField.text = c.cep || ""
+            logradouroField.text = c.logradouro || ""
+            numeroField.text = c.numero || ""
+            bairroField.text = c.bairro || ""
+            cscIdField.text = c.csc_id || ""
+        }
+    }
+
     // ─── Header: erros + banner de expiração do certificado (F-2) ───
     header: ColumnLayout {
         Kirigami.InlineMessage {

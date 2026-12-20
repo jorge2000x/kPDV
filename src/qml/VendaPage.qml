@@ -27,8 +27,7 @@ Kirigami.Page {
     }
 
     function formatarBRL(centavos) {
-        var v = (Number(centavos || 0) / 100).toFixed(2).replace(".", ",")
-        return "R$ " + v.replace(/\B(?=(\d{3})+(?!\d))/g, ".")
+        return calculosController.formatarBRL(centavos)
     }
 
     function focarBusca() {

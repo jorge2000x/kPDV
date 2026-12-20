@@ -23,9 +23,9 @@ Rectangle {
     implicitWidth: row.implicitWidth + Kirigami.Units.largeSpacing * 1.5
     implicitHeight: row.implicitHeight + Kirigami.Units.smallSpacing
     radius: height / 2
-    color: Kirigami.ColorUtils.tintWithAlpha(Kirigami.Theme.backgroundColor, fgColor, 0.16)
+    color: Qt.alpha(badge.fgColor, 0.16)
     border.width: 1
-    border.color: Kirigami.ColorUtils.tintWithAlpha(fgColor, "transparent", 0.5)
+    border.color: Qt.alpha(badge.fgColor, 0.5)
 
     RowLayout {
         id: row
