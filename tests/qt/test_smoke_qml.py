@@ -96,7 +96,8 @@ class TestSmokeQml:
 
         engine, avisos = contexto_qml
         problemas: dict[str, list[str]] = {}
-        for arq in sorted(QML_DIR.rglob("*.qml")):
+        # Só páginas de topo: componentes precisam dos dados do pai e rodam dentro delas
+        for arq in sorted(QML_DIR.glob("*.qml")):
             if arq.name == "Main.qml":
                 continue  # já testado acima
             avisos.clear()

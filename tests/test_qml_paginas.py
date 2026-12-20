@@ -75,7 +75,9 @@ except Exception as e:  # não derruba a fase 1
     execucao["__contexto__"] = [f"criar_contexto falhou: {e!r}"]
 
 if "__contexto__" not in execucao:
-    for arq in sorted(qml_dir.rglob("*.qml")):
+    # Só páginas de topo são executadas: componentes recebem dados do pai e,
+    # sozinhos, ficam com propriedades undefined. Eles rodam dentro das páginas.
+    for arq in sorted(qml_dir.glob("*.qml")):
         if compilacao.get(arq.name):
             continue  # página que nem compila já foi reportada
         mensagens.clear()
