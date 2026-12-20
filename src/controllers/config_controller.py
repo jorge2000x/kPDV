@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import sqlite3
 
 from PySide6.QtCore import Property, Signal, Slot
@@ -10,6 +11,7 @@ from PySide6.QtQml import QmlElement
 from src.db.repos import auditoria as auditoria_repo
 from src.db.repos import config_emitente as config_repo
 from src.db.repos import parametros as parametros_repo
+from src.domain import csc as csc_dominio
 from src.domain import seguranca as seg
 from src.domain.erros import RegraDeNegocioError
 from src.ui.viewmodels.base import BaseViewModel
@@ -119,13 +121,16 @@ class ConfigController(BaseViewModel):
             if len(ibge_dig) != 7:
                 raise RegraDeNegocioError("Código IBGE do município deve ter 7 dígitos")
 
-            cfg = config_repo.ConfigEmitente(
+            # Parte da config atual e troca só os campos editados aqui; os demais
+            # (NF-e, CSC, certificado, impressoras, município) continuam como estão.
+            cfg = dataclasses.replace(
+                atual,
                 razao_social=razao,
                 nome_fantasia=fantasia,
                 cnpj=cnpj,
                 inscricao_estadual=ie,
                 crt=crt,
-                uf=uf,
+                uf=uf.strip().upper(),
                 codigo_municipio_ibge=municipio,
                 logradouro=logradouro,
                 numero=numero,
@@ -134,18 +139,6 @@ class ConfigController(BaseViewModel):
                 ambiente=ambiente,
                 serie_nfce=serie,
             )
-            # Preserva campos que não são editados aqui
-            cfg.proximo_numero_nfce = atual.proximo_numero_nfce
-            cfg.csc_id = atual.csc_id
-            cfg.csc_token = atual.csc_token
-            cfg.caminho_certificado_a1 = atual.caminho_certificado_a1
-            cfg.senha_certificado_a1 = atual.senha_certificado_a1
-            cfg.impressora_caixa_tipo = atual.impressora_caixa_tipo
-            cfg.impressora_caixa_destino = atual.impressora_caixa_destino
-            cfg.impressora_cozinha_tipo = atual.impressora_cozinha_tipo
-            cfg.impressora_cozinha_destino = atual.impressora_cozinha_destino
-            cfg.impressora_bar_tipo = getattr(atual, "impressora_bar_tipo", "tcp")
-            cfg.impressora_bar_destino = getattr(atual, "impressora_bar_destino", None)
             config_repo.salvar(self._conn, cfg)
             self.carregar()
             self.sucesso.emit("Emitente salvo com sucesso")
@@ -161,10 +154,14 @@ class ConfigController(BaseViewModel):
             from src.services import segredos
 
             cfg = config_repo.obter(self._conn)
-            cfg.csc_id = csc_id
-            # Fase 2, passo 10: salva token no keyring/arquivo, marcador no banco
-            marcador = segredos.salvar_segredo_com_fallback("csc_token", csc_token)
-            cfg.csc_token = marcador
+            try:
+                gravar_token = csc_dominio.validar_csc(csc_id, csc_token, bool(cfg.csc_token))
+            except ValueError as e:
+                raise RegraDeNegocioError(str(e)) from e
+            cfg.csc_id = csc_id.strip()
+            if gravar_token:
+                # Fase 2, passo 10: token no keyring/arquivo, marcador no banco
+                cfg.csc_token = segredos.salvar_csc_token(csc_token.strip())
             config_repo.salvar(self._conn, cfg)
             self.carregar()
             self.sucesso.emit("CSC salvo")
@@ -181,9 +178,15 @@ class ConfigController(BaseViewModel):
             from src.services import segredos
 
             sufixo = "homolog" if ambiente == 2 else "prod"
-            parametros_repo.definir(self._conn, f"csc_id_{sufixo}", csc_id)
-            marcador = segredos.salvar_csc_token(csc_token)
-            parametros_repo.definir(self._conn, f"csc_token_{sufixo}", marcador)
+            tem_token = bool(parametros_repo.obter(self._conn, f"csc_token_{sufixo}"))
+            try:
+                gravar_token = csc_dominio.validar_csc(csc_id, csc_token, tem_token)
+            except ValueError as e:
+                raise RegraDeNegocioError(str(e)) from e
+            parametros_repo.definir(self._conn, f"csc_id_{sufixo}", csc_id.strip())
+            if gravar_token:
+                marcador = segredos.salvar_csc_token(csc_token.strip())
+                parametros_repo.definir(self._conn, f"csc_token_{sufixo}", marcador)
             self.sucesso.emit("CSC do ambiente salvo")
             self.configAlterada.emit()
         except RegraDeNegocioError as e:

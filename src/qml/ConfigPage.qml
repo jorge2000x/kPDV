@@ -68,12 +68,30 @@ FormCard.FormCardPage {
             text: configController.config.codigo_municipio_ibge
         }
         FormCard.FormTextFieldDelegate {
-            id: enderecoField
-            label: "Endereço"
-            text: {
-                var c = configController.config
-                return (c.logradouro || "") + ", " + (c.numero || "") + " - " + (c.bairro || "") + ", " + (c.cep || "")
-            }
+            id: ufField
+            label: "UF"
+            text: configController.config.uf || ""
+        }
+        FormCard.FormTextFieldDelegate {
+            id: cepField
+            label: "CEP (8 dígitos)"
+            text: configController.config.cep || ""
+            inputMethodHints: Qt.ImhDigitsOnly
+        }
+        FormCard.FormTextFieldDelegate {
+            id: logradouroField
+            label: "Logradouro"
+            text: configController.config.logradouro || ""
+        }
+        FormCard.FormTextFieldDelegate {
+            id: numeroField
+            label: "Número"
+            text: configController.config.numero || ""
+        }
+        FormCard.FormTextFieldDelegate {
+            id: bairroField
+            label: "Bairro"
+            text: configController.config.bairro || ""
         }
         FormCard.FormComboBoxDelegate {
             id: ambienteCombo
@@ -89,9 +107,9 @@ FormCard.FormCardPage {
             onClicked: {
                 configController.salvarEmitente(
                     razaoField.text, fantasiaField.text, cnpjField.text, ieField.text,
-                    crtCombo.currentIndex + 1, "PB", municipioField.text,
-                    "", "", "", "",
-                    ambienteCombo.currentIndex === 1 ? 1 : 2, 1
+                    crtCombo.currentIndex + 1, ufField.text, municipioField.text,
+                    logradouroField.text, numeroField.text, bairroField.text, cepField.text,
+                    ambienteCombo.currentIndex === 1 ? 1 : 2, parseInt(serieField.text) || 1
                 )
             }
         }
@@ -120,6 +138,7 @@ FormCard.FormCardPage {
             id: cscTokenField
             label: "CSC Token"
             text: ""
+            placeholderText: "Vazio mantém o token atual"
             echoMode: TextInput.Password
         }
 
