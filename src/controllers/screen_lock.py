@@ -29,9 +29,19 @@ class ScreenLock(BaseViewModel):
         self._timer.start()
         # Atividade real (teclado/toque/roda) reseta o timer via event filter
         # da aplicação — sem isso, o bloqueio dispararia mesmo em uso ativo.
-        app = QGuiApplication.instance()
-        if app is not None:
-            app.installEventFilter(self)
+        # O filtro fica no QGuiApplication, que sobrevive a este objeto. Por isso
+        # ``fechar()`` precisa remover o filtro: sem isso, o app chama um wrapper
+        # Python já coletado a cada evento (abort do shiboken ao criar QML).
+        self._app = QGuiApplication.instance()
+        if self._app is not None:
+            self._app.installEventFilter(self)
+
+    def fechar(self):
+        """Para o timer e remove o filtro de eventos da aplicação. Idempotente."""
+        self._timer.stop()
+        if self._app is not None:
+            self._app.removeEventFilter(self)
+            self._app = None
 
     def eventFilter(self, _obj, evento) -> bool:  # API Qt (nome camelCase)
         if evento.type() in (

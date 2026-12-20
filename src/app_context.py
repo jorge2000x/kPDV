@@ -245,6 +245,9 @@ class AppContext:
         }
 
     def close(self):
+        # Remove o filtro global do ScreenLock antes de soltar a referência.
+        if self.screen_lock is not None:
+            self.screen_lock.fechar()
         if self.conn:
             self.conn.close()
 
