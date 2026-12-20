@@ -376,11 +376,13 @@ class ConfigController(BaseViewModel):
             shutil.copy2(arquivo, tmp_path)
             if not backup_service.verificar_integridade(tmp_path):
                 tmp_path.unlink(missing_ok=True)
-                raise RegraDeNegocioError("Backup temporário corrompido — integridad falhou")
+                raise RegraDeNegocioError("Backup temporário corrompido — integridade falhou")
             # Troca atômica
             os.replace(tmp_path, db_atual)
-            self.sucesso.emit(f"Backup restaurado de {arquivo} (snapshot: {snapshot_path.name})")
-            self.carregar()
+            # A conexão aberta ainda aponta para o arquivo antigo: só vale após reiniciar.
+            self.sucesso.emit(
+                f"Backup restaurado de {arquivo} (snapshot: {snapshot_path.name}). Reinicie o kPDV antes de continuar."
+            )
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
         except Exception as e:

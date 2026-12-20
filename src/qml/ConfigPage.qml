@@ -429,15 +429,12 @@ FormCard.FormCardPage {
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         preferredWidth: Kirigami.Units.gridUnit * 18
 
-        onAccepted: {
-            if (confirmField.text === "RESTAURAR") {
-                configController.restaurarBackup(caminho, confirmField.text)
-                confirmField.text = ""
-            } else {
-                erroMsg.text = "Digite 'RESTAURAR' para confirmar"
-                erroMsg.visible = true
-            }
-        }
+        // OK só habilita com a palavra exata; antes, a palavra errada fechava o
+        // diálogo e a mensagem de erro ficava escondida atrás dele.
+        onOpened: confirmField.text = ""
+        Component.onCompleted: standardButton(Kirigami.Dialog.Ok).enabled = Qt.binding(function() { return confirmField.text === "RESTAURAR" })
+
+        onAccepted: configController.restaurarBackup(caminho, confirmField.text)
 
         ColumnLayout {
             QQC2.Label {
