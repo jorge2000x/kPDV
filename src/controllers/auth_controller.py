@@ -11,7 +11,6 @@ from PySide6.QtQml import QmlElement
 
 from src.db.repos import usuarios as usuarios_repo
 from src.domain import seguranca as seg
-from src.domain.erros import RegraDeNegocioError
 from src.ui.viewmodels.base import BaseViewModel
 
 QML_IMPORT_NAME = "KPdv"
@@ -78,8 +77,8 @@ class AuthController(BaseViewModel):
         if not pin or not pin.isdigit() or not (4 <= len(pin) <= 6):
             self.erro.emit("PIN deve ter 4–6 dígitos")
             return
-        # PIN pessoal por usuário; fallback legado: usuário compartilhado "pin".
-        user = usuarios_repo.autenticar_pin(self._conn, pin) or usuarios_repo.autenticar(self._conn, "pin", pin)
+        # PIN pessoal por usuário (sem usuário compartilhado legado)
+        user = usuarios_repo.autenticar_pin(self._conn, pin)
         if user is None:
             tent.registrar_falha(agora)
             self._tentativas[chave] = tent
@@ -96,18 +95,6 @@ class AuthController(BaseViewModel):
         self._usuario_atual = None
         self.usuarioAlterado.emit()
 
-    @Slot(str, result=bool)
-    def exigir(self, acao: str) -> bool:
-        """Verifica permissão do usuário atual para a ação."""
-        if self._usuario_atual is None:
-            self.erro.emit("Usuário não autenticado")
-            return False
-        try:
-            seg.exigir_papel(acao, self._usuario_atual.papel, self._conn)
-            return True
-        except RegraDeNegocioError as e:
-            self.erro.emit(str(e))
-            return False
 
     # ---------- Properties ----------
 

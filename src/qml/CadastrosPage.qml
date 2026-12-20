@@ -8,11 +8,13 @@ import "components"
 
 Kirigami.Page {
     id: page
-    title: "Cadastros"
+    title: qsTr("Cadastros")
 
     property var categorias: []
     property var adicionais: []
     property var clientes: []
+    property var grupos: []
+    property var gruposCombo: []
     property string statusFiltro: "ativos"
 
     function formatarBRL(centavos) {
@@ -58,10 +60,11 @@ Kirigami.Page {
     function moverCategoria(idx, delta) {
         var j = idx + delta
         if (j < 0 || j >= categorias.length) return
-        var a = categorias[idx]
-        var b = categorias[j]
-        cadastrosController.atualizarCategoria(a.id, a.nome, a.setor, j)
-        cadastrosController.atualizarCategoria(b.id, b.nome, b.setor, idx)
+        var ids = categorias.map(function(c) { return c.id })
+        var tmp = ids[idx]
+        ids[idx] = ids[j]
+        ids[j] = tmp
+        cadastrosController.reordenarCategorias(ids)
         carregarCategorias()
     }
 
@@ -77,16 +80,22 @@ Kirigami.Page {
         clientes = clientController.listarClientes()
     }
 
+    function carregarGrupos() {
+        grupos = cadastrosController.listarGruposModificadores()
+        gruposCombo = [{ "id": -1, "nome": qsTr("Nenhum grupo") }].concat(grupos)
+    }
+
     Component.onCompleted: {
         carregarCategorias()
         carregarAdicionais()
         carregarClientes()
+        carregarGrupos()
     }
 
     // ─── Actions no header ───
     actions: [
         Kirigami.Action {
-            text: "Novo produto"
+            text: qsTr("Novo produto")
             icon.name: "list-add"
             onTriggered: {
                 produtoDialog.categorias = page.categorias
@@ -95,7 +104,7 @@ Kirigami.Page {
             }
         },
         Kirigami.Action {
-            text: "Nova categoria"
+            text: qsTr("Nova categoria")
             icon.name: "list-add"
             onTriggered: {
                 categoriaDialog.categoriaId = -1
@@ -106,7 +115,7 @@ Kirigami.Page {
             }
         },
         Kirigami.Action {
-            text: "Novo adicional"
+            text: qsTr("Novo adicional")
             icon.name: "list-add"
             onTriggered: {
                 adicionalDialog.adicionalId = -1
@@ -117,7 +126,7 @@ Kirigami.Page {
             }
         },
         Kirigami.Action {
-            text: "Novo cliente"
+            text: qsTr("Novo cliente")
             icon.name: "list-add"
             onTriggered: clienteDialog.open()
         }
@@ -144,6 +153,7 @@ Kirigami.Page {
             QQC2.TabButton { text: "Categorias" }
             QQC2.TabButton { text: "Adicionais" }
             QQC2.TabButton { text: "Clientes" }
+            QQC2.TabButton { text: qsTr("Modificadores") }
         }
 
         StackLayout {
@@ -157,7 +167,7 @@ Kirigami.Page {
                     Layout.fillWidth: true
                     Kirigami.SearchField {
                         Layout.fillWidth: true
-                        placeholderText: "Buscar produto..."
+                        placeholderText: qsTr("Buscar produto...")
                         onTextChanged: produtosModel.busca = text
                     }
                     QQC2.ComboBox {
@@ -221,7 +231,7 @@ Kirigami.Page {
                                             Layout.preferredHeight: Kirigami.Units.iconSizes.small
                                         }
                                         QQC2.Label {
-                                            text: "NCM"
+                                            text: qsTr("NCM")
                                             color: Kirigami.Theme.warningTextColor
                                             font: Kirigami.Theme.smallFont
                                         }
@@ -230,9 +240,26 @@ Kirigami.Page {
                             }
                             RowLayout {
                                 QQC2.ToolButton {
+                                    icon.name: "configure"
+                                    text: qsTr("Grupos do produto");
+                                    display: QQC2.AbstractButton.IconOnly
+                                    QQC2.ToolTip.text: qsTr("Grupos de modificadores do produto")
+                                    Accessible.name: qsTr("Grupos de modificadores do produto")
+                                    onClicked: {
+                                        gruposProdutoDialog.produtoIdAlvo = model.produtoId
+                                        gruposProdutoDialog.produtoNome = model.nome
+                                        gruposProdutoDialog.gruposVinculados =
+                                            cadastrosController.listarGruposDoProduto(model.produtoId)
+                                                .map(function(g) { return g.grupoId })
+                                        gruposProdutoDialog.open()
+                                    }
+                                }
+                                QQC2.ToolButton {
                                     icon.name: "edit"
+                                    text: qsTr("Editar");
+                                    display: QQC2.AbstractButton.IconOnly
                                     QQC2.ToolTip.text: "Editar"
-                                    Accessible.name: "Editar produto"
+                                    Accessible.name: qsTr("Editar produto")
                                     onClicked: {
                                         produtoDialog.categorias = page.categorias
                                         produtoDialog.carregarProduto({
@@ -302,22 +329,28 @@ Kirigami.Page {
                             }
                             QQC2.ToolButton {
                                 icon.name: "go-up"
+                                text: qsTr("Mover acima");
+                                display: QQC2.AbstractButton.IconOnly
                                 QQC2.ToolTip.text: "Mover acima"
-                                Accessible.name: "Mover categoria acima"
+                                Accessible.name: qsTr("Mover categoria acima")
                                 enabled: index > 0
                                 onClicked: page.moverCategoria(index, -1)
                             }
                             QQC2.ToolButton {
                                 icon.name: "go-down"
+                                text: qsTr("Mover abaixo");
+                                display: QQC2.AbstractButton.IconOnly
                                 QQC2.ToolTip.text: "Mover abaixo"
-                                Accessible.name: "Mover categoria abaixo"
+                                Accessible.name: qsTr("Mover categoria abaixo")
                                 enabled: index < page.categorias.length - 1
                                 onClicked: page.moverCategoria(index, 1)
                             }
                             QQC2.ToolButton {
                                 icon.name: "edit"
+                                text: qsTr("Editar");
+                                display: QQC2.AbstractButton.IconOnly
                                 QQC2.ToolTip.text: "Editar"
-                                Accessible.name: "Editar item"
+                                Accessible.name: qsTr("Editar item")
                                 onClicked: {
                                     categoriaDialog.categoriaId = modelData.id
                                     categoriaDialog.nomeField.text = modelData.nome
@@ -328,8 +361,10 @@ Kirigami.Page {
                             }
                             QQC2.ToolButton {
                                 icon.name: "edit-delete"
+                                text: qsTr("Excluir");
+                                display: QQC2.AbstractButton.IconOnly
                                 QQC2.ToolTip.text: "Excluir"
-                                Accessible.name: "Excluir categoria"
+                                Accessible.name: qsTr("Excluir categoria")
                                 onClicked: {
                                     var cid = modelData.id
                                     page.pedirConfirmacao("Excluir a categoria \"" + modelData.nome + "\"?", function() {
@@ -363,10 +398,28 @@ Kirigami.Page {
                                     color: Kirigami.Theme.disabledTextColor
                                 }
                             }
+                            QQC2.ComboBox {
+                                Layout.preferredWidth: Kirigami.Units.gridUnit * 9
+                                model: page.gruposCombo
+                                textRole: "nome"
+                                currentIndex: {
+                                    var gid = modelData.grupoId || 0
+                                    for (var i = 0; i < page.gruposCombo.length; i++)
+                                        if (page.gruposCombo[i].id === gid) return i
+                                    return 0
+                                }
+                                onActivated: {
+                                    cadastrosController.atribuirAdicionalGrupo(
+                                        modelData.id, page.gruposCombo[currentIndex].id)
+                                    page.carregarAdicionais()
+                                }
+                            }
                             QQC2.ToolButton {
                                 icon.name: "edit"
+                                text: qsTr("Editar");
+                                display: QQC2.AbstractButton.IconOnly
                                 QQC2.ToolTip.text: "Editar"
-                                Accessible.name: "Editar item"
+                                Accessible.name: qsTr("Editar item")
                                 onClicked: {
                                     adicionalDialog.adicionalId = modelData.id
                                     adicionalDialog.nomeField.text = modelData.nome
@@ -377,8 +430,10 @@ Kirigami.Page {
                             }
                             QQC2.ToolButton {
                                 icon.name: "edit-delete"
+                                text: qsTr("Desativar");
+                                display: QQC2.AbstractButton.IconOnly
                                 QQC2.ToolTip.text: "Desativar"
-                                Accessible.name: "Desativar adicional"
+                                Accessible.name: qsTr("Desativar adicional")
                                 onClicked: {
                                     var aid = modelData.id
                                     page.pedirConfirmacao("Desativar o adicional \"" + modelData.nome + "\"?", function() {
@@ -398,7 +453,7 @@ Kirigami.Page {
                     Layout.fillWidth: true
                     Kirigami.SearchField {
                         Layout.fillWidth: true
-                        placeholderText: "Buscar cliente por nome, CPF/CNPJ..."
+                        placeholderText: qsTr("Buscar cliente por nome, CPF/CNPJ...")
                         onTextChanged: {
                             if (text.length >= 3) {
                                 page.clientes = clientController.buscarClientesPorNome(text)
@@ -429,8 +484,10 @@ Kirigami.Page {
                             }
                             QQC2.ToolButton {
                                 icon.name: "edit-delete"
+                                text: qsTr("Remover");
+                                display: QQC2.AbstractButton.IconOnly
                                 QQC2.ToolTip.text: "Remover"
-                                Accessible.name: "Remover cliente"
+                                Accessible.name: qsTr("Remover cliente")
                                 onClicked: {
                                     var clid = modelData.id
                                     page.pedirConfirmacao("Remover o cliente \"" + modelData.nome + "\"?", function() {
@@ -442,6 +499,114 @@ Kirigami.Page {
                         }
                     }
                 }
+            }
+
+            // ─── Aba Modificadores (grupos min/max/free) ───
+            ColumnLayout {
+                RowLayout {
+                    Layout.fillWidth: true
+                    QQC2.Button {
+                        text: qsTr("Novo grupo")
+                        icon.name: "list-add"
+                        onClicked: grupoDialog.open()
+                    }
+                    QQC2.Button {
+                        text: qsTr("Atualizar")
+                        icon.name: "view-refresh"
+                        onClicked: page.carregarGrupos()
+                    }
+                }
+                ListView {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    model: page.grupos
+                    clip: true
+                    QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
+                    delegate: Kirigami.Card {
+                        width: ListView.view.width
+                        contentItem: RowLayout {
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                QQC2.Label { text: modelData.nome; font.bold: true }
+                                QQC2.Label {
+                                    text: qsTr("min ") + modelData.minSelect + " · " + qsTr("máx ") + modelData.maxSelect + " · " + qsTr("grátis ") + modelData.freeQty
+                                    font: Kirigami.Theme.smallFont
+                                    color: Kirigami.Theme.disabledTextColor
+                                }
+                            }
+                        }
+                    }
+                }
+                Kirigami.PlaceholderMessage {
+                    visible: page.grupos.length === 0
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    icon.name: "edit-group"
+                    text: qsTr("Nenhum grupo de modificadores")
+                    explanation: qsTr("Crie grupos como 'Ponto da carne' (obrigatório) e vincule aos produtos")
+                }
+            }
+        }
+    }
+
+    Kirigami.Dialog {
+        id: grupoDialog
+        title: qsTr("Novo grupo de modificadores")
+        standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+        preferredWidth: Kirigami.Units.gridUnit * 16
+        modal: true
+        onOpened: {
+            grupoNomeField.text = ""
+            grupoMinSpin.value = 0
+            grupoMaxSpin.value = 1
+            grupoFreeSpin.value = 0
+        }
+        onAccepted: {
+            cadastrosController.criarGrupoModificador(
+                grupoNomeField.text, grupoMinSpin.value, grupoMaxSpin.value, grupoFreeSpin.value)
+            page.carregarGrupos()
+            page.carregarAdicionais()
+        }
+        ColumnLayout {
+            QQC2.TextField { id: grupoNomeField; placeholderText: qsTr("Nome do grupo"); Layout.fillWidth: true }
+            QQC2.Label { text: qsTr("Mínimo de opções:") }
+            QQC2.SpinBox { id: grupoMinSpin; from: 0; to: 50; value: 0 }
+            QQC2.Label { text: qsTr("Máximo de opções:") }
+            QQC2.SpinBox { id: grupoMaxSpin; from: 1; to: 50; value: 1 }
+            QQC2.Label { text: qsTr("Grátis por item:") }
+            QQC2.SpinBox { id: grupoFreeSpin; from: 0; to: 50; value: 0 }
+        }
+    }
+
+    Kirigami.Dialog {
+        id: gruposProdutoDialog
+        property int produtoIdAlvo: -1
+        property string produtoNome: ""
+        property var gruposVinculados: []
+        title: qsTr("Grupos do produto")
+        standardButtons: Kirigami.Dialog.Close
+        preferredWidth: Kirigami.Units.gridUnit * 18
+        modal: true
+        ColumnLayout {
+            QQC2.Label { text: produtoNome; font.bold: true }
+            Repeater {
+                model: page.grupos
+                QQC2.CheckBox {
+                    text: modelData.nome
+                    checked: gruposProdutoDialog.gruposVinculados.indexOf(modelData.id) >= 0
+                    onToggled: {
+                        if (checked)
+                            cadastrosController.vincularGrupoProduto(gruposProdutoDialog.produtoIdAlvo, modelData.id, index)
+                        else
+                            cadastrosController.desvincularGrupoProduto(gruposProdutoDialog.produtoIdAlvo, modelData.id)
+                    }
+                }
+            }
+            Kirigami.PlaceholderMessage {
+                visible: page.grupos.length === 0
+                Layout.fillWidth: true
+                icon.name: "edit-group"
+                text: qsTr("Nenhum grupo cadastrado")
             }
         }
     }
@@ -558,7 +723,7 @@ Kirigami.Page {
     // ─── Diálogo de cliente ───
     Kirigami.Dialog {
         id: clienteDialog
-        title: "Novo cliente"
+        title: qsTr("Novo cliente")
         // Zera os campos a cada abertura: sem isso o cliente anterior vira duplicata
         onOpened: {
             tipoCombo.currentIndex = 0
@@ -624,7 +789,7 @@ Kirigami.Page {
 
     Kirigami.PromptDialog {
         id: confirmarDialog
-        title: "Confirmar"
+        title: qsTr("Confirmar")
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         property var acao: null
         onAccepted: { if (acao) acao(); acao = null }

@@ -56,18 +56,20 @@ class UsuariosController(BaseViewModel):
             {"usuarioId": u.id, "nome": u.nome, "login": u.login, "papel": u.papel, "ativo": u.ativo} for u in users
         ]
 
-    @Slot(str, str, str, str)
-    def criarUsuario(self, nome: str, login: str, senha: str, papel: str):
+    @Slot(str, str, str, str, str)
+    def criarUsuario(self, nome: str, login: str, senha: str, papel: str, pin: str = ""):
         if self._conn is None:
             return
         try:
             self._exigir_admin("criar usuários")
             if len(senha) < 8:
                 raise RegraDeNegocioError("senha deve ter pelo menos 8 caracteres")
-            usuarios_repo.criar(self._conn, nome, login, senha, papel)
+            novo_id = usuarios_repo.criar(self._conn, nome, login, senha, papel)
+            if pin:
+                usuarios_repo.definir_pin(self._conn, novo_id, pin)
             self.sucesso.emit(f"Usuário '{nome}' criado")
             self.usuariosAlterados.emit()
-        except RegraDeNegocioError as e:
+        except (RegraDeNegocioError, ValidationError, ResourceNotFoundError) as e:
             self.erro.emit(str(e))
 
     @Slot(int, str, str)

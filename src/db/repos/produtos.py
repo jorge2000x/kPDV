@@ -322,6 +322,7 @@ class Adicional:
     nome: str
     preco_centavos: int
     ativo: bool
+    grupo_id: int | None = None
 
 
 def criar_adicional(
@@ -366,6 +367,7 @@ def listar_adicionais(conn: sqlite3.Connection, categoria_id: int | None = None)
             nome=r["nome"],
             preco_centavos=r["preco_centavos"],
             ativo=bool(r["ativo"]),
+            grupo_id=r["grupo_id"],
         )
         for r in rows
     ]
@@ -542,6 +544,48 @@ def atribuir_adicional_grupo(conn: sqlite3.Connection, adicional_id: int, grupo_
             ).fetchall()
             for r in produtos:
                 _validar_regra_obrigatorios(conn, r["produto_id"])
+
+
+def desvincular_grupo_produto(conn: sqlite3.Connection, produto_id: int, grupo_id: int) -> None:
+    with transaction(conn):
+        conn.execute(
+            "DELETE FROM produto_grupos_modificadores WHERE produto_id = ? AND grupo_id = ?",
+            (produto_id, grupo_id),
+        )
+
+
+def listar_adicionais_do_produto(conn: sqlite3.Connection, produto_id: int) -> list[Adicional]:
+    """Adicionais ofertáveis do produto: os dos seus grupos + categoria/globais.
+
+    Sem grupos vinculados, comportamento antigo (categoria + globais).
+    Adicionais de categoria já agrupados num grupo não vinculado não entram
+    (não foram ofertados para este produto). Dedup por id, grupos primeiro.
+    """
+    produto = obter_produto(conn, produto_id)
+    grupos = listar_grupos_do_produto(conn, produto_id)
+    da_categoria = listar_adicionais(conn, produto.categoria_id)
+    if not grupos:
+        return da_categoria
+    rows = conn.execute(
+        """SELECT a.* FROM adicionais a
+           JOIN produto_grupos_modificadores pg ON pg.grupo_id = a.grupo_id
+           WHERE pg.produto_id = ? AND a.ativo = 1 ORDER BY pg.ordem, a.nome""",
+        (produto_id,),
+    ).fetchall()
+    resultado: list[Adicional] = []
+    vistos: set[int] = set()
+    for r in rows:
+        resultado.append(
+            Adicional(id=r["id"], categoria_id=r["categoria_id"], nome=r["nome"],
+                      preco_centavos=r["preco_centavos"], ativo=bool(r["ativo"]),
+                      grupo_id=r["grupo_id"])
+        )
+        vistos.add(r["id"])
+    for adv in da_categoria:
+        if adv.grupo_id is None and adv.id not in vistos:
+            resultado.append(adv)
+            vistos.add(adv.id)
+    return resultado
 
 
 def listar_grupos_do_produto(conn: sqlite3.Connection, produto_id: int) -> list[dict]:

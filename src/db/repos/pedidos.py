@@ -58,6 +58,7 @@ class Pedido:
     rolha_centavos: int = 0
     taxa_entrega_centavos: int = 0
     pessoas_qtd: int = 1
+    cliente_id: int | None = None
 
 
 def abrir_pedido(
@@ -108,6 +109,23 @@ def abrir_pedido(
         if mesa_id is not None:
             mesas_repo.atualizar_status(conn, mesa_id, "ocupada")
     return id_inserido(cur)
+
+
+def listar_pedidos_abertos(conn: sqlite3.Connection) -> list[dict]:
+    """Pedidos abertos (destinos p/ mover item), leves, sem carregar itens."""
+    rows = conn.execute(
+        """SELECT p.id, p.tipo, p.ticket, p.total_centavos, p.estado, m.numero AS mesa_numero
+           FROM pedidos p LEFT JOIN mesas m ON m.id = p.mesa_id
+           WHERE p.status = 'aberto' ORDER BY p.mesa_id, p.id"""
+    ).fetchall()
+    return [
+        {
+            "id": r["id"], "tipo": r["tipo"], "ticket": r["ticket"] or "",
+            "totalCentavos": r["total_centavos"], "estado": r["estado"] or "aberto",
+            "mesaNumero": r["mesa_numero"],
+        }
+        for r in rows
+    ]
 
 
 def listar_comandas_da_mesa(conn: sqlite3.Connection, mesa_id: int) -> list[Pedido]:
@@ -224,17 +242,80 @@ def _coletar_itens_calc(conn: sqlite3.Connection, pedido_id: int) -> list[ItemCa
     ).fetchall()
     for r in rows:
         advs = conn.execute(
-            "SELECT preco_centavos FROM itens_pedido_adicionais WHERE item_id = ?", (r["id"],)
+            """SELECT ia.preco_centavos, a.grupo_id FROM itens_pedido_adicionais ia
+               LEFT JOIN adicionais a ON a.id = ia.adicional_id
+               WHERE ia.item_id = ? ORDER BY ia.id""",
+            (r["id"],),
         ).fetchall()
+        # free_qty do grupo: os mais baratos do grupo saem de graça (determinístico,
+        # independente da ordem em que foram marcados)
+        precos = [a["preco_centavos"] for a in advs]
+        por_grupo: dict[int, list[int]] = {}
+        for i, a in enumerate(advs):
+            if a["grupo_id"] is not None:
+                por_grupo.setdefault(a["grupo_id"], []).append(i)
+        for gid, idxs in por_grupo.items():
+            grow = conn.execute(
+                "SELECT free_qty FROM grupos_modificadores WHERE id = ?", (gid,)
+            ).fetchone()
+            livres = int(grow["free_qty"]) if grow else 0
+            for i in sorted(idxs, key=lambda j: advs[j]["preco_centavos"])[:livres]:
+                precos[i] = 0
         itens.append(
             ItemCalc(
                 qtd=Decimal(str(r["quantidade"])),
                 preco_unit=r["preco_unitario_centavos"],
                 desconto=r["desconto_centavos"],
-                adicionais=tuple(a["preco_centavos"] for a in advs),
+                adicionais=tuple(precos),
             )
         )
     return itens
+
+
+def validar_min_max_grupos(conn: sqlite3.Connection, item_ids: list[int]) -> None:
+    """Valida min/max dos grupos de modificadores de cada item (envio à cozinha)."""
+    from src.db.repos import produtos as produtos_repo
+
+    if not item_ids:
+        return
+    rows = conn.execute(
+        f"SELECT id, produto_id FROM itens_pedido WHERE id IN ({', '.join('?' for _ in item_ids)})",  # noqa: S608 — só placeholders, valores vão parametrizados
+        item_ids,
+    ).fetchall()
+    for r in rows:
+        grupos = produtos_repo.listar_grupos_do_produto(conn, r["produto_id"])
+        if not grupos:
+            continue
+        contagens = {
+            c["grupo_id"]: c["n"]
+            for c in conn.execute(
+                """SELECT a.grupo_id AS grupo_id, COUNT(*) AS n
+                   FROM itens_pedido_adicionais ia JOIN adicionais a ON a.id = ia.adicional_id
+                   WHERE ia.item_id = ? AND a.grupo_id IS NOT NULL GROUP BY a.grupo_id""",
+                (r["id"],),
+            ).fetchall()
+        }
+        for g in grupos:
+            n = contagens.get(g["grupoId"], 0)
+            if n < g["minSelect"]:
+                raise RegraDeNegocioError(
+                    f"selecione ao menos {g['minSelect']} opção(ões) do grupo '{g['nome']}'"
+                )
+            if n > g["maxSelect"]:
+                raise RegraDeNegocioError(
+                    f"máximo de {g['maxSelect']} opção(ões) no grupo '{g['nome']}'"
+                )
+
+
+def _validar_grupos_do_pedido(conn: sqlite3.Connection, pedido_id: int) -> None:
+    """Min/max dos grupos para todos os itens ativos do pedido (fechamento)."""
+    ids = [
+        r["id"]
+        for r in conn.execute(
+            "SELECT id FROM itens_pedido WHERE pedido_id = ? AND cancelado_em IS NULL", (pedido_id,)
+        ).fetchall()
+    ]
+    validar_min_max_grupos(conn, ids)
 
 
 def recalcular(
@@ -342,8 +423,19 @@ def marcar_itens_impressos(
                 conn.execute("UPDATE itens_pedido SET impresso_cozinha = 1 WHERE id = ?", (iid,))
 
 
+def _criar_rascunho_fiscal(conn: sqlite3.Connection, pedido_id: int) -> None:
+    """Reserva o número e cria a NFC-e rascunho na MESMA transação do fechamento (§11.4)."""
+    from src.db.repos import config_emitente as config_repo
+    from src.db.repos import notas as notas_repo
+
+    cfg = config_repo.obter(conn)
+    serie, numero = config_repo.reservar_proximo_numero_nfce(conn)
+    notas_repo.criar_pendente(conn, pedido_id, serie, numero, cfg.ambiente)
+
+
 def fechar_pedido(
-    conn: sqlite3.Connection, pedido_id: int, pagamentos: list[pgto.Pagamento]
+    conn: sqlite3.Connection, pedido_id: int, pagamentos: list[pgto.Pagamento],
+    criar_documento_fiscal: bool = False,
 ) -> pgto.ResultadoPagamento:
     """Fecha o pedido em UMA transação atômica: valida, grava pagamentos (troco único),
     status=fechado, mesa=livre."""
@@ -357,6 +449,7 @@ def fechar_pedido(
         total = pedido["total_centavos"]
         if total <= 0:
             raise RegraDeNegocioError("Pedido sem itens ou total zerado")
+        _validar_grupos_do_pedido(conn, pedido_id)
 
         # Pagamentos parciais já registrados (pagar_parcial) abatem o devido —
         # sem isto, fechar pelo fluxo completo cobraria em dobro.
@@ -379,10 +472,11 @@ def fechar_pedido(
             (i for i, p in enumerate(pagamentos) if p.forma == "dinheiro"),
             default=-1,
         )
+        ultimo_pagamento_id = 0
         for i, p in enumerate(pagamentos):
             troco_deste = resultado.troco if i == ultimo_idx_dinheiro else 0
             ajuste_deste = resultado.troco_ajuste if i == ultimo_idx_dinheiro else 0
-            conn.execute(
+            cursor = conn.execute(
                 """INSERT INTO pagamentos
                    (pedido_id, forma, codigo_tpag, valor_centavos, troco_centavos,
                     bandeira, codigo_autorizacao, parcelas, contactless, status,
@@ -401,6 +495,12 @@ def fechar_pedido(
                     ajuste_deste,
                 ),
             )
+            assert cursor.lastrowid is not None
+            ultimo_pagamento_id = cursor.lastrowid
+        # Divisão persistida: fechamento quita todas as parcelas pendentes
+        _liquidar_parcelas_divisao(
+            conn, pedido_id, ultimo_pagamento_id, sum(p.valor for p in pagamentos), quitado=True
+        )
 
         conn.execute(
             """UPDATE pedidos SET status = 'fechado', estado = 'fechado',
@@ -410,6 +510,8 @@ def fechar_pedido(
         )
         if pedido["mesa_id"] is not None:
             mesas_repo.atualizar_status(conn, pedido["mesa_id"], "livre")
+        if criar_documento_fiscal:
+            _criar_rascunho_fiscal(conn, pedido_id)
     # Baixa automática de estoque FORA da transação (Fase 4)
     try:
         from src.db.repos import estoque_repo
@@ -500,6 +602,7 @@ def _row_para_pedido(conn: sqlite3.Connection, row: sqlite3.Row) -> Pedido:
         rolha_centavos=row["rolha_centavos"] or 0 if "rolha_centavos" in chaves else 0,
         taxa_entrega_centavos=(row["taxa_entrega_centavos"] or 0 if "taxa_entrega_centavos" in chaves else 0),
         pessoas_qtd=row["pessoas_qtd"] or 1 if "pessoas_qtd" in chaves else 1,
+        cliente_id=row["cliente_id"] if "cliente_id" in chaves else None,
     )
 
 
@@ -792,6 +895,26 @@ def marcar_parcela_paga(conn: sqlite3.Connection, divisao_id: int, pagamento_id:
         )
 
 
+def _liquidar_parcelas_divisao(
+    conn: sqlite3.Connection, pedido_id: int, pagamento_id: int, valor_pagamento: int, quitado: bool
+) -> None:
+    """Baixa parcelas persistidas de divisão de conta com este pagamento.
+
+    Sem divisão persistida, não faz nada. Com pedido quitado, baixa todas as
+    pendentes (cobre o troco, em que o valor entregue excede a última parcela).
+    """
+    rows = conn.execute(
+        "SELECT id, valor_centavos FROM conta_divisoes WHERE pedido_id = ? AND status = 'pendente'"
+        " ORDER BY numero_parcela",
+        (pedido_id,),
+    ).fetchall()
+    restante = valor_pagamento
+    for r in rows:
+        if quitado or restante >= r["valor_centavos"]:
+            marcar_parcela_paga(conn, r["id"], pagamento_id)
+            restante -= r["valor_centavos"]
+
+
 # ---------- Máquina de estados, pré-conta e pagamento parcial (M2/V-1, V-4) ----------
 
 
@@ -892,7 +1015,10 @@ def _sincronizar_estado_producao(conn: sqlite3.Connection, pedido_id: int) -> No
 
 
 def solicitar_pre_conta(conn: sqlite3.Connection, pedido_id: int, usuario_id: int | None = None) -> None:
-    """entregue -> pre_conta (V-4). Transição inválida levanta InvalidTransition."""
+    """estado ativo -> pre_conta (V-4; any estado ativo, ver order_state).
+
+    Transição inválida levanta InvalidTransitionError.
+    """
     atual = _estado_atual(conn, pedido_id)
     order_state.validar_transicao(atual, order_state.StatusPedido.PRE_CONTA)
     with transaction(conn):
@@ -907,10 +1033,13 @@ def voltar_pre_conta(conn: sqlite3.Connection, pedido_id: int, usuario_id: int |
     with transaction(conn):
         conn.execute("UPDATE pedidos SET estado = 'aberto' WHERE id = ?", (pedido_id,))
         _auditar(conn, usuario_id, "voltar_pre_conta", f"pedido={pedido_id}")
+    # Restaura parcial_enviado/aguardando conforme os itens já enviados
+    sincronizar_estado_envio(conn, pedido_id)
 
 
 def pagar_parcial(
-    conn: sqlite3.Connection, pedido_id: int, pagamento: pgto.Pagamento, usuario_id: int | None = None
+    conn: sqlite3.Connection, pedido_id: int, pagamento: pgto.Pagamento,
+    usuario_id: int | None = None, criar_documento_fiscal: bool = False,
 ) -> dict:
     """Registra um pagamento parcial (ou final) do fechamento dividido (V-4).
 
@@ -938,13 +1067,14 @@ def pagar_parcial(
         validacao = pgto.validar([pagamento], restante)
         if validacao.erros:
             raise RegraDeNegocioError("; ".join(validacao.erros))
+        _validar_grupos_do_pedido(conn, pedido_id)
         quitado = validacao.restante == 0
         troco = validacao.troco if quitado else 0
         ajuste = 0
         if quitado and troco > 0:
             multiplo = parametros_repo.obter_int(conn, "troco_redondo_centavos", 0)
             troco, ajuste = pgto.aplicar_troco_redondo(troco, multiplo)
-        conn.execute(
+        cursor = conn.execute(
             """INSERT INTO pagamentos
                (pedido_id, forma, codigo_tpag, valor_centavos, troco_centavos,
                 bandeira, codigo_autorizacao, parcelas, contactless, status,
@@ -963,6 +1093,8 @@ def pagar_parcial(
                 ajuste,
             ),
         )
+        assert cursor.lastrowid is not None
+        _liquidar_parcelas_divisao(conn, pedido_id, cursor.lastrowid, pagamento.valor, quitado)
         if quitado:
             destino = order_state.StatusPedido.FECHADO
             order_state.validar_transicao(estado, destino)
@@ -974,6 +1106,8 @@ def pagar_parcial(
             )
             if pedido["mesa_id"] is not None:
                 mesas_repo.atualizar_status(conn, pedido["mesa_id"], "livre")
+            if criar_documento_fiscal:
+                _criar_rascunho_fiscal(conn, pedido_id)
             _auditar(conn, usuario_id, "pagamento_final", f"pedido={pedido_id}")
         else:
             destino = order_state.StatusPedido.PARCIALMENTE_PAGO
@@ -1062,6 +1196,11 @@ def cancelar_pagamento(
     pedido_id = row["pedido_id"]
     with transaction(conn):
         conn.execute("UPDATE pagamentos SET status = 'cancelled' WHERE id = ?", (pagamento_id,))
+        # Parcelas de divisão baixadas por este pagamento voltam a pendentes
+        conn.execute(
+            "UPDATE conta_divisoes SET status = 'pendente', pagamento_id = NULL WHERE pagamento_id = ?",
+            (pagamento_id,),
+        )
         _auditar(
             conn,
             usuario_id,
@@ -1079,7 +1218,10 @@ def cancelar_pagamento(
     return {"restante": restante, "estado": novo_estado}
 
 
-def finalizar_se_quitado(conn: sqlite3.Connection, pedido_id: int, usuario_id: int | None = None) -> dict:
+def finalizar_se_quitado(
+    conn: sqlite3.Connection, pedido_id: int, usuario_id: int | None = None,
+    criar_documento_fiscal: bool = False,
+) -> dict:
     """P-4: soma confirmados == total -> fecha local e marca fiscal_pending.
 
     No M5 o fechamento vira pagamento+documento numa transação única; aqui o
@@ -1101,6 +1243,8 @@ def finalizar_se_quitado(conn: sqlite3.Connection, pedido_id: int, usuario_id: i
         )
         if pedido.mesa_id is not None:
             mesas_repo.atualizar_status(conn, pedido.mesa_id, "livre")
+        if criar_documento_fiscal:
+            _criar_rascunho_fiscal(conn, pedido_id)
         _auditar(conn, usuario_id, "fechar_pedido", f"pedido={pedido_id}")
     try:
         from src.db.repos import estoque_repo
@@ -1133,6 +1277,35 @@ def definir_rolha(conn: sqlite3.Connection, pedido_id: int, centavos: int) -> No
     with transaction(conn):
         conn.execute("UPDATE pedidos SET rolha_centavos = ? WHERE id = ?", (centavos, pedido_id))
     recalcular(conn, pedido_id)
+
+
+def listar_itens_kds(conn: sqlite3.Connection, estacao: str | None = None) -> list[dict]:
+    """Itens enviados em produção/serviço (KDS), mais antigos primeiro."""
+    sql = """SELECT i.id AS item_id, i.quantidade, i.observacao, i.enviado_em,
+                    i.pronto_em, i.estacao_envio, i.pedido_id,
+                    p.ticket, m.numero AS mesa_numero, pr.nome AS produto_nome
+             FROM itens_pedido i
+             JOIN pedidos p ON p.id = i.pedido_id
+             LEFT JOIN mesas m ON m.id = p.mesa_id
+             JOIN produtos pr ON pr.id = i.produto_id
+             WHERE i.impresso_cozinha = 1 AND i.cancelado_em IS NULL
+               AND i.servido_em IS NULL AND p.status = 'aberto'"""
+    params: list = []
+    if estacao:
+        sql += " AND i.estacao_envio = ?"
+        params.append(estacao)
+    sql += " ORDER BY i.enviado_em, i.id"
+    rows = conn.execute(sql, params).fetchall()
+    return [
+        {
+            "itemId": r["item_id"], "pedidoId": r["pedido_id"],
+            "produto": r["produto_nome"], "quantidade": r["quantidade"],
+            "observacao": r["observacao"] or "", "estacao": r["estacao_envio"] or "",
+            "ticket": r["ticket"] or "", "mesaNumero": r["mesa_numero"],
+            "enviadoEm": r["enviado_em"] or "", "pronto": r["pronto_em"] is not None,
+        }
+        for r in rows
+    ]
 
 
 def listar_itens_por_envio(conn: sqlite3.Connection, pedido_id: int, impressos: bool) -> list[dict]:

@@ -205,6 +205,12 @@ class TestMesas:
         assert lista[0].numero == 1
         assert lista[0].status == "livre"
 
+    def test_numero_invalido(self, conn):
+        with pytest.raises(ValidationError):
+            mesas.criar_mesa(conn, 0, "Mesa zero")
+        with pytest.raises(ValidationError):
+            mesas.criar_mesa(conn, 1, "  ")
+
     def test_numero_duplicado(self, conn):
         mesas.criar_mesa(conn, 1, "Mesa 1")
         with pytest.raises(RegraDeNegocioError):

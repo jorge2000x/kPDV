@@ -37,6 +37,49 @@ class _WorkerSignals(QObject):
     erro = Signal(str)
 
 
+def montar_url_qr_online(chave: str, ambiente: int, csc_id: str, csc_token: str,
+                         uf_cfg, versao3: bool = False) -> str:
+    """URL do QR online (NT 2025.001): v3 sem CSC ou v2 pipe com hash CSC."""
+    if len(chave or "") != 44:
+        return ""
+    base = uf_cfg.url_qr(ambiente)
+    if not base:
+        return ""
+    if versao3:
+        return f"{base}?p={chave}|3|{ambiente}"
+    if not csc_id or not csc_token:
+        return ""
+    import hashlib
+
+    hash_qr = hashlib.sha1(
+        f"{chave}{csc_id}{csc_token}".encode(), usedforsecurity=False
+    ).hexdigest().upper()
+    return f"{base}?p={chave}|2|{ambiente}|{csc_id}|{hash_qr}"
+
+
+class FuncaoWorker(QRunnable):
+    """Executa um callable em thread do pool (I/O lento fora da UI).
+
+    O callable deve abrir as próprias conexões (nada de compartilhar a
+    conexão da UI entre threads) e pode devolver um resultado ou levantar
+    exceção — o erro volta como texto pelo sinal ``erro``.
+    """
+
+    def __init__(self, funcao):
+        super().__init__()
+        self._funcao = funcao
+        self.signals = _WorkerSignals()
+
+    @Slot()
+    def run(self):
+        try:
+            resultado = self._funcao()
+            self.signals.resultado.emit(resultado if resultado is not None else "")
+        except Exception as e:  # tarefa de fundo nunca derruba o pool
+            logger.exception("Erro em tarefa de fundo")
+            self.signals.erro.emit(str(e))
+
+
 class BackupWorker(QRunnable):
     """Backup completo (DB + XMLs + rotação) fora da thread da UI.
 
@@ -113,6 +156,26 @@ def montar_url_qr_contingencia(xml: str, payload: dict, csc_id: str, csc_token: 
     return f"{base}?p={chave}|2|{ambiente}|{csc_id}|{hash_qr}|{dh14}|{v_nf}|0.00|{dig_val_sem_padding}"
 
 
+def _gravar_xml_arquivo(xml_dir_base, xml, numero, serie, _ambiente, chave_acesso, modelo):
+    """Escrita atômica do XML em ``xml/<AAAA-MM>/`` (0600, não sobrescreve)."""
+    if not xml:
+        return None
+    xml_dir = xml_dir_base or config.xml_dir()
+    diretorio = xml_dir / datetime.now().strftime("%Y-%m")
+    diretorio.mkdir(parents=True, exist_ok=True)
+    prefixo = "nfe55" if modelo == 55 else "nfe"
+    nome_arquivo = f"{chave_acesso}-{prefixo}.xml" if chave_acesso else f"{prefixo}-{serie}-{numero}.xml"
+    caminho = diretorio / nome_arquivo
+    if caminho.exists():
+        logger.warning(f"XML já existe, não sobrescrevendo: {caminho}")
+        return caminho
+    temp = diretorio / f".{nome_arquivo}.tmp"
+    temp.write_text(xml, encoding="utf-8")
+    os.chmod(temp, 0o600)
+    temp.rename(caminho)
+    return caminho
+
+
 class ImpressaoWorker(QRunnable):
     """Consome a fila de impressão de um destino e envia para o transporte."""
 
@@ -153,6 +216,106 @@ class ImpressaoWorker(QRunnable):
         finally:
             conn.close()
         self.signals.resultado.emit({"destino": self._destino, "ok": True})
+
+
+def _emitente_dict(cfg) -> dict:
+    return {
+        "razao_social": cfg.razao_social,
+        "nome_fantasia": cfg.nome_fantasia,
+        "cnpj": cfg.cnpj,
+        "ie": cfg.inscricao_estadual,
+        "crt": cfg.crt,
+        "uf": cfg.uf,
+        "municipio": cfg.municipio,
+        "codigo_municipio": cfg.codigo_municipio_ibge,
+        "logradouro": cfg.logradouro,
+        "numero": cfg.numero,
+        "bairro": cfg.bairro,
+        "cep": cfg.cep,
+    }
+
+
+def _pagamentos_do_pedido(conn, pedido_id: int):
+    from src.domain import pagamento as pgto
+
+    rows_pg = conn.execute(
+        "SELECT forma, valor_centavos, bandeira, codigo_autorizacao FROM pagamentos "
+        "WHERE pedido_id = ? AND status = 'confirmed' ORDER BY id",
+        (pedido_id,),
+    ).fetchall()
+    return [
+        pgto.Pagamento(
+            forma=r["forma"],
+            valor=r["valor_centavos"],
+            bandeira=r["bandeira"],
+            autorizacao=r["codigo_autorizacao"],
+        )
+        for r in rows_pg
+    ]
+
+
+def _itens_calc_e_produtos(conn, pedido):
+    from src.db.repos import produtos as produtos_repo
+    from src.domain.totais import ItemCalc
+
+    itens_calc = []
+    produtos = []
+    for item in pedido.itens:
+        if item.cancelado_em:
+            continue
+        prod = produtos_repo.obter_produto(conn, item.produto_id)
+        itens_calc.append(
+            ItemCalc(
+                qtd=item.quantidade,
+                preco_unit=item.preco_unitario_centavos,
+                desconto=item.desconto_centavos,
+                adicionais=tuple(a["preco_centavos"] for a in item.adicionais),
+            )
+        )
+        produtos.append(
+            {
+                "nome": prod.nome,
+                "codigo": prod.codigo_interno or str(prod.id),
+                "ean": prod.codigo_barras or "SEM GTIN",
+                "ncm": prod.ncm,
+                "cest": prod.cest,
+                "cfop": prod.cfop,
+                "unidade": prod.unidade,
+                "origem": prod.origem,
+                "csosn_ou_cst": prod.csosn_ou_cst,
+                "aliquota_icms": prod.aliquota_icms,
+                "aliquota_pis": prod.aliquota_pis,
+                "aliquota_cofins": prod.aliquota_cofins,
+                "cst_ibs_cbs": prod.cst_ibs_cbs,
+                "c_class_trib": prod.c_class_trib,
+                "aliquota_ibs": prod.aliquota_ibs,
+                "aliquota_cbs": prod.aliquota_cbs,
+            }
+        )
+    return itens_calc, produtos
+
+
+def _taxas_do_pedido(conn, pedido_id: int):
+    """(taxa_servico_pct, acréscimos fixos) do pedido para o payload fiscal."""
+    row_pedido = conn.execute(
+        """SELECT taxa_servico_pct, taxa_entrega_centavos,
+                  couvert_centavos, rolha_centavos FROM pedidos WHERE id = ?""",
+        (pedido_id,),
+    ).fetchone()
+    taxa_pct = float(row_pedido["taxa_servico_pct"] or 0) if row_pedido else None
+    if taxa_pct == 0:
+        taxa_pct = None
+    # Acréscimos fixos compõem o vOutro fiscal junto da taxa de serviço
+    acrescimos = (
+        (
+            int(row_pedido["taxa_entrega_centavos"] or 0)
+            + int(row_pedido["couvert_centavos"] or 0)
+            + int(row_pedido["rolha_centavos"] or 0)
+        )
+        if row_pedido
+        else 0
+    )
+    return taxa_pct, acrescimos
 
 
 class EmitirNfceWorker(QRunnable):
@@ -197,101 +360,27 @@ class EmitirNfceWorker(QRunnable):
 
         cfg = config_repo.obter(conn)
         pedido = pedidos_repo.obter_pedido(conn, self._pedido_id)
+        # Rascunho criado na transação do fechamento (§11.4) é reaproveitado
+        existente = notas_repo.obter_pendente_do_pedido(conn, self._pedido_id, 65)
+        if existente is not None:
+            self._nota_id = existente.id
+            return cfg, pedido, existente.serie, existente.numero
         serie, numero = config_repo.reservar_proximo_numero_nfce(conn)
         self._nota_id = notas_repo.criar_pendente(conn, self._pedido_id, serie, numero, cfg.ambiente)
         return cfg, pedido, serie, numero
 
     def _montar_payload(self, conn, cfg, pedido, serie, numero):
         """Monta o payload fiscal com dados reais do banco."""
-        from src.db.repos import produtos as produtos_repo
         from src.domain import fiscal_payload as fp
-        from src.domain import pagamento as pgto
-        from src.domain.totais import ItemCalc
 
-        rows_pg = conn.execute(
-            "SELECT forma, valor_centavos, bandeira, codigo_autorizacao FROM pagamentos "
-            "WHERE pedido_id = ? AND status = 'confirmed' ORDER BY id",
-            (self._pedido_id,),
-        ).fetchall()
-        pagamentos = [
-            pgto.Pagamento(
-                forma=r["forma"],
-                valor=r["valor_centavos"],
-                bandeira=r["bandeira"],
-                autorizacao=r["codigo_autorizacao"],
-            )
-            for r in rows_pg
-        ]
+        pagamentos = _pagamentos_do_pedido(conn, self._pedido_id)
 
-        itens_calc = []
-        produtos = []
-        for item in pedido.itens:
-            if item.cancelado_em:
-                continue
-            prod = produtos_repo.obter_produto(conn, item.produto_id)
-            itens_calc.append(
-                ItemCalc(
-                    qtd=item.quantidade,
-                    preco_unit=item.preco_unitario_centavos,
-                    desconto=item.desconto_centavos,
-                    adicionais=tuple(a["preco_centavos"] for a in item.adicionais),
-                )
-            )
-            produtos.append(
-                {
-                    "nome": prod.nome,
-                    "codigo": prod.codigo_interno or str(prod.id),
-                    "ean": prod.codigo_barras or "SEM GTIN",
-                    "ncm": prod.ncm,
-                    "cest": prod.cest,
-                    "cfop": prod.cfop,
-                    "unidade": prod.unidade,
-                    "origem": prod.origem,
-                    "csosn_ou_cst": prod.csosn_ou_cst,
-                    "aliquota_icms": prod.aliquota_icms,
-                    "aliquota_pis": prod.aliquota_pis,
-                    "aliquota_cofins": prod.aliquota_cofins,
-                    "cst_ibs_cbs": prod.cst_ibs_cbs,
-                    "c_class_trib": prod.c_class_trib,
-                    "aliquota_ibs": prod.aliquota_ibs,
-                    "aliquota_cbs": prod.aliquota_cbs,
-                }
-            )
+        itens_calc, produtos = _itens_calc_e_produtos(conn, pedido)
 
-        row_pedido = conn.execute(
-            """SELECT taxa_servico_pct, taxa_entrega_centavos,
-                      couvert_centavos, rolha_centavos FROM pedidos WHERE id = ?""",
-            (self._pedido_id,),
-        ).fetchone()
-        taxa_pct = float(row_pedido["taxa_servico_pct"] or 0) if row_pedido else None
-        if taxa_pct == 0:
-            taxa_pct = None
-        # Acréscimos fixos compõem o vOutro fiscal junto da taxa de serviço
-        taxa_entrega = (
-            (
-                int(row_pedido["taxa_entrega_centavos"] or 0)
-                + int(row_pedido["couvert_centavos"] or 0)
-                + int(row_pedido["rolha_centavos"] or 0)
-            )
-            if row_pedido
-            else 0
-        )
+        taxa_pct, taxa_entrega = _taxas_do_pedido(conn, self._pedido_id)
 
         return fp.montar_payload(
-            emitente={
-                "razao_social": cfg.razao_social,
-                "nome_fantasia": cfg.nome_fantasia,
-                "cnpj": cfg.cnpj,
-                "ie": cfg.inscricao_estadual,
-                "crt": cfg.crt,
-                "uf": cfg.uf,
-                "municipio": cfg.municipio,
-                "codigo_municipio": cfg.codigo_municipio_ibge,
-                "logradouro": cfg.logradouro,
-                "numero": cfg.numero,
-                "bairro": cfg.bairro,
-                "cep": cfg.cep,
-            },
+            emitente=_emitente_dict(cfg),
             numero=numero,
             serie=serie,
             ambiente=cfg.ambiente,
@@ -305,12 +394,13 @@ class EmitirNfceWorker(QRunnable):
             limite_cpf_obrigatorio_centavos=obter_uf_config(cfg.uf).limite_cpf_centavos,
         )
 
-    def _gravar_resultado(self, conn, resultado, payload, pedido, serie, numero):
+    def _gravar_resultado(self, conn, resultado, payload, pedido, serie, numero, modelo: int = 65):
         """Grava o resultado da emissão no banco.
 
         Fase 1, passo 8: grave primeiro chave, protocolo e status em transação
         curta. Salvar XML e enfileirar DANFE vêm depois — uma falha local
         nessa etapa vai para o log, sem rebaixar a nota autorizada.
+        DANFE térmico só para NFC-e (modelo 65).
         """
         if resultado.status == StatusNota.AUTORIZADA:
             # Grava status autorizado ANTES dos efeitos locais
@@ -331,6 +421,7 @@ class EmitirNfceWorker(QRunnable):
                     serie,
                     ambiente=payload.get("ambiente", 2),
                     chave_acesso=resultado.chave_acesso,
+                    modelo=modelo,
                 )
                 if xml_path:
                     notas_repo.atualizar_autorizada(
@@ -342,7 +433,8 @@ class EmitirNfceWorker(QRunnable):
                         caminho_xml=str(xml_path),
                         autorizada_em=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                     )
-                self._enfileirar_danfe(conn, resultado, payload, pedido)
+                if modelo == 65:
+                    self._enfileirar_danfe(conn, resultado, payload, pedido)
             except Exception as e:
                 logger.warning(f"Falha em efeito local da nota {self._nota_id} (autorizada na SEFAZ): {e}")
         elif resultado.status == StatusNota.CONTINGENCIA or resultado.erro_de_rede:
@@ -352,6 +444,7 @@ class EmitirNfceWorker(QRunnable):
                 serie,
                 ambiente=payload.get("ambiente", 2),
                 chave_acesso=resultado.chave_acesso,
+                modelo=modelo,
             )
             notas_repo.atualizar_contingencia(
                 conn,
@@ -359,10 +452,11 @@ class EmitirNfceWorker(QRunnable):
                 chave_acesso=resultado.chave_acesso or f"CONT-{numero}",
                 caminho_xml=str(xml_path) if xml_path else None,
             )
-            try:
-                self._enfileirar_danfe(conn, resultado, payload, pedido)
-            except Exception as e:
-                logger.warning(f"Falha ao enfileirar DANFE de contingência: {e}")
+            if modelo == 65:
+                try:
+                    self._enfileirar_danfe(conn, resultado, payload, pedido)
+                except Exception as e:
+                    logger.warning(f"Falha ao enfileirar DANFE de contingência: {e}")
         else:
             notas_repo.atualizar_rejeitada(
                 conn,
@@ -399,30 +493,8 @@ class EmitirNfceWorker(QRunnable):
         chave_acesso: str | None = None,
         modelo: int = 65,
     ) -> Path | None:
-        """Salva XML em xml/<ambiente>/AAAA-MM/<chave>-nfe.xml (fase 1, passo 9).
-
-        Escrita atômica (temp + rename), permissão 0600, recusa em sobrescrever.
-        """
-        if not xml:
-            return None
-        # Layout canônico: data_dir/xml/<AAAA-MM>/ (respeita KPDV_DATA_DIR) —
-        # é o mesmo layout que exportacao_xml procura.
-        xml_dir = self._xml_dir or config.xml_dir()
-        mes = datetime.now().strftime("%Y-%m")
-        diretorio = xml_dir / mes
-        diretorio.mkdir(parents=True, exist_ok=True)
-        prefixo = "nfe55" if modelo == 55 else "nfe"
-        nome_arquivo = f"{chave_acesso}-{prefixo}.xml" if chave_acesso else f"{prefixo}-{serie}-{numero}.xml"
-        caminho = diretorio / nome_arquivo
-        if caminho.exists():
-            logger.warning(f"XML já existe, não sobrescrevendo: {caminho}")
-            return caminho
-        # Escrita atômica: temp + rename
-        temp = diretorio / f".{nome_arquivo}.tmp"
-        temp.write_text(xml, encoding="utf-8")
-        os.chmod(temp, 0o600)
-        temp.rename(caminho)
-        return caminho
+        """Salva XML em xml/<AAAA-MM>/<chave>-nfe.xml (escrita atômica, 0600)."""
+        return _gravar_xml_arquivo(self._xml_dir, xml, numero, serie, ambiente, chave_acesso, modelo)
 
     def _enfileirar_danfe(self, conn, resultado: ResultadoFiscal, payload: dict, pedido):
         """Enfileira impressão do DANFE NFC-e na impressora do caixa."""
@@ -433,22 +505,37 @@ class EmitirNfceWorker(QRunnable):
 
             cfg = config_repo.obter(conn)  # valida config antes de enfileirar
             url_qr = resultado.url_qrcode
-            if not url_qr and resultado.status == StatusNota.CONTINGENCIA:
-                # QR de contingência (F-5): montar da URL de consulta da UF
+            if not url_qr and resultado.status in (
+                StatusNota.AUTORIZADA,
+                StatusNota.CONTINGENCIA,
+            ):
+                # QR da UF: contingência (F-5) ou online v2/v3 se o motor não devolveu
+                from src.db.repos import parametros as parametros_repo
                 from src.services.certificate_store import resolver_csc
                 from src.services.fiscal_uf import obter_uf_config
 
                 csc_id, csc_token = resolver_csc(conn, cfg.ambiente)
-                url_qr = (
-                    montar_url_qr_contingencia(
-                        resultado.xml or "",
-                        payload,
-                        csc_id,
-                        csc_token,
-                        obter_uf_config(cfg.uf),
+                uf_cfg = obter_uf_config(cfg.uf)
+                if resultado.status == StatusNota.CONTINGENCIA:
+                    url_qr = (
+                        montar_url_qr_contingencia(
+                            resultado.xml or "", payload, csc_id, csc_token, uf_cfg,
+                        )
+                        or None
                     )
-                    or None
-                )
+                else:
+                    versao3 = parametros_repo.obter(conn, "qr_versao3", "0") == "1"
+                    url_qr = (
+                        montar_url_qr_online(
+                            resultado.chave_acesso or "",
+                            cfg.ambiente,
+                            csc_id,
+                            csc_token,
+                            uf_cfg,
+                            versao3=versao3,
+                        )
+                        or None
+                    )
             itens_danfe = [
                 {
                     "descricao": i["xProd"],
@@ -555,28 +642,23 @@ class ReenviarContingenciaWorker(QRunnable):
             conn.close()
 
 
-class EmitirNfe55Worker(QRunnable):
+class EmitirNfe55Worker(EmitirNfceWorker):
     """Emite NF-e modelo 55 para um pedido com cliente PJ/PF.
 
-    Similar ao EmitirNfceWorker mas usa montar_payload_nfe55 e emitir_nfe55.
+    Herda gravação/marcação/salvamento de XML da NFC-e; só mudam preparação,
+    payload (com destinatário) e a chamada ao motor.
     """
 
     def __init__(self, db_path: str, pedido_id: int, cliente_id: int, motor: MotorFiscal, xml_dir: Path | None = None):
-        super().__init__()
-        self._db_path = db_path
-        self._pedido_id = pedido_id
+        super().__init__(db_path, pedido_id, motor, xml_dir)
         self._cliente_id = cliente_id
-        self._motor = motor
-        self._xml_dir = xml_dir
-        self.signals = _WorkerSignals()
-        self._nota_id: int | None = None
 
     @Slot()
     def run(self):
         conn = database.connect(self._db_path)
         try:
             cfg, pedido, cliente, serie, numero = self._preparar(conn)
-            payload = self._montar_payload(conn, cfg, pedido, cliente, serie, numero)
+            payload = self._montar_payload_nfe55(conn, cfg, pedido, cliente, serie, numero)
             resultado = self._motor.emitir_nfe55(payload.to_dict())
             self._gravar_resultado(conn, resultado, payload, pedido, serie, numero)
             self.signals.resultado.emit(
@@ -605,84 +687,22 @@ class EmitirNfe55Worker(QRunnable):
         cliente_encontrado = next((c for c in cliente if c.id == self._cliente_id), None)
         if cliente_encontrado is None:
             raise ValueError(f"Cliente {self._cliente_id} não encontrado")
+        existente = notas_repo.obter_pendente_do_pedido(conn, self._pedido_id, 55)
+        if existente is not None:
+            self._nota_id = existente.id
+            return cfg, pedido, cliente_encontrado, existente.serie, existente.numero
         serie, numero = config_repo.reservar_proximo_numero_nfe(conn)
         self._nota_id = notas_repo.criar_pendente(conn, self._pedido_id, serie, numero, cfg.ambiente)
         return cfg, pedido, cliente_encontrado, serie, numero
 
-    def _montar_payload(self, conn, cfg, pedido, cliente, serie, numero):
-        from src.db.repos import produtos as produtos_repo
+    def _montar_payload_nfe55(self, conn, cfg, pedido, cliente, serie, numero):
         from src.domain import fiscal_payload as fp
-        from src.domain import pagamento as pgto
-        from src.domain.totais import ItemCalc
 
-        rows_pg = conn.execute(
-            "SELECT forma, valor_centavos, bandeira, codigo_autorizacao FROM pagamentos "
-            "WHERE pedido_id = ? AND status = 'confirmed' ORDER BY id",
-            (self._pedido_id,),
-        ).fetchall()
-        pagamentos = [
-            pgto.Pagamento(
-                forma=r["forma"],
-                valor=r["valor_centavos"],
-                bandeira=r["bandeira"],
-                autorizacao=r["codigo_autorizacao"],
-            )
-            for r in rows_pg
-        ]
+        pagamentos = _pagamentos_do_pedido(conn, self._pedido_id)
 
-        itens_calc = []
-        produtos = []
-        for item in pedido.itens:
-            if item.cancelado_em:
-                continue
-            prod = produtos_repo.obter_produto(conn, item.produto_id)
-            itens_calc.append(
-                ItemCalc(
-                    qtd=item.quantidade,
-                    preco_unit=item.preco_unitario_centavos,
-                    desconto=item.desconto_centavos,
-                    adicionais=tuple(a["preco_centavos"] for a in item.adicionais),
-                )
-            )
-            produtos.append(
-                {
-                    "nome": prod.nome,
-                    "codigo": prod.codigo_interno or str(prod.id),
-                    "ean": prod.codigo_barras or "SEM GTIN",
-                    "ncm": prod.ncm,
-                    "cest": prod.cest,
-                    "cfop": prod.cfop,
-                    "unidade": prod.unidade,
-                    "origem": prod.origem,
-                    "csosn_ou_cst": prod.csosn_ou_cst,
-                    "aliquota_icms": prod.aliquota_icms,
-                    "aliquota_pis": prod.aliquota_pis,
-                    "aliquota_cofins": prod.aliquota_cofins,
-                    "cst_ibs_cbs": prod.cst_ibs_cbs,
-                    "c_class_trib": prod.c_class_trib,
-                    "aliquota_ibs": prod.aliquota_ibs,
-                    "aliquota_cbs": prod.aliquota_cbs,
-                }
-            )
+        itens_calc, produtos = _itens_calc_e_produtos(conn, pedido)
 
-        row_pedido = conn.execute(
-            """SELECT taxa_servico_pct, taxa_entrega_centavos,
-                      couvert_centavos, rolha_centavos FROM pedidos WHERE id = ?""",
-            (self._pedido_id,),
-        ).fetchone()
-        taxa_pct = float(row_pedido["taxa_servico_pct"] or 0) if row_pedido else None
-        if taxa_pct == 0:
-            taxa_pct = None
-        # Acréscimos fixos compõem o vOutro fiscal junto da taxa de serviço
-        taxa_entrega = (
-            (
-                int(row_pedido["taxa_entrega_centavos"] or 0)
-                + int(row_pedido["couvert_centavos"] or 0)
-                + int(row_pedido["rolha_centavos"] or 0)
-            )
-            if row_pedido
-            else 0
-        )
+        taxa_pct, taxa_entrega = _taxas_do_pedido(conn, self._pedido_id)
 
         destinatario = fp.DestinatarioNfe(
             cpf_cnpj=cliente.cpf_cnpj,
@@ -702,20 +722,7 @@ class EmitirNfe55Worker(QRunnable):
         )
 
         return fp.montar_payload_nfe55(
-            emitente={
-                "razao_social": cfg.razao_social,
-                "nome_fantasia": cfg.nome_fantasia,
-                "cnpj": cfg.cnpj,
-                "ie": cfg.inscricao_estadual,
-                "crt": cfg.crt,
-                "uf": cfg.uf,
-                "municipio": cfg.municipio,
-                "codigo_municipio": cfg.codigo_municipio_ibge,
-                "logradouro": cfg.logradouro,
-                "numero": cfg.numero,
-                "bairro": cfg.bairro,
-                "cep": cfg.cep,
-            },
+            emitente=_emitente_dict(cfg),
             destinatario=destinatario,
             numero=numero,
             serie=serie,
@@ -728,104 +735,11 @@ class EmitirNfe55Worker(QRunnable):
             taxa_entrega_centavos=taxa_entrega,
         )
 
-    def _gravar_resultado(self, conn, resultado, payload, pedido, serie, numero):
-        if resultado.status == StatusNota.AUTORIZADA:
-            # Grava status autorizado ANTES dos efeitos locais (fase 1, passo 8)
-            notas_repo.atualizar_autorizada(
-                conn,
-                _id_nota(self._nota_id),
-                chave_acesso=resultado.chave_acesso or "",
-                protocolo=resultado.protocolo or "",
-                url_qrcode=resultado.url_qrcode,
-                caminho_xml=None,
-                autorizada_em=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            )
-            try:
-                xml_path = self._salvar_xml(
-                    resultado.xml,
-                    numero,
-                    serie,
-                    modelo=55,
-                    ambiente=payload.get("ambiente", 2),
-                    chave_acesso=resultado.chave_acesso,
-                )
-                if xml_path:
-                    notas_repo.atualizar_autorizada(
-                        conn,
-                        _id_nota(self._nota_id),
-                        chave_acesso=resultado.chave_acesso or "",
-                        protocolo=resultado.protocolo or "",
-                        url_qrcode=resultado.url_qrcode,
-                        caminho_xml=str(xml_path),
-                        autorizada_em=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-                    )
-            except Exception as e:
-                logger.warning(f"Falha em efeito local da NF-e 55 {self._nota_id} (autorizada): {e}")
-        elif resultado.status == StatusNota.CONTINGENCIA or resultado.erro_de_rede:
-            xml_path = self._salvar_xml(
-                resultado.xml,
-                numero,
-                serie,
-                modelo=55,
-                ambiente=payload.get("ambiente", 2),
-                chave_acesso=resultado.chave_acesso,
-            )
-            notas_repo.atualizar_contingencia(
-                conn,
-                _id_nota(self._nota_id),
-                chave_acesso=resultado.chave_acesso or f"CONT-{numero}",
-                caminho_xml=str(xml_path) if xml_path else None,
-            )
-        else:
-            notas_repo.atualizar_rejeitada(
-                conn,
-                _id_nota(self._nota_id),
-                cstat=resultado.codigo_status_sefaz or "",
-                motivo=enriquecer_motivo(resultado.codigo_status_sefaz, resultado.motivo_sefaz or "Erro desconhecido"),
-            )
+    def _gravar_resultado(self, conn, resultado, payload, pedido, serie, numero, modelo: int = 55):
+        # Mesma gravação da NFC-e, com modelo 55 (sem DANFE térmico)
+        super()._gravar_resultado(conn, resultado, payload, pedido, serie, numero, modelo=55)
 
-    def _marcar_como_rejeitada(self, conn, motivo: str):
-        if self._nota_id is not None:
-            try:
-                atual = notas_repo.obter_nota(conn, self._nota_id)
-                if atual.status in ("autorizada", "contingencia", "cancelada"):
-                    logger.warning(
-                        f"Exceção pós-gravação na NF-e 55 {self._nota_id} (status atual={atual.status}); não rebaixando"
-                    )
-                    return
-                notas_repo.atualizar_rejeitada(conn, self._nota_id, cstat="LOCAL", motivo=motivo)
-            except Exception as e:
-                logger.warning(f"Falha ao marcar NF-e 55 como rejeitada: {e}")
-
-    def _salvar_xml(
-        self,
-        xml: str | None,
-        numero: int,
-        serie: int,
-        modelo: int = 55,
-        ambiente: int = 2,
-        chave_acesso: str | None = None,
-    ) -> Path | None:
-        """Salva XML NF-e 55 em xml/<ambiente>/AAAA-MM/<chave>-nfe55.xml (fase 1, passo 9)."""
-        if not xml:
-            return None
-        # Layout canônico: data_dir/xml/<AAAA-MM>/ (respeita KPDV_DATA_DIR) —
-        # é o mesmo layout que exportacao_xml procura.
-        xml_dir = self._xml_dir or config.xml_dir()
-        mes = datetime.now().strftime("%Y-%m")
-        diretorio = xml_dir / mes
-        diretorio.mkdir(parents=True, exist_ok=True)
-        prefixo = "nfe55" if modelo == 55 else "nfe"
-        nome_arquivo = f"{chave_acesso}-{prefixo}.xml" if chave_acesso else f"{prefixo}-{serie}-{numero}.xml"
-        caminho = diretorio / nome_arquivo
-        if caminho.exists():
-            logger.warning(f"XML já existe, não sobrescrevendo: {caminho}")
-            return caminho
-        temp = diretorio / f".{nome_arquivo}.tmp"
-        temp.write_text(xml, encoding="utf-8")
-        os.chmod(temp, 0o600)
-        temp.rename(caminho)
-        return caminho
+    # _marcar_como_rejeitada e _salvar_xml herdados de EmitirNfceWorker
 
 
 class ReconciliarPendentesWorker(QRunnable):
@@ -854,12 +768,22 @@ class ReconciliarPendentesWorker(QRunnable):
             reconciliadas = 0
             for nota in notas:
                 if not nota.chave_acesso:
-                    notas_repo.atualizar_rejeitada(
-                        conn,
-                        nota.id,
-                        cstat="LOCAL",
-                        motivo="Nota pendente sem chave de acesso — reemitir",
-                    )
+                    # Rascunho do fechamento que nunca foi emitido (crash/desligado):
+                    # emitir agora reaproveitando o número, em vez de rejeitar
+                    # e queimar a numeração sem inutilização.
+                    if nota.modelo == 65:
+                        emissor = EmitirNfceWorker(self._db_path, nota.pedido_id, self._motor)
+                        emissor.run()
+                        atual = notas_repo.obter_nota(conn, nota.id)
+                        if atual.status == "autorizada":
+                            reconciliadas += 1
+                    else:
+                        notas_repo.atualizar_rejeitada(
+                            conn,
+                            nota.id,
+                            cstat="LOCAL",
+                            motivo="Nota pendente sem chave de acesso — reemitir",
+                        )
                     continue
 
                 resultado = self._motor.consultar(nota.chave_acesso)

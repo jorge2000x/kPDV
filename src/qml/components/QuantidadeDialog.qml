@@ -11,7 +11,7 @@ Kirigami.Dialog {
     property bool modoDecimal: false  // true para KG
     property int rowAlvo: -1  // -1 = multiplicador global, >=0 = linha do carrinho
 
-    title: "Quantidade"
+    title: qsTr("Quantidade")
     standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
     preferredWidth: Kirigami.Units.gridUnit * 14
     modal: true
@@ -54,6 +54,27 @@ Kirigami.Dialog {
             Layout.preferredWidth: Kirigami.Units.gridUnit * 8
             Layout.alignment: Qt.AlignHCenter
             horizontalAlignment: Text.AlignHCenter
+        }
+
+        // Frações rápidas (porção ½/¼ — M2/F-004)
+        RowLayout {
+            Layout.alignment: Qt.AlignHCenter
+            spacing: Kirigami.Units.smallSpacing
+            QQC2.Button {
+                text: "½"
+                Layout.preferredWidth: Kirigami.Units.gridUnit * 3
+                onClicked: qtdField.text = "0,5"
+            }
+            QQC2.Button {
+                text: "¼"
+                Layout.preferredWidth: Kirigami.Units.gridUnit * 3
+                onClicked: qtdField.text = "0,25"
+            }
+            QQC2.Button {
+                text: "1"
+                Layout.preferredWidth: Kirigami.Units.gridUnit * 3
+                onClicked: qtdField.text = "1"
+            }
         }
 
         // Teclado numérico rápido

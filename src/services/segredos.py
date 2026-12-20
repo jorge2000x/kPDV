@@ -49,15 +49,6 @@ def obter_segredo(chave: str) -> str | None:
         return None
 
 
-def deletar_segredo(chave: str) -> None:
-    if not _KEYRING_DISPONIVEL:
-        return
-    try:
-        keyring.delete_password("kpdv", chave)
-    except Exception as e:
-        logger.debug(f"Falha ao deletar segredo {chave}: {e}")
-
-
 def salvar_segredo_com_fallback(chave: str, valor: str) -> str:
     """Salva segredo no keyring ou em arquivo 0600. Retorna marcador."""
     if salvar_segredo(chave, valor):

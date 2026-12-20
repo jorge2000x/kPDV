@@ -7,9 +7,9 @@ import KPdv
 Kirigami.ApplicationWindow {
     id: root
 
-    title: "kPDV"
-    width: 1100
-    height: 720
+    title: qsTr("kPDV")
+    width: Kirigami.Units.gridUnit * 61
+    height: Kirigami.Units.gridUnit * 40
 
     function irPara(pagina) {
         root.pageStack.clear()
@@ -17,10 +17,11 @@ Kirigami.ApplicationWindow {
     }
 
     globalDrawer: Kirigami.GlobalDrawer {
-        title: "kPDV"
+        title: qsTr("kPDV")
         isMenu: false
         actions: [
             Kirigami.Action { text: qsTr("Mesas"); icon.name: "view-list-icons"; onTriggered: root.irPara("MesasPage.qml") },
+            Kirigami.Action { text: qsTr("Cozinha (KDS)"); icon.name: "document-print"; onTriggered: root.irPara("KdsPage.qml") },
             Kirigami.Action { text: qsTr("Venda"); icon.name: "shoppingcart"; onTriggered: root.irPara("VendaPage.qml") },
             Kirigami.Action { text: qsTr("Estoque"); icon.name: "view-list-details"; onTriggered: root.irPara("EstoquePage.qml") },
             Kirigami.Action { text: qsTr("Fechamento"); icon.name: "payment-wallet"; onTriggered: root.irPara("FechamentoPage.qml") },
@@ -34,7 +35,21 @@ Kirigami.ApplicationWindow {
             Kirigami.Action { text: qsTr("Relatórios"); icon.name: "office-chart-bar"; onTriggered: root.irPara("RelatoriosPage.qml") },
             Kirigami.Action { text: qsTr("Diagnóstico"); icon.name: "help-about"; onTriggered: root.irPara("DiagnosticoPage.qml") },
             Kirigami.Action { separator: true },
-            Kirigami.Action { text: qsTr("Configurações"); icon.name: "configure"; onTriggered: root.irPara("ConfigPage.qml") }
+            Kirigami.Action { text: qsTr("Configurações"); icon.name: "configure"; onTriggered: root.irPara("ConfigPage.qml") },
+            Kirigami.Action { separator: true },
+            Kirigami.Action {
+                text: qsTr("Bloquear tela")
+                icon.name: "system-lock-screen"
+                onTriggered: screenLock.bloquearAgora()
+            },
+            Kirigami.Action {
+                text: qsTr("Sair")
+                icon.name: "system-log-out"
+                onTriggered: {
+                    authController.logout()
+                    screenLock.bloquearAgora()
+                }
+            }
         ]
     }
 
@@ -101,7 +116,7 @@ Kirigami.ApplicationWindow {
             }
 
             QQC2.Label {
-                text: "SEFAZ: verificar"
+                text: qsTr("SEFAZ: verificar")
                 color: Kirigami.Theme.disabledTextColor
             }
         }
@@ -126,27 +141,26 @@ Kirigami.ApplicationWindow {
             }
 
             QQC2.Label {
-                text: "Tela bloqueada por inatividade"
+                text: qsTr("Tela bloqueada por inatividade")
                 font.bold: true
                 Layout.alignment: Qt.AlignHCenter
             }
 
             QQC2.Label {
-                text: "Entre novamente para desbloquear"
+                text: qsTr("Entre novamente para desbloquear")
                 color: Kirigami.Theme.disabledTextColor
                 Layout.alignment: Qt.AlignHCenter
             }
 
             QQC2.TextField {
                 id: unlockLogin
-                placeholderText: "Usuário"
+                placeholderText: qsTr("Usuário")
                 Layout.fillWidth: true
             }
 
-            QQC2.TextField {
+            Kirigami.PasswordField {
                 id: unlockSenha
-                placeholderText: "Senha"
-                echoMode: TextInput.Password
+                placeholderText: qsTr("Senha")
                 Layout.fillWidth: true
                 onAccepted: unlockBtn.clicked()
             }
@@ -160,7 +174,7 @@ Kirigami.ApplicationWindow {
 
             QQC2.Button {
                 id: unlockBtn
-                text: "Desbloquear"
+                text: qsTr("Desbloquear")
                 icon.name: "system-lock-screen"
                 Layout.fillWidth: true
                 onClicked: {

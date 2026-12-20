@@ -62,6 +62,8 @@ class SupervisorAuth(BaseViewModel):
         self._tentativas = 0
         self._bloqueado_ate = None
         self._autorizado_ate = datetime.now()
+        self._autorizado_id = user.id
+        self._autorizado_login = user.login
         # Override registrado no audit_log junto do supervisor que autorizou.
         try:
             from src.db.repos import auditoria as auditoria_repo
@@ -110,17 +112,30 @@ class SupervisorAuth(BaseViewModel):
             return False
         return True
 
-    @Slot(result=bool)
-    def consumir(self) -> bool:
-        """Consome a autorização (uso único). Revoga imediatamente após uso."""
+    @Slot(str, result=bool)
+    def consumir(self, acao: str = "") -> bool:
+        """Consome a autorização (uso único) auditando a ação autorizada."""
         if not self.esta_autorizado():
             return False
+        try:
+            from src.db.repos import auditoria as auditoria_repo
+
+            auditoria_repo.registrar(
+                self._conn,
+                getattr(self, "_autorizado_id", None),
+                "supervisor_override_uso",
+                f"login={getattr(self, '_autorizado_login', '')} acao={acao}",
+            )
+        except Exception:
+            logging.getLogger("kpdv").debug("falha ignorada (best-effort)")
         self.revogar()
         return True
 
     @Slot()
     def revogar(self):
         self._autorizado_ate = None
+        self._autorizado_id = None
+        self._autorizado_login = ""
         self.autorizado.emit(False)
 
     @Property(bool, notify=autorizado)

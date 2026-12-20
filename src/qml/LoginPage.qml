@@ -7,7 +7,7 @@ import "components"
 
 Kirigami.Page {
     id: page
-    title: "Login"
+    title: qsTr("Login")
 
     // ─── Header: erros ───
     header: Kirigami.InlineMessage {
@@ -24,29 +24,28 @@ Kirigami.Page {
         spacing: Kirigami.Units.largeSpacing
 
         Kirigami.Heading {
-            text: "kPDV"
+            text: qsTr("kPDV")
             level: 1
             Layout.alignment: Qt.AlignHCenter
         }
 
         QQC2.Label {
-            text: "Entre com seu usuário e senha"
+            text: qsTr("Entre com seu usuário e senha")
             Layout.alignment: Qt.AlignHCenter
             color: Kirigami.Theme.disabledTextColor
         }
 
         QQC2.TextField {
             id: loginField
-            placeholderText: "Usuário"
+            placeholderText: qsTr("Usuário")
             Layout.fillWidth: true
             Layout.preferredHeight: Kirigami.Units.gridUnit * 2.5
             Keys.onReturnPressed: senhaField.forceActiveFocus()
         }
 
-        QQC2.TextField {
+        Kirigami.PasswordField {
             id: senhaField
-            placeholderText: "Senha"
-            echoMode: TextInput.Password
+            placeholderText: qsTr("Senha")
             Layout.fillWidth: true
             Layout.preferredHeight: Kirigami.Units.gridUnit * 2.5
             Keys.onReturnPressed: btnLogin.clicked()
@@ -54,7 +53,7 @@ Kirigami.Page {
 
         QQC2.Button {
             id: btnLogin
-            text: "Entrar"
+            text: qsTr("Entrar")
             icon.name: "system-log-in"
             Layout.fillWidth: true
             Layout.preferredHeight: Kirigami.Units.gridUnit * 3

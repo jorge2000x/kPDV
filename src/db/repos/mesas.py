@@ -6,7 +6,7 @@ import math
 import sqlite3
 from dataclasses import dataclass
 
-from src.db.database import id_inserido
+from src.db.database import id_inserido, transaction
 from src.domain.erros import RegraDeNegocioError, ResourceNotFoundError, ValidationError
 
 
@@ -24,6 +24,10 @@ class Mesa:
 
 
 def criar_mesa(conn: sqlite3.Connection, numero: int, identificacao: str) -> int:
+    if numero <= 0:
+        raise ValidationError("número da mesa deve ser positivo")
+    if not identificacao or not identificacao.strip():
+        raise ValidationError("identificação da mesa é obrigatória")
     try:
         cur = conn.execute(
             "INSERT INTO mesas (numero, identificacao) VALUES (?, ?)",
@@ -89,6 +93,20 @@ def atualizar_layout(
             "UPDATE mesas SET x = ?, y = ?, w = ?, h = ?, area = ? WHERE id = ?",
             (x, y, w, h, area.strip(), mesa_id),
         )
+
+
+def excluir_mesa(conn: sqlite3.Connection, mesa_id: int) -> None:
+    """Exclui mesa sem pedido aberto (histórico em pedidos permanece via FK nula lógica)."""
+    obter_mesa(conn, mesa_id)  # levanta se não existir
+    aberto = conn.execute(
+        "SELECT COUNT(*) AS c FROM pedidos WHERE mesa_id = ? AND status = 'aberto'",
+        (mesa_id,),
+    ).fetchone()["c"]
+    if aberto:
+        raise RegraDeNegocioError("não é possível excluir mesa com pedido aberto")
+    with transaction(conn):
+        conn.execute("UPDATE pedidos SET mesa_id = NULL WHERE mesa_id = ?", (mesa_id,))
+        conn.execute("DELETE FROM mesas WHERE id = ?", (mesa_id,))
 
 
 def atualizar_status(conn: sqlite3.Connection, mesa_id: int, status: str) -> None:

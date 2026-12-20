@@ -113,8 +113,33 @@ def test_csc_por_ambiente_com_fallback_legado(conn):
 
 
 def test_importar_certificado_a1(conn, tmp_path):
+    import shutil
+    import subprocess
+
+    openssl = shutil.which("openssl")
+    if openssl is None:
+        pytest.skip("openssl não disponível")
+    # .pfx falso é rejeitado na validação da senha (nada é gravado)
+    falso = tmp_path / "falso.pfx"
+    falso.write_bytes(b"fake-pfx")
+    with pytest.raises(Exception, match="inválida|corrompido"):
+        certificate_store.importar_certificado_a1(conn, falso, "senha-teste")
+
+    # .pfx real gerado para o teste: importa, copia 0600 e guarda marcador
+    cert = tmp_path / "cert-teste.pem"
+    chave = tmp_path / "chave-teste.pem"
+    subprocess.run(
+        [openssl, "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+         "-keyout", str(chave), "-out", str(cert), "-days", "365",
+         "-subj", "/CN=Teste/CNPJ=12345678000190"],
+        capture_output=True, check=True, stdin=subprocess.DEVNULL,
+    )
     origem = tmp_path / "cert-teste.pfx"
-    origem.write_bytes(b"fake-pfx")
+    subprocess.run(
+        [openssl, "pkcs12", "-export", "-out", str(origem),
+         "-inkey", str(chave), "-in", str(cert), "-passout", "pass:senha-teste"],
+        capture_output=True, check=True, stdin=subprocess.DEVNULL,
+    )
     destino = certificate_store.importar_certificado_a1(conn, origem, "senha-teste")
     assert destino.exists() and destino.name == "cert-teste.pfx"
     assert (destino.stat().st_mode & 0o777) == 0o600
@@ -253,6 +278,26 @@ def test_pagamento_card_grupo_e_pix_estatico():
     assert "card" not in d2["pagamentos"][0]
 
 
+def test_danfe_pdf_geracao(tmp_path):
+    pytest.importorskip("PySide6.QtGui", reason="requer Qt real")
+    from src.services.danfe_pdf import gerar_danfe55_pdf
+
+    destino = tmp_path / "danfe.pdf"
+    gerar_danfe55_pdf(
+        destino,
+        emitente={"razao_social": "Loja", "cnpj": "12345678000190", "ie": "1"},
+        cliente={"nome": "Cliente", "cpf_cnpj": "12345678000190"},
+        nota={"numero": 1, "serie": 1, "ambiente": 2, "emitida_em": "19/12/2026",
+              "protocolo": "135260000000001", "chave_acesso": _CHAVE},
+        itens=[{"codigo": "1", "descricao": "Pizza", "qtd": "1",
+                "valor_unit": "39.90", "valor_total": "39.90"}],
+        pagamentos=[{"forma": "dinheiro", "valor": "39.90"}],
+        totais={"vProd": "39.90", "vDesc": "0.00", "vOutro": "0.00", "vNF": "39.90"},
+    )
+    conteudo = destino.read_bytes()
+    assert conteudo.startswith(b"%PDF") and len(conteudo) > 1000
+
+
 def test_codigo_barras_code128():
     b = lay.codigo_barras(_CHAVE)
     assert b.startswith(b"\x1dh\x3c\x1dkI")  # GS h 60 + GS k 73
@@ -277,3 +322,113 @@ def test_fechamento_local_sem_esperar_rede(conn):
     assert duracao < 3.0
     row = conn.execute("SELECT fiscal_pending FROM pedidos WHERE id = ?", (pid,)).fetchone()
     assert row["fiscal_pending"] == 1  # M5 consome a pendência fiscal
+
+
+# ---------- Rascunho fiscal na transação do fechamento (§11.4) ----------
+
+
+def _pedido_simples(conn):
+    from src.db.repos import notas as notas_repo  # noqa: F401 — uso indireto abaixo
+
+    uid = usuarios_repo.criar(conn, "Caixa", "caixa2", "senha-caixa", "caixa")
+    turno = caixa_repo.abrir_turno(conn, uid, 0)
+    cat = produtos_repo.criar_categoria(conn, "Pizzas", 1, "cozinha")
+    prod = produtos_repo.criar_produto(
+        conn, cat, "Pizza §11", 3990, "21069090", "102", codigo_interno="M5-11"
+    )
+    pid = pedidos_repo.abrir_pedido(conn, "balcao", turno)
+    pedidos_repo.adicionar_item(conn, pid, prod, Decimal(1), 3990)
+    pedidos_repo.recalcular(conn, pid)
+    return uid, pid
+
+
+def test_fechamento_cria_rascunho_fiscal_na_transacao(conn):
+    from src.db.repos import notas as notas_repo
+
+    _uid, pid = _pedido_simples(conn)
+    pedidos_repo.fechar_pedido(
+        conn, pid, [Pagamento("dinheiro", 3990)], criar_documento_fiscal=True
+    )
+    pendente = notas_repo.obter_pendente_do_pedido(conn, pid, 65)
+    assert pendente is not None and pendente.numero == 1
+    cfg = config_repo.obter(conn)
+    assert cfg.proximo_numero_nfce == 2  # número reservado uma única vez
+
+
+def test_fechamento_sem_flag_nao_cria_rascunho(conn):
+    from src.db.repos import notas as notas_repo
+
+    _uid, pid = _pedido_simples(conn)
+    pedidos_repo.fechar_pedido(conn, pid, [Pagamento("dinheiro", 3990)])
+    assert notas_repo.obter_pendente_do_pedido(conn, pid, 65) is None
+
+
+def test_worker_reaproveita_rascunho_do_fechamento(conn, tmp_path):
+    from src.db.repos import notas as notas_repo
+    from src.services.fiscal_worker import EmitirNfceWorker
+
+    _uid, pid = _pedido_simples(conn)
+    pedidos_repo.fechar_pedido(
+        conn, pid, [Pagamento("dinheiro", 3990)], criar_documento_fiscal=True
+    )
+    pendente = notas_repo.obter_pendente_do_pedido(conn, pid, 65)
+    worker = EmitirNfceWorker(str(tmp_path / "m5.db"), pid, motor=object())
+    _cfg, _pedido, serie, numero = worker._preparar(conn)  # método interno sob teste
+    assert (serie, numero) == (pendente.serie, pendente.numero)
+    assert worker._nota_id == pendente.id
+    assert config_repo.obter(conn).proximo_numero_nfce == 2  # não reservou de novo
+
+
+# ---------- QR online v2/v3 ----------
+
+
+def test_qr_online_v2_e_v3():
+    from src.services.fiscal_worker import montar_url_qr_online
+
+    cfg = obter_uf_config("PB")
+    hash_esperado = hashlib.sha1(f"{_CHAVE}000002token".encode(), usedforsecurity=False).hexdigest().upper()
+    assert montar_url_qr_online(_CHAVE, 1, "000002", "token", cfg) == (
+        f"{cfg.url_qr(1)}?p={_CHAVE}|2|1|000002|{hash_esperado}"
+    )
+    assert montar_url_qr_online(_CHAVE, 1, "000002", "token", cfg, versao3=True) == (
+        f"{cfg.url_qr(1)}?p={_CHAVE}|3|1"
+    )
+
+
+# ---------- KDS: listagem e transições ----------
+
+
+def test_kds_lista_e_transicoes(conn):
+    from src.db import seed
+
+    seed.seed_cardapio_demo(conn)
+    uid = usuarios_repo.criar(conn, "Garçom", "garcom2", "senha-garcom", "garcom")
+    turno = caixa_repo.abrir_turno(conn, uid, 0)
+    pid = pedidos_repo.abrir_pedido(conn, "balcao", turno)
+    burger = next(p for p in produtos_repo.listar_produtos(conn) if p.nome == "X-Burguer")
+    item_id = pedidos_repo.adicionar_item(conn, pid, burger.id, Decimal(1), burger.preco_centavos)
+    pedidos_repo.marcar_itens_impressos(conn, [item_id], kot_id=None, estacao="cozinha")
+    pedidos_repo.sincronizar_estado_envio(conn, pid)
+
+    itens = pedidos_repo.listar_itens_kds(conn, "cozinha")
+    assert [i["itemId"] for i in itens] == [item_id] and itens[0]["pronto"] is False
+    assert pedidos_repo.listar_itens_kds(conn, "bar") == []
+
+    pedidos_repo.marcar_item_pronto(conn, item_id, uid)
+    assert pedidos_repo.listar_itens_kds(conn)[0]["pronto"] is True
+    pedidos_repo.marcar_item_servido(conn, item_id, uid)
+    assert pedidos_repo.listar_itens_kds(conn) == []
+
+
+# ---------- PIN pessoal: sem fallback do usuário compartilhado ----------
+
+
+def test_login_pin_sem_usuario_compartilhado(conn):
+    # loginPin usa só autenticar_pin: senha do usuário legado "pin" não autentica
+    usuarios_repo.criar(conn, "Compartilhado", "pin", "1234", "garcom")
+    uid = usuarios_repo.criar(conn, "Maria", "maria", "senha-maria", "caixa")
+    usuarios_repo.definir_pin(conn, uid, "9999")
+
+    assert usuarios_repo.autenticar_pin(conn, "1234") is None
+    maria = usuarios_repo.autenticar_pin(conn, "9999")
+    assert maria is not None and maria.login == "maria"

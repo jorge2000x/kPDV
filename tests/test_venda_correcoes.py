@@ -71,6 +71,9 @@ class TestCarrinhoModel:
         # M3: o slot do modelo só ressincroniza do banco; quem envia o KOT
         # (e marca enviado) é o PdvController.enviarParaCozinha.
         assert model.itensPendentesCozinha == 1
+        # Taxa padrão do terminal vem ligada ao criar o pedido (flag da Config)
+        assert model.taxaServicoAtiva is True
+        model.alternarTaxaServico(False)
         assert model.taxaServicoAtiva is False
         model.alternarTaxaServico(True)
         assert model.taxaServicoAtiva is True

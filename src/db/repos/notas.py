@@ -58,6 +58,18 @@ def obter_nota(conn: sqlite3.Connection, nota_id: int) -> NotaFiscal:
     return _row_para_nota(row)
 
 
+def obter_pendente_do_pedido(conn: sqlite3.Connection, pedido_id: int,
+                             modelo: int = 65) -> NotaFiscal | None:
+    """Nota pendente (rascunho criado no fechamento) do pedido, se houver."""
+    row = conn.execute(
+        """SELECT * FROM notas_fiscais
+           WHERE pedido_id = ? AND modelo = ? AND status = 'pendente'
+           ORDER BY id DESC LIMIT 1""",
+        (pedido_id, modelo),
+    ).fetchone()
+    return _row_para_nota(row) if row else None
+
+
 def obter_nota_por_pedido(conn: sqlite3.Connection, pedido_id: int) -> NotaFiscal | None:
     row = conn.execute(
         "SELECT * FROM notas_fiscais WHERE pedido_id = ? ORDER BY id DESC LIMIT 1",

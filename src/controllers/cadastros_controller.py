@@ -297,7 +297,14 @@ class CadastrosController(BaseViewModel):
             return []
         advs = produtos_repo.listar_adicionais(self._conn)
         return [
-            {"id": a.id, "nome": a.nome, "preco": a.preco_centavos, "categoriaId": a.categoria_id or 0} for a in advs
+            {
+                "id": a.id,
+                "nome": a.nome,
+                "preco": a.preco_centavos,
+                "categoriaId": a.categoria_id or 0,
+                "grupoId": a.grupo_id or 0,
+            }
+            for a in advs
         ]
 
     @Slot(str, int, int)
@@ -361,18 +368,6 @@ class CadastrosController(BaseViewModel):
 
     # ---------- Grade de preço, foto e grupos de modificadores (M1) ----------
 
-    @Slot(int, str)
-    def definirGradePreco(self, produto_id: int, grade_json: str):
-        """Define a grade P/M/G… do produto (JSON {"P": centavos, ...})."""
-        if self._conn is None:
-            return
-        try:
-            self._verificar("gerenciar_cadastros")
-            produtos_repo.definir_grade_preco(self._conn, produto_id, grade_json.strip() or None)
-            self.sucesso.emit("Grade de preço salva")
-            self.cadastrosAlterados.emit()
-        except (RegraDeNegocioError, ResourceNotFoundError, ValidationError) as e:
-            self.erro.emit(str(e))
 
     @Slot(int, str)
     def definirFotoProduto(self, produto_id: int, caminho_arquivo: str):
@@ -409,6 +404,34 @@ class CadastrosController(BaseViewModel):
             self.sucesso.emit(f"Grupo '{nome}' criado")
             self.cadastrosAlterados.emit()
         except (RegraDeNegocioError, DuplicateError, ValidationError) as e:
+            self.erro.emit(str(e))
+
+    @Slot(int, int, result="QVariant")
+    def listarAdicionaisDoProduto(self, produto_id: int):
+        """Adicionais ofertáveis do produto (grupos vinculados ou categoria)."""
+        if self._conn is None:
+            return []
+        return [
+            {
+                "id": a.id,
+                "nome": a.nome,
+                "preco": a.preco_centavos,
+                "categoriaId": a.categoria_id or 0,
+                "grupoId": a.grupo_id or 0,
+            }
+            for a in produtos_repo.listar_adicionais_do_produto(self._conn, produto_id)
+        ]
+
+    @Slot(int, int)
+    def desvincularGrupoProduto(self, produto_id: int, grupo_id: int):
+        if self._conn is None:
+            return
+        try:
+            self._verificar("gerenciar_cadastros")
+            produtos_repo.desvincular_grupo_produto(self._conn, produto_id, grupo_id)
+            self.sucesso.emit("Grupo desvinculado do produto")
+            self.cadastrosAlterados.emit()
+        except (RegraDeNegocioError, ResourceNotFoundError, ValidationError) as e:
             self.erro.emit(str(e))
 
     @Slot(int, int, int)

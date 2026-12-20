@@ -207,11 +207,3 @@ def listar_turnos_fechados(conn: sqlite3.Connection, limite: int = 15) -> list[d
         )
     return resultado
 
-
-def pedidos_abertos_contagem(conn: sqlite3.Connection, turno_id: int) -> int:
-    """Retorna quantidade de pedidos ainda abertos no turno."""
-    row = conn.execute(
-        "SELECT COUNT(*) AS n FROM pedidos WHERE turno_id = ? AND status = 'aberto'",
-        (turno_id,),
-    ).fetchone()
-    return row["n"] if row else 0

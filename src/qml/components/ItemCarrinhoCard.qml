@@ -21,6 +21,7 @@ Rectangle {
     property bool envioSelecionado: false
 
     signal envioSelecaoMudou(bool selecionado)
+    signal moverSolicitado(int row)
     signal removerSolicitado(int row)
     signal quantidadeSolicitada(int row, real novaQtd)
     signal editarSolicitado(int row)
@@ -61,7 +62,7 @@ Rectangle {
             QQC2.CheckBox {
                 visible: !root.enviadoCozinha
                 checked: root.envioSelecionado
-                Accessible.name: "Enviar este item"
+                Accessible.name: qsTr("Enviar este item")
                 onToggled: root.envioSelecaoMudou(checked)
             }
 
@@ -75,7 +76,7 @@ Rectangle {
                     Layout.preferredHeight: Kirigami.Units.iconSizes.small
                 }
                 QQC2.Label {
-                    text: "Cozinha"
+                    text: qsTr("Cozinha")
                     color: Kirigami.Theme.positiveTextColor
                     font: Kirigami.Theme.smallFont
                 }
@@ -84,7 +85,7 @@ Rectangle {
             Kirigami.InlineMessage {
                 visible: !root.enviadoCozinha
                 type: Kirigami.MessageType.Information
-                text: "Pendente"
+                text: qsTr("Pendente")
                 Layout.preferredWidth: Kirigami.Units.gridUnit * 6
             }
 
@@ -92,7 +93,7 @@ Rectangle {
 
             // Controles de quantidade
             QQC2.Button {
-                text: "−"
+                text: qsTr("−")
                 icon.name: "list-remove"
                 // Por peso (KG) o passo de 1 não faz sentido: abre o diálogo de quantidade.
                 // Em UN não desce abaixo de 1; remover a linha é pela lixeira.
@@ -113,7 +114,7 @@ Rectangle {
                 }
             }
             QQC2.Button {
-                text: "+"
+                text: qsTr("+")
                 icon.name: "list-add"
                 onClicked: {
                     if (root.unidade === "UN") root.quantidadeSolicitada(root.row, root.qtd + 1)
@@ -124,16 +125,29 @@ Rectangle {
 
             // Botões de ação
             QQC2.ToolButton {
+                visible: root.itemId > 0
+                icon.name: "go-jump"
+                text: qsTr("Mover item");
+                display: QQC2.AbstractButton.IconOnly
+                onClicked: root.moverSolicitado(root.row)
+                QQC2.ToolTip.text: qsTr("Mover para outra mesa/comanda")
+                Accessible.name: qsTr("Mover item para outra mesa ou comanda")
+            }
+            QQC2.ToolButton {
                 icon.name: "edit"
+                text: qsTr("Editar item");
+                display: QQC2.AbstractButton.IconOnly
                 onClicked: root.editarSolicitado(root.row)
                 QQC2.ToolTip.text: "Editar item"
-                Accessible.name: "Editar item do carrinho"
+                Accessible.name: qsTr("Editar item do carrinho")
             }
             QQC2.ToolButton {
                 icon.name: "edit-delete"
+                text: qsTr("Cancelar item");
+                display: QQC2.AbstractButton.IconOnly
                 onClicked: root.removerSolicitado(root.row)
                 QQC2.ToolTip.text: "Cancelar item"
-                Accessible.name: "Cancelar item do carrinho"
+                Accessible.name: qsTr("Cancelar item do carrinho")
             }
         }
 

@@ -59,7 +59,7 @@ Kirigami.Dialog {
 
     FileDialog {
         id: fotoDialog
-        title: "Selecionar foto do produto"
+        title: qsTr("Selecionar foto do produto")
         fileMode: FileDialog.OpenFile
         nameFilters: ["Imagens (*.png *.jpg *.jpeg *.webp)"]
         onAccepted: fotoCaminho = String(selectedFile).replace(/^file:\/\//, "")
@@ -151,7 +151,7 @@ Kirigami.Dialog {
                     }
                     QQC2.TextField {
                         id: gradeField
-                        placeholderText: "Grade de preço (ex: P=29,90; M=39,90; G=49,90)"
+                        placeholderText: qsTr("Grade de preço (ex: P=29,90; M=39,90; G=49,90)")
                         Layout.fillWidth: true
                     }
                     QQC2.ComboBox {
@@ -162,7 +162,7 @@ Kirigami.Dialog {
                     RowLayout {
                         Layout.fillWidth: true
                         QQC2.Button {
-                            text: "Selecionar foto…"
+                            text: qsTr("Selecionar foto…")
                             icon.name: "document-open"
                             onClicked: fotoDialog.open()
                         }
@@ -203,7 +203,7 @@ Kirigami.Dialog {
                 // ─── Aba IBS/CBS ───
                 ColumnLayout {
                     Layout.fillWidth: true
-                    QQC2.Label { text: "Reforma Tributária (IBS/CBS):"; font.bold: true }
+                    Kirigami.Heading { level: 4; text: qsTr("Reforma Tributária (IBS/CBS):") }
                     QQC2.TextField { id: cstIbsField; placeholderText: "CST IBS/CBS"; Layout.fillWidth: true }
                     QQC2.TextField { id: cclassField; placeholderText: "cClassTrib"; Layout.fillWidth: true }
                     RowLayout {

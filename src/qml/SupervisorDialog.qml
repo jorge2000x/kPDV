@@ -8,7 +8,7 @@ import "components"
 // Dialog reutilizável de autorização de supervisor (PIN/senha de admin)
 Kirigami.Dialog {
     id: dialog
-    title: "Autorização de supervisor"
+    title: qsTr("Autorização de supervisor")
     standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
     preferredWidth: Kirigami.Units.gridUnit * 16
     modal: true
@@ -58,15 +58,14 @@ Kirigami.Dialog {
 
         QQC2.TextField {
             id: loginField
-            placeholderText: "Login do administrador"
+            placeholderText: qsTr("Login do administrador")
             Layout.fillWidth: true
             Keys.onReturnPressed: senhaField.forceActiveFocus()
         }
 
-        QQC2.TextField {
+        Kirigami.PasswordField {
             id: senhaField
-            placeholderText: "Senha"
-            echoMode: TextInput.Password
+            placeholderText: qsTr("Senha")
             Layout.fillWidth: true
             Keys.onReturnPressed: dialog.accept()
         }

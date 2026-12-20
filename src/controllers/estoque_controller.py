@@ -104,8 +104,8 @@ class EstoqueController(BaseViewModel):
             itens = [
                 {
                     "insumo_id": int(insumo_id),
-                    "quantidade": float(quantidade),
-                    "fator_perda_pct": float(fator_perda or 0),
+                    "quantidade": float(quantidade.replace(",", ".")),
+                    "fator_perda_pct": float((fator_perda or "0").replace(",", ".")),
                 }
             ]
             estoque_repo.definir_ficha_tecnica(self._conn, produto_id, itens)
@@ -152,39 +152,49 @@ class EstoqueController(BaseViewModel):
             for m in movs
         ]
 
-    @Slot(str, int, result="QVariant")
+    @Slot(str, int)
     def importarXmlCompra(self, caminho_xml: str, usuario_id: int):
-        """Importa XML de NF-e de compra e dá entrada no estoque."""
+        """Importa XML de NF-e de compra em worker (parse+import fora da UI)."""
         if self._conn is None:
-            return None
+            return
         try:
             self._exigir()
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+            return
+
+        def tarefa() -> str:
             from pathlib import Path
 
+            from src import config as app_config
+            from src.db import database
             from src.services import importador_nfe_compra
 
             xml_path = Path(caminho_xml)
             if not xml_path.exists():
-                self.erro.emit(f"Arquivo não encontrado: {caminho_xml}")
-                return None
-            # Carega mapeamentos do fornecedor após parse
-            dados = importador_nfe_compra.parse_xml_nfe(xml_path)
-            mapeamentos = importador_nfe_compra.listar_mapeamentos(self._conn, dados.fornecedor_cnpj)
-            compra_id = importador_nfe_compra.importar_compra(self._conn, xml_path, usuario_id, mapeamentos)
+                raise ValidationError(f"Arquivo não encontrado: {caminho_xml}")
+            conn = database.connect(app_config.db_path())
+            try:
+                dados = importador_nfe_compra.parse_xml_nfe(xml_path)
+                mapeamentos = importador_nfe_compra.listar_mapeamentos(
+                    conn, dados.fornecedor_cnpj
+                )
+                compra_id = importador_nfe_compra.importar_compra(
+                    conn, xml_path, usuario_id, mapeamentos
+                )
+            finally:
+                conn.close()
+            return f"Compra importada (ID {compra_id}) de {dados.fornecedor_nome}"
+
+        def _concluir(msg, erro):
+            if erro:
+                self.erro.emit(erro)
+                return
             self.estoqueAlterado.emit()
-            self.sucesso.emit(f"Compra importada (ID {compra_id})")
-            return {
-                "compra_id": compra_id,
-                "chave": dados.chave_nfe,
-                "fornecedor": dados.fornecedor_nome,
-                "valor_total": dados.valor_total_centavos / 100,
-            }
-        except (ValidationError, RegraDeNegocioError) as e:
-            self.erro.emit(str(e))
-            return None
-        except Exception as e:
-            self.erro.emit(f"Falha ao importar XML: {e}")
-            return None
+            if isinstance(msg, str) and msg:
+                self.sucesso.emit(msg)
+
+        self.iniciar_tarefa(tarefa, _concluir)
 
     @Slot(str, str, int, float)
     def salvarMapeamento(self, fornecedor_cnpj: str, codigo_fornecedor: str, insumo_id: int, fator_conversao: float):

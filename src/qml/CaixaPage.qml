@@ -8,7 +8,7 @@ import "components"
 
 Kirigami.ScrollablePage {
     id: page
-    title: "Caixa"
+    title: qsTr("Caixa")
 
     property var extrato: []
     property var historico: []
@@ -44,7 +44,7 @@ Kirigami.ScrollablePage {
         Kirigami.InlineMessage {
             visible: caixaController.caixaCegoAtivo && caixaController.turnoAberto
             type: Kirigami.MessageType.Warning
-            text: "Modo Caixa Cego ativo — valores ocultos para seu perfil"
+            text: qsTr("Modo Caixa Cego ativo — valores ocultos para seu perfil")
             Layout.fillWidth: true
         }
         Kirigami.InlineMessage {
@@ -70,17 +70,17 @@ Kirigami.ScrollablePage {
             contentItem: ColumnLayout {
                 Kirigami.Heading {
                     level: 3
-                    text: "Abrir turno de caixa"
+                    text: qsTr("Abrir turno de caixa")
                     Layout.alignment: Qt.AlignHCenter
                 }
                 QQC2.TextField {
                     id: fundoInicialField
-                    placeholderText: "Fundo de troco inicial (R$)"
+                    placeholderText: qsTr("Fundo de troco inicial (R$)")
                     inputMethodHints: Qt.ImhFormattedNumbersOnly
                     Layout.fillWidth: true
                 }
                 QQC2.Button {
-                    text: "Abrir Turno"
+                    text: qsTr("Abrir Turno")
                     icon.name: "document-open"
                     highlighted: true
                     Layout.fillWidth: true
@@ -110,7 +110,7 @@ Kirigami.ScrollablePage {
                     }
                     StatusBadge {
                         visible: caixaController.caixaCegoAtivo
-                        text: "CEGO"
+                        text: qsTr("CEGO")
                         tone: "warning"
                     }
                 }
@@ -132,7 +132,7 @@ Kirigami.ScrollablePage {
                 Kirigami.InlineMessage {
                     visible: !caixaController.podeVerEsperado
                     type: Kirigami.MessageType.Information
-                    text: "Valores ocultos. Informe a contagem ao fechar o turno."
+                    text: qsTr("Valores ocultos. Informe a contagem ao fechar o turno.")
                     Layout.fillWidth: true
                 }
             }
@@ -149,7 +149,7 @@ Kirigami.ScrollablePage {
                 spacing: Kirigami.Units.smallSpacing
 
                 QQC2.Button {
-                    text: "Sangria"
+                    text: qsTr("Sangria")
                     icon.name: "list-remove"
                     Layout.fillWidth: true
                     onClicked: {
@@ -160,7 +160,7 @@ Kirigami.ScrollablePage {
                 }
 
                 QQC2.Button {
-                    text: "Suprimento"
+                    text: qsTr("Suprimento")
                     icon.name: "list-add"
                     Layout.fillWidth: true
                     onClicked: {
@@ -171,7 +171,7 @@ Kirigami.ScrollablePage {
                 }
 
                 QQC2.Button {
-                    text: "Despesa"
+                    text: qsTr("Despesa")
                     icon.name: "list-add"
                     Layout.fillWidth: true
                     onClicked: {
@@ -187,14 +187,14 @@ Kirigami.ScrollablePage {
                 spacing: Kirigami.Units.smallSpacing
 
                 QQC2.Button {
-                    text: "Leitura X"
+                    text: qsTr("Leitura X")
                     icon.name: "document-print"
                     Layout.fillWidth: true
                     onClicked: caixaController.imprimirRelatorioX()
                 }
 
                 QQC2.Button {
-                    text: "Contar cédulas"
+                    text: qsTr("Contar cédulas")
                     icon.name: "cash"
                     Layout.fillWidth: true
                     onClicked: contagemDialog.open()
@@ -211,55 +211,55 @@ Kirigami.ScrollablePage {
             Kirigami.InlineMessage {
                 visible: caixaController.caixaCegoAtivo
                 type: Kirigami.MessageType.Information
-                text: "Caixa cego: informe o valor contado de cada forma. O sistema calculará a diferença."
+                text: qsTr("Caixa cego: informe o valor contado de cada forma. O sistema calculará a diferença.")
                 Layout.fillWidth: true
             }
 
             // Campos por forma (sempre visíveis — operador informa contato)
             FormCard.FormTextFieldDelegate {
                 id: contadoDinheiroField
-                label: "Dinheiro contado (R$)"
-                placeholderText: "0,00"
+                label: qsTr("Dinheiro contado (R$)")
+                placeholderText: qsTr("0,00")
                 inputMethodHints: Qt.ImhFormattedNumbersOnly
             }
 
             FormCard.FormTextFieldDelegate {
                 id: contadoCreditoField
-                label: "Crédito contato (R$)"
-                placeholderText: "0,00"
+                label: qsTr("Crédito contato (R$)")
+                placeholderText: qsTr("0,00")
                 inputMethodHints: Qt.ImhFormattedNumbersOnly
             }
 
             FormCard.FormTextFieldDelegate {
                 id: contadoDebitoField
-                label: "Débito contato (R$)"
-                placeholderText: "0,00"
+                label: qsTr("Débito contato (R$)")
+                placeholderText: qsTr("0,00")
                 inputMethodHints: Qt.ImhFormattedNumbersOnly
             }
 
             FormCard.FormTextFieldDelegate {
                 id: contadoPixField
-                label: "Pix contato (R$)"
-                placeholderText: "0,00"
+                label: qsTr("Pix contato (R$)")
+                placeholderText: qsTr("0,00")
                 inputMethodHints: Qt.ImhFormattedNumbersOnly
             }
 
             FormCard.FormTextFieldDelegate {
                 id: contadoVrField
-                label: "VR contato (R$)"
-                placeholderText: "0,00"
+                label: qsTr("VR contato (R$)")
+                placeholderText: qsTr("0,00")
                 inputMethodHints: Qt.ImhFormattedNumbersOnly
             }
 
             FormCard.FormTextFieldDelegate {
                 id: obsField
-                label: "Observação (obrigatória se diferença ≠ 0)"
-                placeholderText: "Justificativa da diferença"
+                label: qsTr("Observação (obrigatória se diferença ≠ 0)")
+                placeholderText: qsTr("Justificativa da diferença")
             }
 
             QQC2.Button {
                 Layout.fillWidth: true
-                text: "Fechar turno (conferência por forma)"
+                text: qsTr("Fechar turno (conferência por forma)")
                 icon.name: "dialog-ok"
                 highlighted: true
                 onClicked: {
@@ -329,7 +329,7 @@ Kirigami.ScrollablePage {
             }
 
             QQC2.Button {
-                text: "Atualizar extrato"
+                text: qsTr("Atualizar extrato")
                 icon.name: "view-refresh"
                 Layout.fillWidth: true
                 onClicked: page.carregarExtrato()
@@ -370,7 +370,7 @@ Kirigami.ScrollablePage {
                             : Kirigami.Theme.negativeTextColor
                     }
                     QQC2.Button {
-                        text: "Z"
+                        text: qsTr("Z")
                         icon.name: "document-print"
                         onClicked: caixaController.imprimirRelatorioZ(modelData.id)
                     }
@@ -378,7 +378,7 @@ Kirigami.ScrollablePage {
             }
 
             QQC2.Button {
-                text: "Atualizar histórico"
+                text: qsTr("Atualizar histórico")
                 icon.name: "view-refresh"
                 Layout.fillWidth: true
                 onClicked: page.carregarHistorico()
@@ -387,7 +387,7 @@ Kirigami.ScrollablePage {
     }
     Kirigami.Dialog {
         id: contagemDialog
-        title: "Contagem de cédulas e moedas"
+        title: qsTr("Contagem de cédulas e moedas")
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         preferredWidth: Kirigami.Units.gridUnit * 20
 
@@ -434,7 +434,7 @@ Kirigami.ScrollablePage {
                         }
                         QQC2.TextField {
                             id: qtdField
-                            placeholderText: "0"
+                            placeholderText: qsTr("0")
                             inputMethodHints: Qt.ImhDigitsOnly
                             Layout.preferredWidth: Kirigami.Units.gridUnit * 4
                             onTextChanged: contagemDialog.recalcular()
@@ -456,7 +456,7 @@ Kirigami.ScrollablePage {
     // ─── Diálogo de sangria ───
     Kirigami.Dialog {
         id: sangriaDialog
-        title: "Registrar sangria"
+        title: qsTr("Registrar sangria")
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         preferredWidth: Kirigami.Units.gridUnit * 16
 
@@ -478,7 +478,7 @@ Kirigami.ScrollablePage {
     // ─── Diálogo de suprimento ───
     Kirigami.Dialog {
         id: suprimentoDialog
-        title: "Registrar suprimento"
+        title: qsTr("Registrar suprimento")
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         preferredWidth: Kirigami.Units.gridUnit * 16
 
@@ -500,7 +500,7 @@ Kirigami.ScrollablePage {
     // ─── Diálogo de despesa ───
     Kirigami.Dialog {
         id: despesaDialog
-        title: "Registrar despesa"
+        title: qsTr("Registrar despesa")
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         preferredWidth: Kirigami.Units.gridUnit * 16
 

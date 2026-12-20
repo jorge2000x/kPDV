@@ -13,8 +13,9 @@ Kirigami.Dialog {
     property var adicionaisAtuais: []
     property int descontoAtualCentavos: 0
     property int categoriaProdutoId: 0  // 0 = todos
+    property bool usarGrupos: false  // adicionais já vêm filtrados pelos grupos do produto
 
-    title: "Detalhes do item"
+    title: qsTr("Detalhes do item")
     standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
     preferredWidth: Kirigami.Units.gridUnit * 20
     modal: true
@@ -22,10 +23,29 @@ Kirigami.Dialog {
     signal detalhesConfirmados(int row, string observacao, var adicionaisIds, int descontoCentavos)
 
     function adicionaisFiltrados() {
-        if (categoriaProdutoId === 0) return adicionaisDisponiveis
-        return adicionaisDisponiveis.filter(function(a) {
-            return a.categoriaId === categoriaProdutoId || a.categoriaId === 0
-        })
+        var base = (usarGrupos || categoriaProdutoId === 0)
+            ? adicionaisDisponiveis
+            : adicionaisDisponiveis.filter(function(a) {
+                return a.categoriaId === categoriaProdutoId || a.categoriaId === 0
+            })
+        // Adicionais já no item mas fora da lista ofertável (ex.: categoria,
+        // produto com grupos) continuam visíveis/marcados — confirmar o
+        // diálogo não os remove em silêncio.
+        var idsBase = base.map(function(a) { return a.id })
+        var extras = adicionaisAtuais
+            .filter(function(a) {
+                var aid = a.id !== undefined ? a.id : a.adicionalId
+                return aid !== undefined && idsBase.indexOf(aid) < 0
+            })
+            .map(function(a) {
+                return {
+                    "id": a.id !== undefined ? a.id : a.adicionalId,
+                    "nome": a.nome,
+                    "precoCentavos": a.precoCentavos !== undefined ? a.precoCentavos : (a.preco || 0),
+                    "categoriaId": 0
+                }
+            })
+        return base.concat(extras)
     }
 
     onAccepted: {
@@ -50,7 +70,7 @@ Kirigami.Dialog {
         }
 
         // Observações rápidas
-        QQC2.Label { text: "Observações rápidas:"; font.bold: true }
+        Kirigami.Heading { level: 4; text: qsTr("Observações rápidas:") }
         Flow {
             Layout.fillWidth: true
             spacing: Kirigami.Units.smallSpacing
@@ -70,14 +90,14 @@ Kirigami.Dialog {
         QQC2.TextField {
             id: obsField
             text: root.observacaoAtual
-            placeholderText: "Observação livre..."
+            placeholderText: qsTr("Observação livre...")
             Layout.fillWidth: true
         }
 
         // Adicionais (filtrados por categoria do produto)
-        QQC2.Label {
-            text: "Adicionais:"
-            font.bold: true
+        Kirigami.Heading {
+            level: 4
+            text: qsTr("Adicionais:")
             visible: adicionaisFiltrados().length > 0
         }
         ColumnLayout {
@@ -88,18 +108,20 @@ Kirigami.Dialog {
                 model: adicionaisFiltrados()
                 delegate: QQC2.CheckBox {
                     property int adicionalId: modelData.id
-                    text: modelData.nome + "  (+R$ " + (modelData.precoCentavos / 100).toFixed(2).replace(".", ",") + ")"
-                    checked: root.adicionaisAtuais.some(function(a) { return a.id === modelData.id })
+                    text: modelData.nome + "  (+R$ " + (((modelData.precoCentavos !== undefined ? modelData.precoCentavos : modelData.preco) || 0) / 100).toFixed(2).replace(".", ",") + ")"
+                    checked: root.adicionaisAtuais.some(function(a) {
+                        return (a.id !== undefined ? a.id : a.adicionalId) === modelData.id
+                    })
                 }
             }
         }
 
         // Desconto do item
-        QQC2.Label { text: "Desconto no item (R$):"; font.bold: true }
+        Kirigami.Heading { level: 4; text: qsTr("Desconto no item (R$):") }
         QQC2.TextField {
             id: descontoField
             text: (root.descontoAtualCentavos / 100).toFixed(2).replace(".", ",")
-            placeholderText: "0,00"
+            placeholderText: qsTr("0,00")
             inputMethodHints: Qt.ImhFormattedNumbersOnly
             Layout.fillWidth: true
         }

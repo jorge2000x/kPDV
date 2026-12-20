@@ -15,7 +15,7 @@ Kirigami.Dialog {
     property var previa: ({ ok: false, erro: "", centavos: 0, percentual: 0, novoTotal: 0, exigeSupervisor: false })
     property int limitePercentual: calculos ? calculos.limiteDescontoGrandePercentual() : 10
 
-    title: "Desconto"
+    title: qsTr("Desconto")
     standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
     preferredWidth: Kirigami.Units.gridUnit * 18
     modal: true
@@ -66,7 +66,7 @@ Kirigami.Dialog {
             id: valorField
             objectName: "valorField"
             visible: modoCombo.currentIndex === 0
-            placeholderText: "Valor do desconto (R$)"
+            placeholderText: qsTr("Valor do desconto (R$)")
             inputMethodHints: Qt.ImhFormattedNumbersOnly
             Layout.fillWidth: true
             onTextChanged: root.atualizarPrevia()
@@ -76,7 +76,7 @@ Kirigami.Dialog {
             id: percentField
             objectName: "percentField"
             visible: modoCombo.currentIndex === 1
-            placeholderText: "Percentual (ex.: 10)"
+            placeholderText: qsTr("Percentual (ex.: 10)")
             inputMethodHints: Qt.ImhFormattedNumbersOnly
             Layout.fillWidth: true
             onTextChanged: root.atualizarPrevia()

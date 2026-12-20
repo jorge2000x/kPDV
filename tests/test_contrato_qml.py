@@ -103,12 +103,22 @@ def extrair_chamadas_qml(qml_file: Path) -> list[tuple[str, str, str]]:
 
 @pytest.fixture(scope="module")
 def membros_por_property():
-    """Extrai membros de todas as classes uma vez por módulo."""
+    """Extrai membros de todas as classes uma vez por módulo.
+
+    Controllers herdam de BaseViewModel (busy/fieldError): os membros da
+    classe base são mesclados para o contrato refletir a herança real.
+    """
     resultado = {}
+    base_path = SRC_DIR / "ui" / "viewmodels" / "base.py"
+    membros_base = extrair_membros_qt(base_path) if base_path.exists() else None
     for prop, rel_path in PROPERTY_TO_CLASS.items():
         filepath = REPO_ROOT / rel_path
         if filepath.exists():
-            resultado[prop] = extrair_membros_qt(filepath)
+            membros = extrair_membros_qt(filepath)
+            if membros_base and "(BaseViewModel)" in filepath.read_text(encoding="utf-8"):
+                for chave in membros:
+                    membros[chave] |= membros_base[chave]
+            resultado[prop] = membros
     return resultado
 
 

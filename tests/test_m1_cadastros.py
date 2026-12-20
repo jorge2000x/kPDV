@@ -134,6 +134,29 @@ def test_grupos_min_max_e_vinculo(conn):
     assert len(grupos[0]["adicionais"]) == 2
 
 
+def test_listar_adicionais_expoe_grupo_e_uniao_com_categoria(conn):
+    p = _produto(conn)
+    grupo = produtos_repo.criar_grupo_modificador(conn, "Ponto", 1, 1, 0)
+    outro_grupo = produtos_repo.criar_grupo_modificador(conn, "Molho", 0, 9, 0)
+    adv_grupo = produtos_repo.criar_adicional(conn, "Ao ponto", 0)
+    produtos_repo.atribuir_adicional_grupo(conn, adv_grupo, grupo)
+    adv_cat = produtos_repo.criar_adicional(conn, "Queijo cat", 300, categoria_id=p.categoria_id)
+    produtos_repo.criar_adicional(conn, "Global", 100)
+    adv_outro = produtos_repo.criar_adicional(conn, "Molho alho", 150, categoria_id=p.categoria_id)
+    produtos_repo.atribuir_adicional_grupo(conn, adv_outro, outro_grupo)
+    produtos_repo.vincular_grupo_produto(conn, p.id, grupo)
+
+    por_id = {a.id: a for a in produtos_repo.listar_adicionais(conn)}
+    assert por_id[adv_grupo].grupo_id == grupo
+    assert por_id[adv_cat].grupo_id is None
+
+    ofertados = produtos_repo.listar_adicionais_do_produto(conn, p.id)
+    nomes = [a.nome for a in ofertados]
+    # Grupo primeiro; categoria/global sem grupo somam; grupo não vinculado não
+    assert nomes[0] == "Ao ponto"
+    assert set(nomes) == {"Ao ponto", "Queijo cat", "Global"}
+
+
 def test_grupo_obrigatorio_limite_opcoes(conn):
     p = _produto(conn, nome="Burger da Casa")
     g1 = produtos_repo.criar_grupo_modificador(conn, "Ponto", 1, 1, 0)

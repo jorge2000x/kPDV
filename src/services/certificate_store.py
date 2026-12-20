@@ -61,13 +61,39 @@ class A3KeyProvider:
         return self.senha
 
 
+def _openssl_pfx_ok(caminho: Path, senha: str) -> bool:
+    """True se o openssl lê o .pfx com a senha (via env, nunca no argv)."""
+    openssl = shutil.which("openssl")
+    if openssl is None:
+        return False
+    try:
+        proc = subprocess.run(  # noqa: S603 — lista de argumentos, sem shell
+            [openssl, "pkcs12", "-in", str(caminho), "-nokeys", "-passin", f"env:{_VAR_SENHA_PFX}"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+            stdin=subprocess.DEVNULL,
+            env={**os.environ, _VAR_SENHA_PFX: senha},
+        )
+        return proc.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def importar_certificado_a1(conn: sqlite3.Connection, caminho_origem: str | Path, senha: str) -> Path:
-    """Copia o .pfx para ``data_dir/certificados`` (0600) e guarda a senha no keyring."""
+    """Copia o .pfx para ``data_dir/certificados`` (0600) e guarda a senha no keyring.
+
+    A senha é validada contra o arquivo antes de copiar: errada/corrompido
+    levanta ValidationError e nada é gravado.
+    """
     origem = Path(caminho_origem).expanduser()
     if not origem.is_file():
         raise ValidationError(f"arquivo de certificado não encontrado: {origem}")
     if origem.suffix.lower() != ".pfx":
         raise ValidationError("certificado A1 deve ser arquivo .pfx")
+    if not _openssl_pfx_ok(origem, senha):
+        raise ValidationError("senha do certificado inválida ou arquivo corrompido")
     cert_dir = config.data_dir() / "certificados"
     cert_dir.mkdir(parents=True, exist_ok=True)
     destino = cert_dir / origem.name

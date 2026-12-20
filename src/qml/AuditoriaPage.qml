@@ -7,7 +7,7 @@ import "components"
 
 Kirigami.Page {
     id: page
-    title: "Auditoria"
+    title: qsTr("Auditoria")
 
     ColumnLayout {
         anchors.fill: parent
@@ -16,12 +16,12 @@ Kirigami.Page {
 
         Kirigami.Heading {
             level: 2
-            text: "Auditoria do sistema"
+            text: qsTr("Auditoria do sistema")
         }
 
         Kirigami.SearchField {
             Layout.fillWidth: true
-            placeholderText: "Buscar por ação, usuário ou detalhe..."
+            placeholderText: qsTr("Buscar por ação, usuário ou detalhe...")
             onTextChanged: auditoriaModel.buscar(text)
         }
 
@@ -58,7 +58,7 @@ Kirigami.Page {
             Layout.fillWidth: true
             Layout.fillHeight: true
             icon.name: "view-history"
-            text: "Nenhum evento de auditoria registrado"
+            text: qsTr("Nenhum evento de auditoria registrado")
             explanation: "Os eventos aparecerão aqui conforme o sistema é usado"
         }
     }

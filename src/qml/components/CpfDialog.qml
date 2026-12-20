@@ -10,6 +10,7 @@ Kirigami.Dialog {
 
     property int totalCentavos: 0
     property int limiteCpfObrigatorioCentavos: 50000
+    property string clienteCadastrado: ""
 
     readonly property string documento: cpfField.text.trim()
     readonly property bool obrigatorio: totalCentavos > limiteCpfObrigatorioCentavos
@@ -22,7 +23,7 @@ Kirigami.Dialog {
         return calculosController.documentoValido(documento) ? "" : "CPF ou CNPJ inválido"
     }
 
-    title: "CPF/CNPJ na nota"
+    title: qsTr("CPF/CNPJ na nota")
     standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
     preferredWidth: Kirigami.Units.gridUnit * 18
     modal: true
@@ -47,15 +48,30 @@ Kirigami.Dialog {
         spacing: Kirigami.Units.largeSpacing
 
         QQC2.Label {
-            text: "Informe o CPF ou CNPJ do cliente para a nota fiscal:"
+            text: qsTr("Informe o CPF ou CNPJ do cliente para a nota fiscal:")
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
         }
 
         QQC2.TextField {
             id: cpfField
-            placeholderText: "CPF (11 dígitos) ou CNPJ (14 dígitos)"
+            placeholderText: qsTr("CPF (11 dígitos) ou CNPJ (14 dígitos)")
             inputMethodHints: Qt.ImhDigitsOnly
+            Layout.fillWidth: true
+            onTextChanged: {
+                var digitos = text.replace(/\D/g, "")
+                root.clienteCadastrado = ""
+                if (digitos.length === 11 || digitos.length === 14) {
+                    var cliente = clientController.buscarCliente(digitos)
+                    if (cliente) root.clienteCadastrado = cliente.nome
+                }
+            }
+        }
+
+        QQC2.Label {
+            visible: root.clienteCadastrado.length > 0
+            text: qsTr("Cliente cadastrado: ") + root.clienteCadastrado
+            color: Kirigami.Theme.positiveTextColor
             Layout.fillWidth: true
         }
 
@@ -77,7 +93,7 @@ Kirigami.Dialog {
         RowLayout {
             Layout.fillWidth: true
             QQC2.Button {
-                text: "Limpar"
+                text: qsTr("Limpar")
                 icon.name: "edit-clear"
                 onClicked: cpfField.text = ""
             }

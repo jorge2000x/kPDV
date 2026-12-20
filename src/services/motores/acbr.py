@@ -32,6 +32,7 @@ import logging
 import os
 import re
 import threading
+import time
 from pathlib import Path
 
 from src.services.fiscal_service import ResultadoFiscal, StatusNota
@@ -111,6 +112,7 @@ class AcbrMotor:
         self._lib: ctypes.CDLL | None = None
         self._lock = threading.Lock()
         self._inicializado = False
+        self._envio_em = 0.0  # início do último envio (corte do XML lido)
         self._emitente_config: dict = {}
         self._configurar_tipagem()
 
@@ -273,6 +275,57 @@ class AcbrMotor:
                 valor_exibido = "***" if any(k in chave_lower for k in _CHAVES_SENSIVEIS) else valor
                 raise AcbrLibError(f"Falha ao configurar {sessao}.{chave}={valor_exibido}: {msg}")
 
+    def _emitir_com_ini(self, ini_path: str, payload: dict, contingencia: bool, ler_xml):
+        """Sequência completa sob um único lock (limpar→carregar→assinar→enviar→ler)."""
+        with self._lock:
+            self._carregar_sem_lock()
+            self._inicializar_sessao_sem_lock()
+            self._configurar_sessao(ini_path)
+            for func_name in ("NFE_LimparLista", "NFE_CarregarINI"):
+                args = (ini_path.encode(),) if func_name == "NFE_CarregarINI" else ()
+                ret = self._chamar_sem_lock(func_name, *args)
+                if ret != 0:
+                    _, msg = self._ultimo_retorno_sem_lock()
+                    return ResultadoFiscal(
+                        status=StatusNota.REJEITADA,
+                        motivo_sefaz=f"Falha em {func_name}: {msg}",
+                    )
+            if self._chamar_sem_lock("NFE_Assinar") != 0:
+                _, msg = self._ultimo_retorno_sem_lock()
+                return ResultadoFiscal(
+                    status=StatusNota.REJEITADA,
+                    motivo_sefaz=f"Falha na assinatura: {msg}",
+                )
+            if contingencia:
+                return ResultadoFiscal(
+                    status=StatusNota.CONTINGENCIA,
+                    xml=ler_xml(payload),
+                    erro_de_rede=True,
+                )
+            self._envio_em = time.time()
+            resultado = self._chamar_sem_lock("NFE_Enviar", 1, 0, 1)
+            _, msg = self._ultimo_retorno_sem_lock()
+            xml_gerado = ler_xml(payload)
+        if resultado == 0 and _CSTAT_AUTORIZADA.search(msg):
+            return ResultadoFiscal(
+                status=StatusNota.AUTORIZADA,
+                codigo_status_sefaz="100",
+                motivo_sefaz=msg,
+                xml=xml_gerado,
+            )
+        if _CSTAT_CONTINGENCIA.search(msg):
+            return ResultadoFiscal(
+                status=StatusNota.CONTINGENCIA,
+                motivo_sefaz=msg,
+                xml=xml_gerado,
+                erro_de_rede=True,
+            )
+        return ResultadoFiscal(
+            status=StatusNota.REJEITADA,
+            codigo_status_sefaz=str(resultado),
+            motivo_sefaz=msg,
+        )
+
     def emitir(self, payload: dict, *, contingencia: bool = False) -> ResultadoFiscal:
         """Gera, assina e transmite a NFC-e via ACBrLib."""
         if not self.disponivel:
@@ -286,56 +339,8 @@ class AcbrMotor:
             ini_path = self._payload_para_ini(payload, contingencia)
             # Operação inteira sob um único lock: a lib guarda a nota em estado
             # interno e outra emissão concorrente não pode intercalar etapas.
-            with self._lock:
-                self._carregar_sem_lock()
-                self._inicializar_sessao_sem_lock()
-                self._configurar_sessao(ini_path)
-
-                for func_name in ("NFE_LimparLista", "NFE_CarregarINI"):
-                    args = (ini_path.encode(),) if func_name == "NFE_CarregarINI" else ()
-                    ret = self._chamar_sem_lock(func_name, *args)
-                    if ret != 0:
-                        _, msg = self._ultimo_retorno_sem_lock()
-                        return ResultadoFiscal(
-                            status=StatusNota.REJEITADA,
-                            motivo_sefaz=f"Falha em {func_name}: {msg}",
-                        )
-
-                if self._chamar_sem_lock("NFE_Assinar") != 0:
-                    _, msg = self._ultimo_retorno_sem_lock()
-                    return ResultadoFiscal(
-                        status=StatusNota.REJEITADA,
-                        motivo_sefaz=f"Falha na assinatura: {msg}",
-                    )
-
-                if contingencia:
-                    return ResultadoFiscal(
-                        status=StatusNota.CONTINGENCIA,
-                        xml=self._ler_xml_gerado(payload),
-                        erro_de_rede=True,
-                    )
-
-                resultado = self._chamar_sem_lock("NFE_Enviar", 1, 0, 1)
-                _, msg = self._ultimo_retorno_sem_lock()
-                xml_gerado = self._ler_xml_gerado(payload)
-            if resultado == 0 and _CSTAT_AUTORIZADA.search(msg):
-                return ResultadoFiscal(
-                    status=StatusNota.AUTORIZADA,
-                    codigo_status_sefaz="100",
-                    motivo_sefaz=msg,
-                    xml=xml_gerado,
-                )
-            if _CSTAT_CONTINGENCIA.search(msg):
-                return ResultadoFiscal(
-                    status=StatusNota.CONTINGENCIA,
-                    motivo_sefaz=msg,
-                    xml=xml_gerado,
-                    erro_de_rede=True,
-                )
-            return ResultadoFiscal(
-                status=StatusNota.REJEITADA,
-                codigo_status_sefaz=str(resultado),
-                motivo_sefaz=msg,
+            return self._emitir_com_ini(
+                ini_path, payload, contingencia, self._ler_xml_gerado
             )
         except AcbrLibError as e:
             return ResultadoFiscal(status=StatusNota.REJEITADA, motivo_sefaz=str(e))
@@ -360,56 +365,8 @@ class AcbrMotor:
         ini_path: str | None = None
         try:
             ini_path = self._payload_nfe55_para_ini(payload, contingencia)
-            with self._lock:
-                self._carregar_sem_lock()
-                self._inicializar_sessao_sem_lock()
-                self._configurar_sessao(ini_path)
-
-                for func_name in ("NFE_LimparLista", "NFE_CarregarINI"):
-                    args = (ini_path.encode(),) if func_name == "NFE_CarregarINI" else ()
-                    ret = self._chamar_sem_lock(func_name, *args)
-                    if ret != 0:
-                        _, msg = self._ultimo_retorno_sem_lock()
-                        return ResultadoFiscal(
-                            status=StatusNota.REJEITADA,
-                            motivo_sefaz=f"Falha em {func_name}: {msg}",
-                        )
-
-                if self._chamar_sem_lock("NFE_Assinar") != 0:
-                    _, msg = self._ultimo_retorno_sem_lock()
-                    return ResultadoFiscal(
-                        status=StatusNota.REJEITADA,
-                        motivo_sefaz=f"Falha na assinatura: {msg}",
-                    )
-
-                if contingencia:
-                    return ResultadoFiscal(
-                        status=StatusNota.CONTINGENCIA,
-                        xml=self._ler_xml_gerado_nfe55(payload),
-                        erro_de_rede=True,
-                    )
-
-                resultado = self._chamar_sem_lock("NFE_Enviar", 1, 0, 1)
-                _, msg = self._ultimo_retorno_sem_lock()
-                xml_gerado = self._ler_xml_gerado_nfe55(payload)
-            if resultado == 0 and _CSTAT_AUTORIZADA.search(msg):
-                return ResultadoFiscal(
-                    status=StatusNota.AUTORIZADA,
-                    codigo_status_sefaz="100",
-                    motivo_sefaz=msg,
-                    xml=xml_gerado,
-                )
-            if _CSTAT_CONTINGENCIA.search(msg):
-                return ResultadoFiscal(
-                    status=StatusNota.CONTINGENCIA,
-                    motivo_sefaz=msg,
-                    xml=xml_gerado,
-                    erro_de_rede=True,
-                )
-            return ResultadoFiscal(
-                status=StatusNota.REJEITADA,
-                codigo_status_sefaz=str(resultado),
-                motivo_sefaz=msg,
+            return self._emitir_com_ini(
+                ini_path, payload, contingencia, self._ler_xml_gerado_nfe55
             )
         except AcbrLibError as e:
             return ResultadoFiscal(status=StatusNota.REJEITADA, motivo_sefaz=str(e))
@@ -442,6 +399,7 @@ class AcbrMotor:
                             status=StatusNota.REJEITADA,
                             motivo_sefaz=f"Falha ao carregar XML: {msg}",
                         )
+                    self._envio_em = time.time()
                     resultado = self._chamar_sem_lock("NFE_Enviar", 1, 0, 1)
                     _, msg = self._ultimo_retorno_sem_lock()
                     xml_protocolado = self._ultimo_xml_salvo() or xml
@@ -723,6 +681,8 @@ class AcbrMotor:
             if candidatos:
                 return candidatos[0].read_text(encoding="utf-8")
             recentes = sorted(base.rglob("*.xml"), key=lambda p: p.stat().st_mtime, reverse=True)
+            # Só aceita XML gravado a partir DESTE envio (nunca o da nota anterior)
+            recentes = [p for p in recentes if p.stat().st_mtime >= self._envio_em - 2]
             if recentes and numero:
                 return recentes[0].read_text(encoding="utf-8")
         except Exception as e:
@@ -736,6 +696,7 @@ class AcbrMotor:
 
             base = config.xml_dir()
             recentes = sorted(base.rglob("*.xml"), key=lambda p: p.stat().st_mtime, reverse=True)
+            recentes = [p for p in recentes if p.stat().st_mtime >= self._envio_em - 2]
             if recentes:
                 return recentes[0].read_text(encoding="utf-8")
         except Exception:

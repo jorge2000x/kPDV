@@ -58,6 +58,17 @@ class ConfigController(BaseViewModel):
         if self._conn is not None and self._usuario_atual_id is not None:
             auditoria_repo.registrar(self._conn, self._usuario_atual_id, acao, detalhe)
 
+    def _iniciar_tarefa(self, funcao) -> None:
+        """Roda I/O lento em worker (nunca na thread da UI) com busy indicativo."""
+
+        def _concluir(msg, erro):
+            if erro:
+                self.erro.emit(erro)
+            elif isinstance(msg, str) and msg:
+                self.sucesso.emit(msg)
+
+        self.iniciar_tarefa(funcao, _concluir)
+
     @Slot()
     def carregar(self):
         if self._conn is None:
@@ -250,6 +261,14 @@ class ConfigController(BaseViewModel):
             return
         try:
             self._exigir_permissao("config_parametros", chave)
+            if chave in ("taxa_servico_percentual", "troco_redondo_centavos"):
+                try:
+                    inteiro = int(valor)
+                except (TypeError, ValueError):
+                    raise RegraDeNegocioError(f"valor inválido para {chave}: {valor!r}") from None
+                if inteiro < 0:
+                    raise RegraDeNegocioError(f"valor de {chave} não pode ser negativo")
+                valor = str(inteiro)
             parametros_repo.definir(self._conn, chave, valor)
             self.sucesso.emit(f"Parâmetro {chave} salvo")
         except RegraDeNegocioError as e:
@@ -263,47 +282,48 @@ class ConfigController(BaseViewModel):
 
     @Slot()
     def testarSefaz(self):
-        """Testa a conectividade com a SEFAZ via motor fiscal."""
+        """Testa a conectividade com a SEFAZ via motor fiscal (em worker)."""
         if self._motor is None:
             self.erro.emit("Motor fiscal não configurado")
             return
-        resultado = self._motor.status_servico()
-        if resultado.erro_de_rede:
-            self.erro.emit(f"SEFAZ indisponível: {resultado.motivo_sefaz}")
-        elif resultado.status.value == "autorizada":
-            self.sucesso.emit("SEFAZ online e operando")
-        else:
-            self.erro.emit(f"SEFAZ: {resultado.motivo_sefaz}")
+        motor = self._motor
 
-    @Slot()
-    def testarImpressora(self):
-        """Imprime página de teste na impressora do caixa."""
-        if self._conn is None:
-            return
-        cfg = config_repo.obter(self._conn)
-        try:
-            from src.services import printer_service
+        def tarefa() -> str:
+            resultado = motor.status_servico()
+            if resultado.erro_de_rede:
+                raise RegraDeNegocioError(f"SEFAZ indisponível: {resultado.motivo_sefaz}")
+            if resultado.status.value == "autorizada":
+                return "SEFAZ online e operando"
+            raise RegraDeNegocioError(f"SEFAZ: {resultado.motivo_sefaz}")
 
-            transporte = printer_service.transporte_por_config(cfg.impressora_caixa_tipo, cfg.impressora_caixa_destino)
-            printer_service.teste_impressao(transporte)
-            self.sucesso.emit("Página de teste enviada à impressora")
-        except (OSError, Exception) as e:
-            self.erro.emit(f"Falha na impressão: {e}")
+        self._iniciar_tarefa(tarefa)
+
 
     @Slot(str)
     def testarImpressoraSetor(self, setor: str):
-        """Teste na hora da impressora do setor (caixa/cozinha/bar, com fallback)."""
+        """Teste na hora da impressora do setor (caixa/cozinha/bar, em worker)."""
         if self._conn is None:
             return
         try:
             self._exigir_permissao("config_impressoras", setor)
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+            return
+
+        def tarefa() -> str:
+            from src import config as app_config
+            from src.db import database
             from src.services import printer_service
 
-            transporte = printer_service.transporte_por_setor(self._conn, setor)
-            printer_service.teste_impressao(transporte)
-            self.sucesso.emit(f"Página de teste enviada à impressora {setor}")
-        except Exception as e:
-            self.erro.emit(f"Falha na impressão ({setor}): {e}")
+            conn = database.connect(app_config.db_path())
+            try:
+                transporte = printer_service.transporte_por_setor(conn, setor)
+                printer_service.teste_impressao(transporte)
+            finally:
+                conn.close()
+            return f"Página de teste enviada à impressora {setor}"
+
+        self._iniciar_tarefa(tarefa)
 
     @Slot(result="QVariant")
     def listarMatrizPermissoes(self):
@@ -339,10 +359,11 @@ class ConfigController(BaseViewModel):
 
     @Slot(str, str)
     def restaurarBackup(self, caminho_arquivo: str, confirmacao: str):
-        """Restaura um backup .db a partir de um arquivo.
+        """Restaura um backup .db a partir de um arquivo (em worker).
 
         Exige permissão de admin e confirmação digitando 'RESTAURAR'.
-        Cria snapshot pre-restore e troca atômica.
+        Cria snapshot pre-restore e troca atômica. A conexão aberta ainda
+        aponta para o arquivo antigo: só vale após reiniciar o app.
         """
         if self._conn is None:
             return
@@ -350,6 +371,11 @@ class ConfigController(BaseViewModel):
             self._exigir_permissao("restaurar_backup", caminho_arquivo)
             if confirmacao != "RESTAURAR":
                 raise RegraDeNegocioError("Confirmação inválida. Digite 'RESTAURAR' para confirmar.")
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+            return
+
+        def tarefa() -> str:
             import os
             import shutil
             from datetime import datetime
@@ -365,28 +391,22 @@ class ConfigController(BaseViewModel):
                 raise RegraDeNegocioError("Backup corrompido — integridade falhou")
 
             db_atual = config.db_path()
-            # Cria snapshot pre-restore com timestamp
+            snapshot_path = None
             if db_atual.exists():
                 timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
                 snapshot_path = db_atual.parent / f"pdv-pre-restore-{timestamp}.db"
                 shutil.copy2(db_atual, snapshot_path)
 
-            # Restaura para arquivo temporário e faz troca atômica
             tmp_path = db_atual.with_suffix(".db.tmp")
             shutil.copy2(arquivo, tmp_path)
             if not backup_service.verificar_integridade(tmp_path):
                 tmp_path.unlink(missing_ok=True)
                 raise RegraDeNegocioError("Backup temporário corrompido — integridade falhou")
-            # Troca atômica
             os.replace(tmp_path, db_atual)
-            # A conexão aberta ainda aponta para o arquivo antigo: só vale após reiniciar.
-            self.sucesso.emit(
-                f"Backup restaurado de {arquivo} (snapshot: {snapshot_path.name}). Reinicie o kPDV antes de continuar."
-            )
-        except RegraDeNegocioError as e:
-            self.erro.emit(str(e))
-        except Exception as e:
-            self.erro.emit(f"Falha ao restaurar backup: {e}")
+            sufixo = f" (snapshot: {snapshot_path.name})" if snapshot_path else ""
+            return f"Backup restaurado de {arquivo}{sufixo}. Reinicie o kPDV antes de continuar."
+
+        self._iniciar_tarefa(tarefa)
 
     @Slot(result="QVariant")
     def listarBackups(self):

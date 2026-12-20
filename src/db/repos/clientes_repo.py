@@ -113,6 +113,11 @@ def criar(
     return _row_para_cliente(row)
 
 
+def obter_por_id(conn: sqlite3.Connection, cliente_id: int) -> Cliente | None:
+    row = conn.execute("SELECT * FROM clientes WHERE id = ?", (cliente_id,)).fetchone()
+    return _row_para_cliente(row) if row else None
+
+
 def buscar_por_documento(conn: sqlite3.Connection, cpf_cnpj: str) -> Cliente | None:
     digitos = "".join(c for c in cpf_cnpj if c.isdigit())
     row = conn.execute("SELECT * FROM clientes WHERE cpf_cnpj = ?", (digitos,)).fetchone()

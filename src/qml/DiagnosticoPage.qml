@@ -7,10 +7,11 @@ import KPdv
 
 Kirigami.ScrollablePage {
     id: page
-    title: "Diagnóstico"
+    title: qsTr("Diagnóstico")
 
     property var logLinhas: []
     property var infoSistema: ({})
+    property string buracosTexto: "—"
 
     function carregarLog() {
         configController.carregarLog()
@@ -18,6 +19,11 @@ Kirigami.ScrollablePage {
 
     function carregarInfo() {
         configController.carregarInfo()
+        var buracos = notasController.detectarBuracos(
+            configController.serieNfce, configController.ambiente)
+        buracosTexto = buracos.length === 0
+            ? qsTr("nenhum")
+            : buracos.map(function(b) { return b.inicial + "–" + b.final }).join(", ")
     }
 
     function notificarSucesso(msg) {
@@ -44,7 +50,7 @@ Kirigami.ScrollablePage {
         spacing: Kirigami.Units.largeSpacing
 
         QQC2.Label {
-            text: "Diagnóstico do sistema"
+            text: qsTr("Diagnóstico do sistema")
             font.bold: true
         }
 
@@ -61,6 +67,7 @@ Kirigami.ScrollablePage {
             FormCard.FormTextDelegate { text: "Banco (MB)"; description: page.infoSistema.db_mb !== undefined ? page.infoSistema.db_mb : "—" }
             FormCard.FormTextDelegate { text: "Notas em contingência"; description: page.infoSistema.notas_contingencia !== undefined ? page.infoSistema.notas_contingencia : "—" }
             FormCard.FormTextDelegate { text: "Fila de impressão pendente"; description: page.infoSistema.fila_pendente !== undefined ? page.infoSistema.fila_pendente : "—" }
+            FormCard.FormTextDelegate { text: qsTr("Buracos de numeração"); description: page.buracosTexto }
         }
 
         // Últimas linhas do log
@@ -90,7 +97,7 @@ Kirigami.ScrollablePage {
             spacing: Kirigami.Units.smallSpacing
 
             QQC2.Button {
-                text: "Atualizar log"
+                text: qsTr("Atualizar log")
                 icon.name: "view-refresh"
                 Layout.fillWidth: true
                 onClicked: {
@@ -100,7 +107,7 @@ Kirigami.ScrollablePage {
             }
 
             QQC2.Button {
-                text: "Gerar pacote de suporte"
+                text: qsTr("Gerar pacote de suporte")
                 icon.name: "document-send"
                 Layout.fillWidth: true
                 onClicked: configController.gerarPacoteSuporte()

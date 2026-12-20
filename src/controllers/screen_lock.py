@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import time
 
-from PySide6.QtCore import Property, QTimer, Signal, Slot
+from PySide6.QtCore import Property, QEvent, QTimer, Signal, Slot
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QmlElement
 
 from src.ui.viewmodels.base import BaseViewModel
@@ -26,6 +27,21 @@ class ScreenLock(BaseViewModel):
         self._timer.setInterval(30_000)  # verifica a cada 30s
         self._timer.timeout.connect(self._verificar)
         self._timer.start()
+        # Atividade real (teclado/toque/roda) reseta o timer via event filter
+        # da aplicação — sem isso, o bloqueio dispararia mesmo em uso ativo.
+        app = QGuiApplication.instance()
+        if app is not None:
+            app.installEventFilter(self)
+
+    def eventFilter(self, _obj, evento) -> bool:  # API Qt (nome camelCase)
+        if evento.type() in (
+            QEvent.Type.MouseButtonPress,
+            QEvent.Type.KeyPress,
+            QEvent.Type.TouchBegin,
+            QEvent.Type.Wheel,
+        ):
+            self.registrarAtividade()
+        return False
 
     @Property(int)
     def timeoutMinutos(self) -> int:

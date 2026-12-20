@@ -68,13 +68,13 @@ Item {
             QQC2.Button {
                 Layout.fillWidth: true
                 Layout.preferredHeight: Kirigami.Units.gridUnit * 2.2
-                text: "C"
+                text: qsTr("C")
                 onClicked: root.limpar()
             }
             QQC2.Button {
                 Layout.fillWidth: true
                 Layout.preferredHeight: Kirigami.Units.gridUnit * 2.2
-                text: "0"
+                text: qsTr("0")
                 font.pixelSize: Kirigami.Theme.defaultFont.pixelSize * 1.4
                 onClicked: root.pressionar("0")
             }
@@ -82,7 +82,7 @@ Item {
                 Layout.fillWidth: true
                 Layout.preferredHeight: Kirigami.Units.gridUnit * 2.2
                 icon.name: "edit-clear-history"
-                Accessible.name: "Apagar dígito"
+                Accessible.name: qsTr("Apagar dígito")
                 onClicked: root.apagar()
             }
         }

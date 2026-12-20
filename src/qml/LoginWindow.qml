@@ -6,9 +6,9 @@ import org.kde.kirigami as Kirigami
 Kirigami.ApplicationWindow {
     id: janela
 
-    title: "kPDV"
-    width: 480
-    height: 640
+    title: qsTr("kPDV")
+    width: Kirigami.Units.gridUnit * 27
+    height: Kirigami.Units.gridUnit * 36
     visible: true
 
     pageStack.initialPage: setupController.precisaAdmin ? paginaSetup : paginaLogin

@@ -8,7 +8,7 @@ import KPdv
 
 FormCard.FormCardPage {
     id: page
-    title: "Configurações"
+    title: qsTr("Configurações")
 
     function notificarSucesso(msg) {
         applicationWindow().showPassiveNotification(msg, "short")
@@ -33,6 +33,14 @@ FormCard.FormCardPage {
         }
     }
 
+    Connections {
+        target: mesasModel
+        function onErroOcorrido(msg) {
+            erroMsg.text = msg
+            erroMsg.visible = true
+        }
+    }
+
     // ─── Header: erros + banner de expiração do certificado (F-2) ───
     header: ColumnLayout {
         Kirigami.InlineMessage {
@@ -49,6 +57,16 @@ FormCard.FormCardPage {
             text: "Certificado A1 vence em " + configController.certificadoVenceEmDias + " dia(s) — renove antes de perder a emissão!"
             Layout.fillWidth: true
         }
+        RowLayout {
+            visible: configController.busy
+            spacing: Kirigami.Units.smallSpacing
+            QQC2.BusyIndicator {
+                running: configController.busy
+                Layout.preferredWidth: Kirigami.Units.iconSizes.medium
+                Layout.preferredHeight: Kirigami.Units.iconSizes.medium
+            }
+            QQC2.Label { text: qsTr("Processando…") }
+        }
     }
 
     // Emitente
@@ -57,71 +75,71 @@ FormCard.FormCardPage {
     FormCard.FormCard {
         FormCard.FormTextFieldDelegate {
             id: razaoField
-            label: "Razão social"
+            label: qsTr("Razão social")
             text: configController.config.razao_social
         }
         FormCard.FormTextFieldDelegate {
             id: fantasiaField
-            label: "Nome fantasia"
+            label: qsTr("Nome fantasia")
             text: configController.config.nome_fantasia
         }
         FormCard.FormTextFieldDelegate {
             id: cnpjField
-            label: "CNPJ"
+            label: qsTr("CNPJ")
             text: configController.config.cnpj
         }
         FormCard.FormTextFieldDelegate {
             id: ieField
-            label: "Inscrição estadual"
+            label: qsTr("Inscrição estadual")
             text: configController.config.inscricao_estadual
         }
         FormCard.FormComboBoxDelegate {
             id: crtCombo
-            text: "CRT (regime tributário)"
+            text: qsTr("CRT (regime tributário)")
             model: ["1 - Simples Nacional", "2 - Simples exc. de recolhimento", "3 - Regime normal"]
             currentIndex: configController.config.crt - 1
         }
         FormCard.FormTextFieldDelegate {
             id: municipioField
-            label: "Código município IBGE"
+            label: qsTr("Código município IBGE")
             text: configController.config.codigo_municipio_ibge
         }
         FormCard.FormTextFieldDelegate {
             id: ufField
-            label: "UF"
+            label: qsTr("UF")
             text: configController.config.uf || ""
         }
         FormCard.FormTextFieldDelegate {
             id: cepField
-            label: "CEP (8 dígitos)"
+            label: qsTr("CEP (8 dígitos)")
             text: configController.config.cep || ""
             inputMethodHints: Qt.ImhDigitsOnly
         }
         FormCard.FormTextFieldDelegate {
             id: logradouroField
-            label: "Logradouro"
+            label: qsTr("Logradouro")
             text: configController.config.logradouro || ""
         }
         FormCard.FormTextFieldDelegate {
             id: numeroField
-            label: "Número"
+            label: qsTr("Número")
             text: configController.config.numero || ""
         }
         FormCard.FormTextFieldDelegate {
             id: bairroField
-            label: "Bairro"
+            label: qsTr("Bairro")
             text: configController.config.bairro || ""
         }
         FormCard.FormComboBoxDelegate {
             id: ambienteCombo
-            text: "Ambiente"
+            text: qsTr("Ambiente")
             model: ["Homologação", "Produção"]
             currentIndex: configController.ambiente === 1 ? 1 : 0
         }
 
         QQC2.Button {
             Layout.fillWidth: true
-            text: "Salvar emitente"
+            text: qsTr("Salvar emitente")
             icon.name: "document-save"
             onClicked: {
                 configController.salvarEmitente(
@@ -140,30 +158,29 @@ FormCard.FormCardPage {
     FormCard.FormCard {
         FormCard.FormTextFieldDelegate {
             id: serieField
-            label: "Série"
+            label: qsTr("Série")
             text: configController.serieNfce
             inputMethodHints: Qt.ImhDigitsOnly
         }
         FormCard.FormTextDelegate {
-            text: "Próximo número"
+            text: qsTr("Próximo número")
             description: configController.proximoNumeroNfce
         }
         FormCard.FormTextFieldDelegate {
             id: cscIdField
-            label: "CSC ID"
+            label: qsTr("CSC ID")
             text: configController.config.csc_id
         }
-        FormCard.FormTextFieldDelegate {
+        FormCard.FormPasswordFieldDelegate {
             id: cscTokenField
-            label: "CSC Token"
+            label: qsTr("CSC Token")
             text: ""
-            placeholderText: "Vazio mantém o token atual"
-            echoMode: TextInput.Password
+            placeholderText: qsTr("Vazio mantém o token atual")
         }
 
         QQC2.Button {
             Layout.fillWidth: true
-            text: "Salvar CSC"
+            text: qsTr("Salvar CSC")
             icon.name: "document-save"
             onClicked: configController.salvarCsc(cscIdField.text, cscTokenField.text)
         }
@@ -171,31 +188,29 @@ FormCard.FormCardPage {
         // CSC por ambiente (F-059): pares próprios de homologação/produção
         FormCard.FormTextFieldDelegate {
             id: cscHomolIdField
-            label: "CSC ID (homologação)"
+            label: qsTr("CSC ID (homologação)")
         }
-        FormCard.FormTextFieldDelegate {
+        FormCard.FormPasswordFieldDelegate {
             id: cscHomolTokenField
-            label: "CSC Token (homologação)"
-            echoMode: TextInput.Password
+            label: qsTr("CSC Token (homologação)")
         }
         QQC2.Button {
             Layout.fillWidth: true
-            text: "Salvar CSC homologação"
+            text: qsTr("Salvar CSC homologação")
             icon.name: "document-save"
             onClicked: configController.salvarCscAmbiente(2, cscHomolIdField.text, cscHomolTokenField.text)
         }
         FormCard.FormTextFieldDelegate {
             id: cscProdIdField
-            label: "CSC ID (produção)"
+            label: qsTr("CSC ID (produção)")
         }
-        FormCard.FormTextFieldDelegate {
+        FormCard.FormPasswordFieldDelegate {
             id: cscProdTokenField
-            label: "CSC Token (produção)"
-            echoMode: TextInput.Password
+            label: qsTr("CSC Token (produção)")
         }
         QQC2.Button {
             Layout.fillWidth: true
-            text: "Salvar CSC produção"
+            text: qsTr("Salvar CSC produção")
             icon.name: "document-save"
             onClicked: configController.salvarCscAmbiente(1, cscProdIdField.text, cscProdTokenField.text)
         }
@@ -207,23 +222,22 @@ FormCard.FormCardPage {
     FormCard.FormCard {
         FormCard.FormTextFieldDelegate {
             id: certPathField
-            label: "Arquivo .pfx"
-            placeholderText: "Selecione o certificado"
+            label: qsTr("Arquivo .pfx")
+            placeholderText: qsTr("Selecione o certificado")
         }
-        FormCard.FormTextFieldDelegate {
+        FormCard.FormPasswordFieldDelegate {
             id: certSenhaField
-            label: "Senha do certificado"
-            echoMode: TextInput.Password
+            label: qsTr("Senha do certificado")
         }
         RowLayout {
             Layout.fillWidth: true
             QQC2.Button {
-                text: "Selecionar…"
+                text: qsTr("Selecionar…")
                 icon.name: "document-open"
                 onClicked: certDialog.open()
             }
             QQC2.Button {
-                text: "Importar certificado"
+                text: qsTr("Importar certificado")
                 icon.name: "document-save"
                 Layout.fillWidth: true
                 enabled: certPathField.text.length > 0
@@ -234,7 +248,7 @@ FormCard.FormCardPage {
 
     FileDialog {
         id: certDialog
-        title: "Selecionar certificado A1"
+        title: qsTr("Selecionar certificado A1")
         fileMode: FileDialog.OpenFile
         nameFilters: ["Certificado (*.pfx)"]
         onAccepted: certPathField.text = String(selectedFile).replace(/^file:\/\//, "")
@@ -246,45 +260,45 @@ FormCard.FormCardPage {
     FormCard.FormCard {
         FormCard.FormComboBoxDelegate {
             id: caixaTipoCombo
-            text: "Impressora do caixa"
+            text: qsTr("Impressora do caixa")
             model: ["TCP (rede)", "USB", "Serial"]
             currentIndex: configController.config.impressora_caixa_tipo === "tcp" ? 0 :
                 configController.config.impressora_caixa_tipo === "usb" ? 1 : 2
         }
         FormCard.FormTextFieldDelegate {
             id: caixaDestinoField
-            label: "Destino (ex: 192.168.1.50:9100 ou /dev/usb/lp0)"
+            label: qsTr("Destino (ex: 192.168.1.50:9100 ou /dev/usb/lp0)")
             text: configController.config.impressora_caixa_destino
         }
         FormCard.FormComboBoxDelegate {
             id: cozinhaTipoCombo
-            text: "Impressora da cozinha"
+            text: qsTr("Impressora da cozinha")
             model: ["TCP (rede)", "USB", "Serial"]
             currentIndex: configController.config.impressora_cozinha_tipo === "tcp" ? 0 :
                 configController.config.impressora_cozinha_tipo === "usb" ? 1 : 2
         }
         FormCard.FormTextFieldDelegate {
             id: cozinhaDestinoField
-            label: "Destino"
+            label: qsTr("Destino")
             text: configController.config.impressora_cozinha_destino
         }
         FormCard.FormComboBoxDelegate {
             id: barTipoCombo
-            text: "Impressora do bar (fallback: cozinha)"
+            text: qsTr("Impressora do bar (fallback: cozinha)")
             model: ["TCP (rede)", "USB", "Serial"]
             currentIndex: configController.config.impressora_bar_tipo === "usb" ? 1 :
                 configController.config.impressora_bar_tipo === "serial" ? 2 : 0
         }
         FormCard.FormTextFieldDelegate {
             id: barDestinoField
-            label: "Destino do bar"
+            label: qsTr("Destino do bar")
             text: configController.config.impressora_bar_destino
         }
 
         RowLayout {
             Layout.fillWidth: true
             QQC2.Button {
-                text: "Salvar"
+                text: qsTr("Salvar")
                 icon.name: "document-save"
                 Layout.fillWidth: true
                 onClicked: {
@@ -297,19 +311,19 @@ FormCard.FormCardPage {
                 }
             }
             QQC2.Button {
-                text: "Testar caixa"
+                text: qsTr("Testar caixa")
                 icon.name: "document-print"
                 Layout.fillWidth: true
                 onClicked: configController.testarImpressoraSetor("caixa")
             }
             QQC2.Button {
-                text: "Testar cozinha"
+                text: qsTr("Testar cozinha")
                 icon.name: "document-print"
                 Layout.fillWidth: true
                 onClicked: configController.testarImpressoraSetor("cozinha")
             }
             QQC2.Button {
-                text: "Testar bar"
+                text: qsTr("Testar bar")
                 icon.name: "document-print"
                 Layout.fillWidth: true
                 onClicked: configController.testarImpressoraSetor("bar")
@@ -323,34 +337,98 @@ FormCard.FormCardPage {
     FormCard.FormCard {
         FormCard.FormSwitchDelegate {
             id: taxaPadraoSwitch
-            text: "Mostrar taxa de serviço padrão (10%) na venda"
+            text: qsTr("Mostrar taxa de serviço padrão (10%) na venda")
             checked: configController.obterParametro("terminal_mostrar_taxa_padrao", "1") === "1"
             onToggled: configController.salvarParametro(
                 "terminal_mostrar_taxa_padrao", checked ? "1" : "0")
         }
         FormCard.FormTextFieldDelegate {
             id: fusoField
-            label: "Fuso horário (IANA)"
+            label: qsTr("Fuso horário (IANA)")
             text: configController.obterParametro("terminal_fuso_horario", "America/Sao_Paulo")
+        }
+        FormCard.FormTextFieldDelegate {
+            id: taxaField
+            label: qsTr("Taxa de serviço padrão (%)")
+            text: configController.obterParametro("taxa_servico_percentual", "10")
+            inputMethodHints: Qt.ImhDigitsOnly
         }
         FormCard.FormComboBoxDelegate {
             id: trocoRedondoCombo
-            text: "Troco redondo (arredondar para cima)"
+            label: qsTr("Troco redondo (arredondar para cima)")
             model: ["Desligado", "R$ 0,05", "R$ 0,10"]
             currentIndex: {
                 var v = configController.obterParametro("troco_redondo_centavos", "0")
                 return v === "5" ? 1 : (v === "10" ? 2 : 0)
             }
-            onCurrentIndexChanged: configController.salvarParametro(
+            // onActivated = só gesto do usuário (não dispara no binding inicial)
+            onActivated: configController.salvarParametro(
                 "troco_redondo_centavos", ["0", "5", "10"][currentIndex])
         }
         RowLayout {
             Layout.fillWidth: true
             QQC2.Button {
-                text: "Salvar fuso"
+                text: qsTr("Salvar fuso")
                 icon.name: "document-save"
                 Layout.fillWidth: true
                 onClicked: configController.salvarParametro("terminal_fuso_horario", fusoField.text)
+            }
+            QQC2.Button {
+                text: qsTr("Salvar taxa (%)")
+                icon.name: "document-save"
+                Layout.fillWidth: true
+                onClicked: configController.salvarParametro("taxa_servico_percentual", taxaField.text)
+            }
+        }
+    }
+
+    // Mesas do salão (cadastro básico; layout fica na tela Mesas)
+    FormCard.FormHeader { title: qsTr("Mesas") }
+
+    FormCard.FormCard {
+        FormCard.FormTextFieldDelegate {
+            id: mesaNumeroField
+            label: qsTr("Número da mesa")
+            inputMethodHints: Qt.ImhDigitsOnly
+        }
+        FormCard.FormTextFieldDelegate {
+            id: mesaIdentField
+            label: qsTr("Identificação")
+            placeholderText: qsTr("Ex.: Mesa da janela")
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            QQC2.Button {
+                text: qsTr("Cadastrar mesa")
+                icon.name: "list-add"
+                Layout.fillWidth: true
+                enabled: mesaNumeroField.text.length > 0 && mesaIdentField.text.length > 0
+                onClicked: {
+                    mesasModel.criarMesa(parseInt(mesaNumeroField.text) || 0, mesaIdentField.text)
+                    mesaNumeroField.text = ""
+                    mesaIdentField.text = ""
+                }
+            }
+        }
+        ListView {
+            Layout.fillWidth: true
+            Layout.preferredHeight: Kirigami.Units.gridUnit * 8
+            model: mesasModel
+            clip: true
+            delegate: RowLayout {
+                width: ListView.view.width
+                QQC2.Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Mesa ") + model.numero + " — " + model.identificacao + " (" + model.status + ")"
+                }
+                QQC2.ToolButton {
+                    icon.name: "edit-delete"
+                    text: qsTr("Excluir mesa")
+                    display: QQC2.AbstractButton.IconOnly
+                    QQC2.ToolTip.text: qsTr("Excluir mesa")
+                    Accessible.name: qsTr("Excluir mesa")
+                    onClicked: mesasModel.excluirMesa(model.mesaId)
+                }
             }
         }
     }
@@ -361,7 +439,7 @@ FormCard.FormCardPage {
     FormCard.FormCard {
         QQC2.Button {
             Layout.fillWidth: true
-            text: "Testar SEFAZ"
+            text: qsTr("Testar SEFAZ")
             icon.name: "network-connect"
             onClicked: configController.testarSefaz()
         }
@@ -373,14 +451,14 @@ FormCard.FormCardPage {
     FormCard.FormCard {
         FormCard.FormSwitchDelegate {
             id: ibsCbsSwitch
-            text: "IBS/CBS obrigatório"
+            text: qsTr("IBS/CBS obrigatório")
             checked: configController.obterParametro("ibs_cbs_obrigatorio", "0") === "1"
             onToggled: {
                 configController.salvarParametro("ibs_cbs_obrigatorio", checked ? "1" : "0")
             }
         }
         FormCard.FormTextDelegate {
-            text: "Ative apenas quando o contador confirmar a vigência para o seu regime."
+            text: qsTr("Ative apenas quando o contador confirmar a vigência para o seu regime.")
         }
     }
 
@@ -394,7 +472,7 @@ FormCard.FormCardPage {
 
         FormCard.FormComboBoxDelegate {
             id: backupCombo
-            text: "Backup disponível"
+            text: qsTr("Backup disponível")
             model: parent.backups
             textRole: "nome"
         }
@@ -402,7 +480,7 @@ FormCard.FormCardPage {
         RowLayout {
             Layout.fillWidth: true
             QQC2.Button {
-                text: "Restaurar backup"
+                text: qsTr("Restaurar backup")
                 icon.name: "document-revert"
                 Layout.fillWidth: true
                 onClicked: {
@@ -413,7 +491,7 @@ FormCard.FormCardPage {
                 }
             }
             QQC2.Button {
-                text: "Atualizar lista"
+                text: qsTr("Atualizar lista")
                 icon.name: "view-refresh"
                 Layout.fillWidth: true
                 onClicked: parent.backups = configController.listarBackups()
@@ -424,7 +502,7 @@ FormCard.FormCardPage {
     // Diálogo de confirmação de restauration
     Kirigami.Dialog {
         id: restoreDialog
-        title: "Confirmar restauração"
+        title: qsTr("Confirmar restauração")
         property string caminho: ""
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         preferredWidth: Kirigami.Units.gridUnit * 18
@@ -438,7 +516,7 @@ FormCard.FormCardPage {
 
         ColumnLayout {
             QQC2.Label {
-                text: "Atenção: isso substituirá o banco de dados atual!"
+                text: qsTr("Atenção: isso substituirá o banco de dados atual!")
                 color: Kirigami.Theme.negativeTextColor
                 font.bold: true
                 wrapMode: Text.WordWrap
@@ -446,7 +524,7 @@ FormCard.FormCardPage {
             QQC2.Label { text: "Digite 'RESTAURAR' para confirmar:" }
             QQC2.TextField {
                 id: confirmField
-                placeholderText: "RESTAURAR"
+                placeholderText: qsTr("RESTAURAR")
                 Layout.fillWidth: true
             }
         }

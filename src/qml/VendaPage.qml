@@ -8,12 +8,18 @@ import "components"
 
 Kirigami.Page {
     id: page
-    title: "Venda"
+    title: qsTr("Venda")
 
     property var categorias: []
     property int categoriaSelecionada: 0
     property real multiplicador: 1.0
     property var selecaoEnvio: []
+    property var comandasMesa: []
+
+    function recarregarComandas() {
+        comandasMesa = pdvController.mesaAtualId > 0
+            ? pdvController.listarComandasMesa(pdvController.mesaAtualId) : []
+    }
     property var kotsDoDia: []
 
     // Envio à cozinha (K-3): itens marcados ou todos os pendentes
@@ -46,7 +52,7 @@ Kirigami.Page {
     // ─── Actions no header ───
     actions: [
         Kirigami.Action {
-            text: "Nova Balcão"
+            text: qsTr("Nova Balcão")
             icon.name: "document-new"
             onTriggered: {
                 carrinhoModel.limpar()
@@ -54,7 +60,7 @@ Kirigami.Page {
             }
         },
         Kirigami.Action {
-            text: "Conferência"
+            text: qsTr("Conferência")
             icon.name: "document-print"
             visible: pdvController.tipoPedido === "salao"
             onTriggered: pdvController.imprimirConferenciaMesa()
@@ -66,12 +72,12 @@ Kirigami.Page {
         Kirigami.InlineMessage {
             visible: !pdvController.caixaAberto
             type: Kirigami.MessageType.Warning
-            text: "Caixa fechado — abra um turno antes de vender"
+            text: qsTr("Caixa fechado — abra um turno antes de vender")
             Layout.fillWidth: true
             showCloseButton: true
             actions: [
     Kirigami.Action {
-                text: "Abrir Caixa"
+                text: qsTr("Abrir Caixa")
                 onTriggered: applicationWindow().irPara("CaixaPage.qml")
             }
 ]
@@ -90,7 +96,7 @@ Kirigami.Page {
             Layout.fillWidth: true
             actions: [
     Kirigami.Action {
-                text: "Reimprimir tudo"
+                text: qsTr("Reimprimir tudo")
                 icon.name: "document-print"
                 onTriggered: pdvController.reprocessarImpressora()
             }
@@ -118,10 +124,45 @@ Kirigami.Page {
                 visible: pdvController.tipoPedido === "salao"
                 font: Kirigami.Theme.smallFont
             }
+            QQC2.ComboBox {
+                visible: pdvController.tipoPedido === "delivery"
+                model: [qsTr("Preparo"), qsTr("Saiu"), qsTr("Entregue")]
+                currentIndex: pdvController.statusEntrega === "saiu" ? 1
+                    : pdvController.statusEntrega === "entregue" ? 2 : 0
+                onActivated: pdvController.atualizarStatusEntrega(
+                    ["preparo", "saiu", "entregue"][currentIndex])
+            }
+            QQC2.ToolButton {
+                visible: pdvController.tipoPedido === "delivery"
+                icon.name: "configure"
+                text: qsTr("Editar entrega")
+                display: QQC2.AbstractButton.IconOnly
+                QQC2.ToolTip.text: qsTr("Editar entrega (entregador, taxa, endereço)")
+                Accessible.name: qsTr("Editar entrega")
+                onClicked: {
+                    entregaEntregadorField.text = ""
+                    entregaTaxaField.text = "0,00"
+                    entregaEnderecoField.text = ""
+                    entregaDialog.open()
+                }
+            }
             QQC2.Label {
                 text: pdvController.cpfCliente.length > 0 ? "CPF: " + pdvController.cpfCliente : "CPF: ---"
                 font: Kirigami.Theme.smallFont
                 color: Kirigami.Theme.disabledTextColor
+            }
+            // Abas de comandas da mesa (F-018)
+            Repeater {
+                visible: page.comandasMesa.length > 1
+                model: page.comandasMesa
+                QQC2.Button {
+                    text: modelData.ticket ? modelData.ticket : "#" + modelData.id
+                    highlighted: modelData.id === pdvController.pedidoAtualId
+                    onClicked: {
+                        pdvController.carregarPedido(modelData.id)
+                        carrinhoModel.carregarPedido(modelData.id)
+                    }
+                }
             }
         }
 
@@ -135,7 +176,7 @@ Kirigami.Page {
             Kirigami.SearchField {
                 id: searchField
                 Layout.fillWidth: true
-                placeholderText: "Buscar produto, código ou EAN (F4)..."
+                placeholderText: qsTr("Buscar produto, código ou EAN (F4)...")
                 onTextChanged: {
                     produtosModel.busca = text
                     produtosModel.categoriaId = page.categoriaSelecionada
@@ -160,7 +201,7 @@ Kirigami.Page {
             }
             QQC2.TextField {
                 id: multiplicadorField
-                placeholderText: "Qtd"
+                placeholderText: qsTr("Qtd")
                 inputMethodHints: Qt.ImhFormattedNumbersOnly
                 Layout.preferredWidth: Kirigami.Units.gridUnit * 5
                 onAccepted: {
@@ -172,7 +213,7 @@ Kirigami.Page {
                 }
             }
             QQC2.Button {
-                text: "Qtd"
+                text: qsTr("Qtd")
                 icon.name: "input-keyboard"
                 onClicked: {
                     quantidadeDialog.rowAlvo = -1
@@ -194,7 +235,7 @@ Kirigami.Page {
                 spacing: Kirigami.Units.smallSpacing
 
                 QQC2.Button {
-                    text: "Todas"
+                    text: qsTr("Todas")
                     checkable: true
                     checked: page.categoriaSelecionada === 0
                     onClicked: {
@@ -281,10 +322,10 @@ Kirigami.Page {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     icon.name: "edit-find"
-                    text: "Nenhum produto encontrado"
+                    text: qsTr("Nenhum produto encontrado")
                     explanation: "Tente outra busca ou categoria"
                     helpfulAction: Kirigami.Action {
-                        text: "Limpar busca"
+                        text: qsTr("Limpar busca")
                         onTriggered: searchField.text = ""
                     }
                 }
@@ -301,7 +342,7 @@ Kirigami.Page {
                     Layout.fillWidth: true
                     Kirigami.Heading {
                         level: 3
-                        text: "Comanda"
+                        text: qsTr("Comanda")
                         Layout.fillWidth: true
                     }
                     StatusBadge {
@@ -370,13 +411,22 @@ Kirigami.Page {
                             quantidadeDialog.modoDecimal = model.unidade === "KG"
                             quantidadeDialog.open()
                         }
+                        onMoverSolicitado: function(row) {
+                            moverDialog.itemIdAlvo = model.itemId
+                            moverDialog.destinos = pdvController.listarPedidosAbertos()
+                                .filter(function(d) { return d.id !== pdvController.pedidoAtualId })
+                            moverDialog.open()
+                        }
                         onEditarSolicitado: function(row) {
                             itemDetalhesDialog.row = row
                             itemDetalhesDialog.itemNome = model.nome
                             itemDetalhesDialog.observacaoAtual = model.observacao
                             itemDetalhesDialog.adicionaisAtuais = model.adicionais
                             itemDetalhesDialog.descontoAtualCentavos = model.descontoCentavos
-                            itemDetalhesDialog.adicionaisDisponiveis = cadastrosController.listarAdicionais()
+                            itemDetalhesDialog.usarGrupos =
+                                cadastrosController.listarGruposDoProduto(model.produtoId).length > 0
+                            itemDetalhesDialog.adicionaisDisponiveis =
+                                cadastrosController.listarAdicionaisDoProduto(model.produtoId)
                             var prodInfo = produtosModel.produtoPorCodigo(model.codigoInterno)
                             itemDetalhesDialog.categoriaProdutoId = prodInfo ? (prodInfo.categoriaId || 0) : 0
                             itemDetalhesDialog.open()
@@ -390,7 +440,7 @@ Kirigami.Page {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     icon.name: "shoppingcart"
-                    text: "Nenhum item na comanda"
+                    text: qsTr("Nenhum item na comanda")
                     explanation: "Toque em um produto ou busque com F4"
                 }
 
@@ -410,16 +460,18 @@ Kirigami.Page {
                         QQC2.Label { text: carrinhoModel.descontoTexto }
                         QQC2.ToolButton {
                             icon.name: "edit"
+                            text: qsTr("Aplicar desconto (F9)");
+                            display: QQC2.AbstractButton.IconOnly
                             onClicked: descontoDialog.open()
                             QQC2.ToolTip.text: "Aplicar desconto (F9)"
-                            Accessible.name: "Aplicar desconto"
+                            Accessible.name: qsTr("Aplicar desconto")
                         }
                     }
 
                     QQC2.Label { text: "Taxa de serviço:" }
                     RowLayout {
                         QQC2.Label { text: carrinhoModel.taxaServicoTexto }
-                        QQC2.CheckBox {
+                        QQC2.Switch {
                             checked: carrinhoModel.taxaServicoAtiva
                             onToggled: pdvController.alternarTaxaServico(checked)
                         }
@@ -429,7 +481,7 @@ Kirigami.Page {
 
                     Kirigami.Heading {
                         level: 2
-                        text: "TOTAL"
+                        text: qsTr("TOTAL")
                         Layout.columnSpan: 2
                         Layout.fillWidth: true
                     }
@@ -451,7 +503,7 @@ Kirigami.Page {
                     spacing: Kirigami.Units.smallSpacing
 
                     QQC2.Button {
-                        text: "Enviar coz. (F5)"
+                        text: qsTr("Enviar coz. (F5)")
                         icon.name: "document-send"
                         Layout.fillWidth: true
                         enabled: carrinhoModel.itensPendentesCozinha > 0
@@ -460,8 +512,10 @@ Kirigami.Page {
 
                     QQC2.ToolButton {
                         icon.name: "document-print"
+                        text: qsTr("KOTs do dia — reimprimir");
+                        display: QQC2.AbstractButton.IconOnly
                         QQC2.ToolTip.text: "KOTs do dia — reimprimir"
-                        Accessible.name: "KOTs do dia"
+                        Accessible.name: qsTr("KOTs do dia")
                         onClicked: {
                             page.kotsDoDia = pdvController.listarKotsDoDia()
                             kotDialog.open()
@@ -469,14 +523,20 @@ Kirigami.Page {
                     }
 
                     QQC2.Button {
-                        text: "CPF (F7)"
+                        text: qsTr("Meio a meio")
+                        icon.name: "view-split-left-right"
+                        onClicked: meioDialog.open()
+                    }
+
+                    QQC2.Button {
+                        text: qsTr("CPF… (F7)")
                         icon.name: "user-info"
                         onClicked: cpfDialog.open()
                     }
                 }
 
                 QQC2.Button {
-                    text: "Fechar (F8)"
+                    text: qsTr("Fechar (F8)")
                     icon.name: "go-next"
                     Layout.fillWidth: true
                     highlighted: true
@@ -495,7 +555,7 @@ Kirigami.Page {
         // ─── Barra de atalhos ───
         Kirigami.Separator { Layout.fillWidth: true }
         QQC2.Label {
-            text: "Atalhos: F2 Nova venda | F4 Busca | F5 Cozinha | F7 CPF | F8 Fechar | F9 Desc | Esc Limpar"
+            text: qsTr("Atalhos: F2 Nova venda | F4 Busca | F5 Cozinha | F7 CPF | F8 Fechar | F9 Desc | Esc Limpar")
             font: Kirigami.Theme.smallFont
             color: Kirigami.Theme.disabledTextColor
             Layout.alignment: Qt.AlignHCenter
@@ -554,6 +614,8 @@ Kirigami.Page {
                     }
                     QQC2.ToolButton {
                         icon.name: "document-print"
+                        text: qsTr("Reimprimir este KOT");
+                        display: QQC2.AbstractButton.IconOnly
                         QQC2.ToolTip.text: "Reimprimir este KOT"
                         onClicked: {
                             pdvController.reimprimirKot(modelData.id)
@@ -567,6 +629,114 @@ Kirigami.Page {
                 Layout.fillWidth: true
                 icon.name: "document-print"
                 text: qsTr("Nenhum KOT emitido hoje")
+            }
+        }
+    }
+
+    Kirigami.Dialog {
+        id: meioDialog
+        property var produtosSimples: []
+        title: qsTr("Pizza meio a meio")
+        standardButtons: Kirigami.Dialog.Cancel
+        preferredWidth: Kirigami.Units.gridUnit * 18
+        modal: true
+
+        function atualizarTamanhos() {
+            var chaves = {}
+            ;[comboA.currentIndex, comboB.currentIndex].forEach(function(idx) {
+                var prod = meioDialog.produtosSimples[idx]
+                if (prod && prod.precoGrade) {
+                    try {
+                        Object.keys(JSON.parse(prod.precoGrade)).forEach(function(k) { chaves[k] = true })
+                    } catch (e) { }
+                }
+            })
+            var lista = Object.keys(chaves).sort()
+            tamanhoCombo.model = lista.length > 0 ? lista : [""]
+        }
+
+        onOpened: {
+            produtosSimples = pdvController.listarProdutosSimples()
+            comboA.model = produtosSimples
+            comboB.model = produtosSimples
+            atualizarTamanhos()
+        }
+
+        ColumnLayout {
+            QQC2.Label { text: qsTr("Primeiro sabor") }
+            QQC2.ComboBox {
+                id: comboA
+                Layout.fillWidth: true
+                textRole: "nome"
+                onCurrentIndexChanged: meioDialog.atualizarTamanhos()
+            }
+            QQC2.Label { text: qsTr("Segundo sabor") }
+            QQC2.ComboBox {
+                id: comboB
+                Layout.fillWidth: true
+                textRole: "nome"
+                onCurrentIndexChanged: meioDialog.atualizarTamanhos()
+            }
+            QQC2.Label { text: qsTr("Tamanho (preço = maior metade)") }
+            QQC2.ComboBox { id: tamanhoCombo; Layout.fillWidth: true }
+            QQC2.Button {
+                text: qsTr("Adicionar meio a meio")
+                icon.name: "list-add"
+                Layout.fillWidth: true
+                enabled: comboA.currentIndex >= 0 && comboB.currentIndex >= 0
+                         && comboA.currentIndex !== comboB.currentIndex
+                onClicked: {
+                    carrinhoModel.adicionarMeioAMeio(
+                        meioDialog.produtosSimples[comboA.currentIndex].id,
+                        meioDialog.produtosSimples[comboB.currentIndex].id,
+                        tamanhoCombo.currentText || "")
+                    meioDialog.close()
+                }
+            }
+        }
+    }
+
+    Kirigami.Dialog {
+        id: moverDialog
+        property int itemIdAlvo: -1
+        property var destinos: []
+        title: qsTr("Mover item para…")
+        standardButtons: Kirigami.Dialog.Cancel
+        preferredWidth: Kirigami.Units.gridUnit * 20
+        preferredHeight: Kirigami.Units.gridUnit * 18
+        modal: true
+
+        ColumnLayout {
+            anchors.fill: parent
+            ListView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                model: moverDialog.destinos
+                clip: true
+                delegate: RowLayout {
+                    width: ListView.view.width
+                    QQC2.Label {
+                        Layout.fillWidth: true
+                        text: (modelData.mesaNumero ? qsTr("Mesa ") + modelData.mesaNumero + " · " : "")
+                              + (modelData.ticket ? modelData.ticket : "#" + modelData.id)
+                              + " — " + formatarBRL(modelData.totalCentavos)
+                    }
+                    QQC2.Button {
+                        text: qsTr("Mover")
+                        onClicked: {
+                            pdvController.moverItemParaMesa(moverDialog.itemIdAlvo, modelData.id, "")
+                            if (pdvController.pedidoAtualId > 0)
+                                carrinhoModel.carregarPedido(pdvController.pedidoAtualId)
+                            moverDialog.close()
+                        }
+                    }
+                }
+            }
+            Kirigami.PlaceholderMessage {
+                visible: moverDialog.destinos.length === 0
+                Layout.fillWidth: true
+                icon.name: "go-jump"
+                text: qsTr("Nenhuma outra comanda aberta")
             }
         }
     }
@@ -609,6 +779,28 @@ Kirigami.Page {
         }
     }
 
+    Kirigami.Dialog {
+        id: entregaDialog
+        title: qsTr("Editar entrega")
+        standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+        preferredWidth: Kirigami.Units.gridUnit * 18
+        modal: true
+        onAccepted: {
+            var taxa = Math.round((parseFloat(entregaTaxaField.text.replace(",", ".")) || 0) * 100)
+            pdvController.configurarDelivery(entregaEntregadorField.text, taxa, entregaEnderecoField.text)
+        }
+        ColumnLayout {
+            QQC2.TextField { id: entregaEntregadorField; placeholderText: qsTr("Entregador"); Layout.fillWidth: true }
+            QQC2.TextField {
+                id: entregaTaxaField
+                placeholderText: qsTr("Taxa de entrega (R$)")
+                inputMethodHints: Qt.ImhFormattedNumbersOnly
+                Layout.fillWidth: true
+            }
+            QQC2.TextField { id: entregaEnderecoField; placeholderText: qsTr("Endereço de entrega"); Layout.fillWidth: true }
+        }
+    }
+
     CpfDialog {
         id: cpfDialog
         totalCentavos: carrinhoModel.totalCentavos
@@ -638,7 +830,7 @@ Kirigami.Page {
     // Diálogo de item pendente ao fechar
     Kirigami.PromptDialog {
         id: pendenteDialog
-        title: "Itens pendentes da cozinha"
+        title: qsTr("Itens pendentes da cozinha")
         subtitle: "Há " + carrinhoModel.itensPendentesCozinha + " item(ns) ainda não enviado(s) à cozinha. Enviar antes de fechar?"
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
 
@@ -680,6 +872,8 @@ Kirigami.Page {
     // ─── Connections para feedback ───
     Connections {
         target: pdvController
+        function onPedidoAlterado() { page.recarregarComandas() }
+        function onMesaAlterada() { page.recarregarComandas() }
         function onErroOcorrido(msg) { erroMsg.text = msg; erroMsg.visible = true }
         function onAvisoSucesso(msg) { page.notificarSucesso(msg) }
         function onErro(msg) { erroMsg.text = msg; erroMsg.visible = true }

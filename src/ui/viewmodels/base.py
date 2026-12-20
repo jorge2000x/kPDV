@@ -59,6 +59,33 @@ class BaseViewModel(QObject):
             self._busy = value
             self.busyChanged.emit()
 
+    def iniciar_tarefa(self, funcao, ao_concluir=None) -> None:
+        """Roda ``funcao()`` em worker de fundo com busy ligado/desligado.
+
+        ``ao_concluir(msg, erro)`` é chamado na thread da UI com o resultado
+        (str) ou o texto do erro. A função deve abrir as próprias conexões.
+        """
+        from PySide6.QtCore import QThreadPool
+
+        from src.services.fiscal_worker import FuncaoWorker
+
+        worker = FuncaoWorker(funcao)
+
+        def _ok(msg=""):
+            self.set_busy(False)
+            if ao_concluir:
+                ao_concluir(msg, None)
+
+        def _erro(msg):
+            self.set_busy(False)
+            if ao_concluir:
+                ao_concluir(None, str(msg))
+
+        worker.signals.resultado.connect(_ok)
+        worker.signals.erro.connect(_erro)
+        self.set_busy(True)
+        QThreadPool.globalInstance().start(worker)
+
     @Slot()
     def refresh(self):
         """Slot padrão para recarregar dados. Sobrescrever em subclasses."""

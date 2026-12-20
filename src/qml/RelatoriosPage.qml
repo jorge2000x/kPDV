@@ -7,7 +7,7 @@ import KPdv
 
 Kirigami.ScrollablePage {
     id: page
-    title: "Relatórios"
+    title: qsTr("Relatórios")
 
     property var faturamento: []
     property var curvaAbc: []
@@ -45,7 +45,7 @@ Kirigami.ScrollablePage {
 
         Kirigami.Heading {
             level: 2
-            text: "Relatórios Gerenciais"
+            text: qsTr("Relatórios Gerenciais")
         }
 
         // Seletor de período
@@ -53,21 +53,21 @@ Kirigami.ScrollablePage {
             Layout.fillWidth: true
             QQC2.Label { text: "Período:"; Layout.preferredWidth: Kirigami.Units.gridUnit * 6 }
             QQC2.Button {
-                text: "Hoje"
+                text: qsTr("Hoje")
                 checkable: true
                 autoExclusive: true
                 checked: page.diasSelecionados === 1
                 onClicked: { page.diasSelecionados = 1; page.carregarRelatorios() }
             }
             QQC2.Button {
-                text: "7 dias"
+                text: qsTr("7 dias")
                 checkable: true
                 autoExclusive: true
                 checked: page.diasSelecionados === 7
                 onClicked: { page.diasSelecionados = 7; page.carregarRelatorios() }
             }
             QQC2.Button {
-                text: "30 dias"
+                text: qsTr("30 dias")
                 checkable: true
                 autoExclusive: true
                 checked: page.diasSelecionados === 30
@@ -208,13 +208,13 @@ Kirigami.ScrollablePage {
         RowLayout {
             Layout.fillWidth: true
             QQC2.Button {
-                text: "Atualizar"
+                text: qsTr("Atualizar")
                 icon.name: "view-refresh"
                 Layout.fillWidth: true
                 onClicked: page.carregarRelatorios()
             }
             QQC2.Button {
-                text: "Exportar CSV"
+                text: qsTr("Exportar CSV")
                 icon.name: "document-save-as"
                 Layout.fillWidth: true
                 onClicked: configController.exportarRelatorioCsv()

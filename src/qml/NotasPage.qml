@@ -7,7 +7,7 @@ import "components"
 
 Kirigami.Page {
     id: page
-    title: "Notas fiscais"
+    title: qsTr("Notas fiscais")
 
     property string periodoSelecionado: "todos"
     property string modeloSelecionado: "todos"
@@ -25,17 +25,17 @@ Kirigami.Page {
     // ─── Actions no header ───
     actions: [
         Kirigami.Action {
-            text: "Exportar XMLs"
+            text: qsTr("Exportar XMLs")
             icon.name: "document-save-as"
             onTriggered: exportDialog.open()
         },
         Kirigami.Action {
-            text: "Inutilizar"
+            text: qsTr("Inutilizar")
             icon.name: "edit-delete"
             onTriggered: inutilizarDialog.open()
         },
         Kirigami.Action {
-            text: "Fechamento contador"
+            text: qsTr("Fechamento contador")
             icon.name: "document-zip"
             onTriggered: contadorDialog.open()
         }
@@ -51,7 +51,7 @@ Kirigami.Page {
             icon.name: "data-warning"
             actions: [
                 Kirigami.Action {
-                    text: "Transmitir todas"
+                    text: qsTr("Transmitir todas")
                     icon.name: "network-transmit-receive"
                     onTriggered: notasModel.transmitirContingencia()
                 }
@@ -74,7 +74,7 @@ Kirigami.Page {
         // ─── Busca ───
         Kirigami.SearchField {
             Layout.fillWidth: true
-            placeholderText: "Buscar por número, chave, CPF ou pedido..."
+            placeholderText: qsTr("Buscar por número, chave, CPF ou pedido...")
             onTextChanged: notasModel.buscar(text)
         }
 
@@ -90,32 +90,32 @@ Kirigami.Page {
                 spacing: Kirigami.Units.smallSpacing
                 QQC2.ButtonGroup { id: statusGroup; exclusive: true }
                 QQC2.Button {
-                    text: "Todas"
+                    text: qsTr("Todas")
                     checkable: true
                     checked: true
                     QQC2.ButtonGroup.group: statusGroup
                     onToggled: if (checked) notasModel.filtrarPorStatus("")
                 }
                 QQC2.Button {
-                    text: "Autorizadas"
+                    text: qsTr("Autorizadas")
                     checkable: true
                     QQC2.ButtonGroup.group: statusGroup
                     onToggled: if (checked) notasModel.filtrarPorStatus("autorizada")
                 }
                 QQC2.Button {
-                    text: "Contingência"
+                    text: qsTr("Contingência")
                     checkable: true
                     QQC2.ButtonGroup.group: statusGroup
                     onToggled: if (checked) notasModel.filtrarPorStatus("contingencia")
                 }
                 QQC2.Button {
-                    text: "Rejeitadas"
+                    text: qsTr("Rejeitadas")
                     checkable: true
                     QQC2.ButtonGroup.group: statusGroup
                     onToggled: if (checked) notasModel.filtrarPorStatus("rejeitada")
                 }
                 QQC2.Button {
-                    text: "Canceladas"
+                    text: qsTr("Canceladas")
                     checkable: true
                     QQC2.ButtonGroup.group: statusGroup
                     onToggled: if (checked) notasModel.filtrarPorStatus("cancelada")
@@ -215,7 +215,7 @@ Kirigami.Page {
                             Layout.preferredHeight: Kirigami.Units.iconSizes.small
                         }
                         QQC2.Label {
-                            text: "Pendente de transmissão"
+                            text: qsTr("Pendente de transmissão")
                             color: Kirigami.Theme.warningTextColor
                             font: Kirigami.Theme.smallFont
                             Layout.fillWidth: true
@@ -228,8 +228,10 @@ Kirigami.Page {
                         Item { Layout.fillWidth: true }
                         QQC2.ToolButton {
                             icon.name: "view-formatted-text"
+                            text: qsTr("Detalhes");
+                            display: QQC2.AbstractButton.IconOnly
                             QQC2.ToolTip.text: "Detalhes"
-                            Accessible.name: "Ver detalhes da nota"
+                            Accessible.name: qsTr("Ver detalhes da nota")
                             onClicked: {
                                 detalhesDialog.notaId = model.id
                                 detalhesDialog.numero = model.numero
@@ -242,21 +244,35 @@ Kirigami.Page {
                         }
                         QQC2.ToolButton {
                             icon.name: "document-print"
+                            text: qsTr("Reimprimir DANFE");
+                            display: QQC2.AbstractButton.IconOnly
                             QQC2.ToolTip.text: "Reimprimir DANFE"
-                            Accessible.name: "Reimprimir DANFE"
+                            Accessible.name: qsTr("Reimprimir DANFE")
                             onClicked: notasController.reimprimirDanfe(model.id)
                         }
                         QQC2.ToolButton {
+                            icon.name: "x-office-document"
+                            text: qsTr("DANFE PDF");
+                            display: QQC2.AbstractButton.IconOnly
+                            QQC2.ToolTip.text: qsTr("Gerar DANFE em PDF")
+                            Accessible.name: qsTr("Gerar DANFE em PDF")
+                            onClicked: notasController.gerarDanfePdf(model.id)
+                        }
+                        QQC2.ToolButton {
                             icon.name: "view-refresh"
+                            text: qsTr("Reenviar");
+                            display: QQC2.AbstractButton.IconOnly
                             QQC2.ToolTip.text: "Reenviar"
-                            Accessible.name: "Reenviar nota"
+                            Accessible.name: qsTr("Reenviar nota")
                             visible: model.status === "contingencia" || model.status === "rejeitada"
                             onClicked: notasController.reenviarNota(model.id)
                         }
                         QQC2.ToolButton {
                             icon.name: "edit-delete"
+                            text: qsTr("Cancelar");
+                            display: QQC2.AbstractButton.IconOnly
                             QQC2.ToolTip.text: "Cancelar"
-                            Accessible.name: "Cancelar nota"
+                            Accessible.name: qsTr("Cancelar nota")
                             visible: model.status === "autorizada"
                             onClicked: {
                                 cancelDialog.notaId = model.id
@@ -274,7 +290,7 @@ Kirigami.Page {
             Layout.fillWidth: true
             Layout.fillHeight: true
             icon.name: "document-edit-sign"
-            text: "Nenhuma nota fiscal neste filtro"
+            text: qsTr("Nenhuma nota fiscal neste filtro")
             explanation: "Ajuste os filtros ou realize uma venda"
         }
     }
@@ -282,7 +298,7 @@ Kirigami.Page {
     // ─── Diálogo de detalhes ───
     Kirigami.Dialog {
         id: detalhesDialog
-        title: "Detalhes da nota"
+        title: qsTr("Detalhes da nota")
         property int notaId: 0
         property int numero: 0
         property int serie: 0
@@ -309,7 +325,7 @@ Kirigami.Page {
                     font: Kirigami.Theme.fixedWidthFont
                 }
                 QQC2.Button {
-                    text: "Copiar"
+                    text: qsTr("Copiar")
                     icon.name: "edit-copy"
                     onClicked: {
                         // Copia pelo TextEdit oculto (QML não tem acesso direto à área de transferência)
@@ -334,13 +350,13 @@ Kirigami.Page {
     // ─── Diálogo de cancelamento ───
     Kirigami.Dialog {
         id: cancelDialog
-        title: "Cancelar NFC-e"
+        title: qsTr("Cancelar NFC-e")
         property int notaId: 0
         preferredWidth: Kirigami.Units.gridUnit * 16
 
         footer: QQC2.DialogButtonBox {
             QQC2.Button {
-                text: "Cancelar nota"
+                text: qsTr("Cancelar nota")
                 enabled: justificativaField.text.trim().length >= 15
                 onClicked: {
                     if (cancelDialog.notaId > 0) {
@@ -351,7 +367,7 @@ Kirigami.Page {
                 }
             }
             QQC2.Button {
-                text: "Voltar"
+                text: qsTr("Voltar")
                 onClicked: {
                     justificativaField.text = ""
                     cancelDialog.close()
@@ -361,13 +377,13 @@ Kirigami.Page {
 
         ColumnLayout {
             QQC2.Label {
-                text: "Justificativa (15–255 caracteres): "
+                text: qsTr("Justificativa (15–255 caracteres): ")
                 + justificativaField.text.trim().length + "/15 — máx. 255"
                 font: Kirigami.Theme.smallFont
             }
             QQC2.TextArea {
                 id: justificativaField
-                placeholderText: "Motivo do cancelamento..."
+                placeholderText: qsTr("Motivo do cancelamento...")
                 Layout.fillWidth: true
                 Layout.preferredHeight: Kirigami.Units.gridUnit * 4
                 onTextChanged: {
@@ -380,7 +396,7 @@ Kirigami.Page {
     // ─── Diálogo de exportação ───
     Kirigami.Dialog {
         id: exportDialog
-        title: "Exportar XMLs"
+        title: qsTr("Exportar XMLs")
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         preferredWidth: Kirigami.Units.gridUnit * 16
 
@@ -397,7 +413,7 @@ Kirigami.Page {
         ColumnLayout {
             QQC2.TextField {
                 id: mesField
-                placeholderText: "Mês (AAAA-MM, ex: 2026-12)"
+                placeholderText: qsTr("Mês (AAAA-MM, ex: 2026-12)")
                 Layout.fillWidth: true
                 text: new Date().getFullYear() + "-" + String(new Date().getMonth() + 1).padStart(2, "0")
             }
@@ -407,7 +423,7 @@ Kirigami.Page {
     // ─── Diálogo de inutilização ───
     Kirigami.Dialog {
         id: inutilizarDialog
-        title: "Inutilizar numeração"
+        title: qsTr("Inutilizar numeração")
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         preferredWidth: Kirigami.Units.gridUnit * 16
 
@@ -435,7 +451,7 @@ Kirigami.Page {
     // ─── Diálogo de fechamento do contador ───
     Kirigami.Dialog {
         id: contadorDialog
-        title: "Fechamento do contador"
+        title: qsTr("Fechamento do contador")
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         preferredWidth: Kirigami.Units.gridUnit * 16
 
@@ -454,14 +470,14 @@ Kirigami.Page {
 
         ColumnLayout {
             QQC2.Label {
-                text: "Gera ZIP com XMLs de venda, cancelamento e resumo CSV:"
+                text: qsTr("Gera ZIP com XMLs de venda, cancelamento e resumo CSV:")
                 wrapMode: Text.WordWrap
                 Layout.fillWidth: true
                 font: Kirigami.Theme.smallFont
             }
             QQC2.TextField {
                 id: mesContadorField
-                placeholderText: "Mês (AAAA-MM)"
+                placeholderText: qsTr("Mês (AAAA-MM)")
                 Layout.fillWidth: true
                 text: new Date().getFullYear() + "-" + String(new Date().getMonth() + 1).padStart(2, "0")
             }

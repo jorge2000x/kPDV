@@ -22,6 +22,8 @@ def seed_parametros_padrao(conn: sqlite3.Connection) -> None:
         ("intervalo_reenvio_contingencia_s", "300"),
         ("emitir_nfce_automatico", "0"),
         ("caixa_cego_ativo", "1"),
+        ("terminal_mostrar_taxa_padrao", "1"),
+        ("qr_versao3", "0"),  # NT 2025.001: QR v3 dispensa CSC (1=ligado)
         # Chave canônica (migração 002); código lê esta chave — não duplicar.
         ("taxa_servico_percentual", "10"),
     ]

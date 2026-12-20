@@ -10,6 +10,11 @@ coluna ``pedidos.estado`` (migração 017) e é governado por este módulo:
     pre_conta -> aberto                  (voltar ao consumo, com permissão)
     aberto/parcial_enviado -> cancelado  (com permissão e motivo)
 
+Extensões operacionais além do diagrama (necessárias ao sync de envio):
+``parcial_enviado -> aberto`` (todos os enviados foram cancelados) e
+``aguardando_producao -> parcial_enviado`` (cancelamento pós-envio), além de
+``aguardando_pagamento -> fechado`` (pagamento integral na primeira parcela).
+
 Transição inválida levanta ``InvalidTransition``; quem chama registra em
 ``audit_log`` via serviço (nunca via trigger).
 """
@@ -48,6 +53,7 @@ TRANSICOES_PEDIDO: dict[StatusPedido, frozenset[StatusPedido]] = {
         {
             StatusPedido.PARCIAL_ENVIADO,
             StatusPedido.CANCELADO,
+            StatusPedido.PRE_CONTA,  # extensão: caixa pede a conta a qualquer momento
         }
     ),
     StatusPedido.PARCIAL_ENVIADO: frozenset(
@@ -55,15 +61,17 @@ TRANSICOES_PEDIDO: dict[StatusPedido, frozenset[StatusPedido]] = {
             StatusPedido.AGUARDANDO_PRODUCAO,
             StatusPedido.ABERTO,
             StatusPedido.CANCELADO,
+            StatusPedido.PRE_CONTA,
         }
     ),
     StatusPedido.AGUARDANDO_PRODUCAO: frozenset(
         {
             StatusPedido.PRONTO,
             StatusPedido.PARCIAL_ENVIADO,
+            StatusPedido.PRE_CONTA,
         }
     ),
-    StatusPedido.PRONTO: frozenset({StatusPedido.ENTREGUE}),
+    StatusPedido.PRONTO: frozenset({StatusPedido.ENTREGUE, StatusPedido.PRE_CONTA}),
     StatusPedido.ENTREGUE: frozenset({StatusPedido.PRE_CONTA}),
     StatusPedido.PRE_CONTA: frozenset(
         {

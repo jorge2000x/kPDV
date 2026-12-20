@@ -7,11 +7,12 @@ import "components"
 
 Kirigami.Page {
     id: page
-    title: "Mesas"
+    title: qsTr("Mesas")
 
     property int mesaSelecionada: -1
     property string modoSelecao: ""
     property bool modoEdicao: false
+    property bool modoMapa: false
 
     function notificarSucesso(msg) {
         applicationWindow().showPassiveNotification(msg, "short")
@@ -46,12 +47,17 @@ Kirigami.Page {
     // ─── Actions no header ───
     actions: [
         Kirigami.Action {
+            text: page.modoMapa ? qsTr("Ver grade") : qsTr("Ver mapa")
+            icon.name: "edit-map"
+            onTriggered: page.modoMapa = !page.modoMapa
+        },
+        Kirigami.Action {
             text: page.modoEdicao ? "Concluir edição do layout" : "Editar layout das mesas"
             icon.name: "edit-map"
             onTriggered: page.modoEdicao = !page.modoEdicao
         },
         Kirigami.Action {
-            text: "Venda rápida (F2)"
+            text: qsTr("Venda rápida (F2)")
             icon.name: "shoppingcart"
             onTriggered: {
                 pdvController.novaVendaBalcao()
@@ -59,12 +65,14 @@ Kirigami.Page {
             }
         },
         Kirigami.Action {
-            text: "Delivery"
+            text: qsTr("Delivery")
             icon.name: "vehicle"
             onTriggered: {
                 if (caixaController.turnoAberto) {
-                    pdvController.novaVendaBalcao()
-                    applicationWindow().irPara("VendaPage.qml")
+                    deliveryEntregadorField.text = ""
+                    deliveryTaxaField.text = "0,00"
+                    deliveryEnderecoField.text = ""
+                    deliveryDialog.open()
                 } else {
                     erroMsg.text = "Abra o caixa primeiro"
                     erroMsg.visible = true
@@ -80,11 +88,12 @@ Kirigami.Page {
 
         Kirigami.Heading {
             level: 2
-            text: "Mesas do salão"
+            text: qsTr("Mesas do salão")
         }
 
         GridView {
             id: grid
+            visible: !page.modoMapa
             Layout.fillWidth: true
             Layout.fillHeight: true
             cellWidth: Math.max(160, width / Math.max(2, Math.floor(width / 180)))
@@ -160,8 +169,10 @@ Kirigami.Page {
 
                         QQC2.ToolButton {
                             icon.name: "go-jump"
+                            text: qsTr("Transferir para outra mesa");
+                            display: QQC2.AbstractButton.IconOnly
                             QQC2.ToolTip.text: "Transferir para outra mesa"
-                            Accessible.name: "Transferir mesa"
+                            Accessible.name: qsTr("Transferir mesa")
                             onClicked: {
                                 page.mesaSelecionada = model.mesaId
                                 page.modoSelecao = "transferir"
@@ -169,8 +180,10 @@ Kirigami.Page {
                         }
                         QQC2.ToolButton {
                             icon.name: "edit-join"
+                            text: qsTr("Juntar com outra mesa");
+                            display: QQC2.AbstractButton.IconOnly
                             QQC2.ToolTip.text: "Juntar com outra mesa"
-                            Accessible.name: "Juntar mesas"
+                            Accessible.name: qsTr("Juntar mesas")
                             onClicked: {
                                 page.mesaSelecionada = model.mesaId
                                 page.modoSelecao = "juntar"
@@ -178,8 +191,10 @@ Kirigami.Page {
                         }
                         QQC2.ToolButton {
                             icon.name: "document-print"
+                            text: qsTr("Imprimir pré-conta");
+                            display: QQC2.AbstractButton.IconOnly
                             QQC2.ToolTip.text: "Imprimir pré-conta"
-                            Accessible.name: "Imprimir pré-conta"
+                            Accessible.name: qsTr("Imprimir pré-conta")
                             onClicked: {
                                 pdvController.abrirMesa(model.mesaId)
                                 pdvController.imprimirConferenciaMesa()
@@ -187,8 +202,10 @@ Kirigami.Page {
                         }
                         QQC2.ToolButton {
                             icon.name: "list-add"
+                            text: qsTr("Nova comanda nesta mesa");
+                            display: QQC2.AbstractButton.IconOnly
                             QQC2.ToolTip.text: "Nova comanda nesta mesa"
-                            Accessible.name: "Nova comanda"
+                            Accessible.name: qsTr("Nova comanda")
                             onClicked: {
                                 comandaDialog.mesaId = model.mesaId
                                 pessoasSpin.value = 1
@@ -198,8 +215,10 @@ Kirigami.Page {
                         QQC2.ToolButton {
                             visible: page.modoEdicao
                             icon.name: "edit"
+                            text: qsTr("Editar posição/tamanho/setor");
+                            display: QQC2.AbstractButton.IconOnly
                             QQC2.ToolTip.text: "Editar posição/tamanho/setor"
-                            Accessible.name: "Editar layout da mesa"
+                            Accessible.name: qsTr("Editar layout da mesa")
                             onClicked: {
                                 layoutDialog.mesaId = model.mesaId
                                 layoutDialog.mesaNumero = model.numero
@@ -240,14 +259,105 @@ Kirigami.Page {
             }
         }
 
+        // Modo mapa: retângulos por x/y/w/h persistidos; arrastar grava a posição
+        Item {
+            visible: page.modoMapa
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+
+            QQC2.Label {
+                anchors.top: parent.top
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: qsTr("Arraste as mesas para reposicionar · duplo clique abre a mesa")
+                color: Kirigami.Theme.disabledTextColor
+                font: Kirigami.Theme.smallFont
+            }
+
+            Repeater {
+                model: mesasModel
+                Rectangle {
+                    property bool temLayout: model.w > 0 && model.h > 0
+                    x: temLayout ? model.x : 20 + (index % 6) * 190
+                    y: temLayout ? model.y : 40 + Math.floor(index / 6) * 140
+                    width: temLayout ? model.w : 170
+                    height: temLayout ? model.h : 110
+                    radius: Kirigami.Units.cornerRadius
+                    color: model.status === "livre" ? Kirigami.Theme.backgroundColor
+                        : model.status === "ocupada" ? Kirigami.Theme.alternateBackgroundColor
+                        : Kirigami.Theme.negativeBackgroundColor
+                    border.width: 1
+                    border.color: Kirigami.Theme.disabledTextColor
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: Kirigami.Units.smallSpacing
+                        QQC2.Label {
+                            text: qsTr("Mesa ") + model.numero
+                            font.bold: true
+                            Layout.alignment: Qt.AlignHCenter
+                        }
+                        QQC2.Label {
+                            text: model.status + (model.comandas > 1 ? " · " + model.comandas + " comandas" : "")
+                            font: Kirigami.Theme.smallFont
+                            Layout.alignment: Qt.AlignHCenter
+                        }
+                        QQC2.Label {
+                            text: model.area
+                            font: Kirigami.Theme.smallFont
+                            color: Kirigami.Theme.disabledTextColor
+                            Layout.alignment: Qt.AlignHCenter
+                        }
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        drag.target: parent
+                        drag.minimumX: 0
+                        drag.minimumY: 0
+                        drag.maximumX: Math.max(0, parent.parent.width - parent.width)
+                        drag.maximumY: Math.max(0, parent.parent.height - parent.height)
+                        onReleased: mesasModel.salvarLayout(
+                            model.mesaId, parent.x, parent.y, parent.width, parent.height, model.area)
+                        onDoubleClicked: {
+                            pdvController.abrirMesa(model.mesaId)
+                            applicationWindow().irPara("VendaPage.qml")
+                        }
+                    }
+                }
+            }
+        }
+
         // Placeholder quando sem mesas
         Kirigami.PlaceholderMessage {
             visible: mesasModel.count === 0
             Layout.fillWidth: true
             Layout.fillHeight: true
             icon.name: "view-list-icons"
-            text: "Nenhuma mesa cadastrada"
+            text: qsTr("Nenhuma mesa cadastrada")
             explanation: "Cadastre mesas em Configurações"
+        }
+    }
+
+    Kirigami.Dialog {
+        id: deliveryDialog
+        title: qsTr("Novo delivery")
+        standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+        preferredWidth: Kirigami.Units.gridUnit * 18
+        modal: true
+        onAccepted: {
+            var taxa = Math.round((parseFloat(deliveryTaxaField.text.replace(",", ".")) || 0) * 100)
+            pdvController.abrirDelivery(deliveryEntregadorField.text, taxa, deliveryEnderecoField.text)
+            applicationWindow().irPara("VendaPage.qml")
+        }
+        ColumnLayout {
+            QQC2.TextField { id: deliveryEntregadorField; placeholderText: qsTr("Entregador"); Layout.fillWidth: true }
+            QQC2.TextField {
+                id: deliveryTaxaField
+                placeholderText: qsTr("Taxa de entrega (R$)")
+                inputMethodHints: Qt.ImhFormattedNumbersOnly
+                Layout.fillWidth: true
+            }
+            QQC2.TextField { id: deliveryEnderecoField; placeholderText: qsTr("Endereço de entrega"); Layout.fillWidth: true }
         }
     }
 
@@ -284,7 +394,7 @@ Kirigami.Page {
     Kirigami.Dialog {
         id: comandaDialog
         property int mesaId: -1
-        title: "Nova comanda"
+        title: qsTr("Nova comanda")
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         preferredWidth: Kirigami.Units.gridUnit * 14
         modal: true

@@ -8,7 +8,7 @@ import "components"
 
 Kirigami.ScrollablePage {
     id: page
-    title: "Fechamento"
+    title: qsTr("Fechamento")
 
     property var pagamentos: []
     property bool processando: false
@@ -101,7 +101,7 @@ Kirigami.ScrollablePage {
             contentItem: ColumnLayout {
                 Kirigami.Heading {
                     level: 3
-                    text: "Total a pagar"
+                    text: qsTr("Total a pagar")
                     Layout.alignment: Qt.AlignHCenter
                 }
                 Kirigami.Heading {
@@ -165,7 +165,7 @@ Kirigami.ScrollablePage {
                     Layout.fillWidth: true
 
                     FormCard.FormSwitchDelegate {
-                        text: "Taxa de serviço (10%)"
+                        text: qsTr("Taxa de serviço")
                         checked: carrinhoModel.taxaServicoCentavos > 0
                         onToggled: pdvController.alternarTaxaServico(checked)
                     }
@@ -175,9 +175,29 @@ Kirigami.ScrollablePage {
                         QQC2.Label { text: "Desconto:"; Layout.fillWidth: true }
                         QQC2.Label { text: carrinhoModel.descontoTexto }
                         QQC2.Button {
-                            text: "Alterar (F8)"
+                            text: qsTr("Alterar… (F8)")
                             icon.name: "edit"
                             onClicked: descontoDialog.open()
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        QQC2.Label { text: qsTr("Couvert por pessoa:"); Layout.fillWidth: true }
+                        QQC2.Button {
+                            text: qsTr("Lançar…")
+                            icon.name: "edit"
+                            onClicked: couvertDialog.open()
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        QQC2.Label { text: qsTr("Rolha:"); Layout.fillWidth: true }
+                        QQC2.Button {
+                            text: qsTr("Lançar…")
+                            icon.name: "edit"
+                            onClicked: rolhaDialog.open()
                         }
                     }
                 }
@@ -194,7 +214,7 @@ Kirigami.ScrollablePage {
                             color: pdvController.cpfCliente.length > 0 ? Kirigami.Theme.textColor : Kirigami.Theme.disabledTextColor
                         }
                         QQC2.Button {
-                            text: "CPF/CNPJ (F7)"
+                            text: qsTr("CPF/CNPJ… (F7)")
                             icon.name: "user-info"
                             onClicked: cpfDialog.open()
                         }
@@ -256,6 +276,8 @@ Kirigami.ScrollablePage {
                                 }
                                 QQC2.ToolButton {
                                     icon.name: "edit-delete"
+                                    text: qsTr("Remover pagamento");
+                                    display: QQC2.AbstractButton.IconOnly
                                     onClicked: {
                                         if (modelData.id !== undefined && modelData.id > 0) {
                                             // Confirmado no banco: cancelar exige motivo+permissão (M4)
@@ -269,7 +291,7 @@ Kirigami.ScrollablePage {
                                         }
                                     }
                                     QQC2.ToolTip.text: "Remover pagamento"
-                                    Accessible.name: "Remover pagamento"
+                                    Accessible.name: qsTr("Remover pagamento")
                                 }
                             }
                         }
@@ -281,7 +303,7 @@ Kirigami.ScrollablePage {
                         Layout.fillWidth: true
                         Layout.preferredHeight: Kirigami.Units.gridUnit * 6
                         icon.name: "money"
-                        text: "Nenhum pagamento adicionado"
+                        text: qsTr("Nenhum pagamento adicionado")
                         explanation: "Use os botões abaixo para adicionar"
                     }
 
@@ -295,9 +317,12 @@ Kirigami.ScrollablePage {
                             editable: true
                         }
                         QQC2.Button {
-                            text: "Igualitária"
+                            text: qsTr("Igualitária")
                             onClicked: {
                                 pdvController.definirPessoas(pessoasSpin.value)
+                                // Persiste as parcelas; a lista abaixo só espelha
+                                // a montagem dos pagamentos na tela.
+                                pdvController.dividirContaIgual(pessoasSpin.value)
                                 var valores = pdvController.calcularDivisaoIgual(pessoasSpin.value)
                                 var copia = []
                                 for (var i = 0; i < valores.length; i++) {
@@ -307,7 +332,7 @@ Kirigami.ScrollablePage {
                             }
                         }
                         QQC2.Button {
-                            text: "Por item"
+                            text: qsTr("Por item")
                             onClicked: {
                                 var itens = pdvController.gerarPagamentosPorItem()
                                 page.pagamentos = itens
@@ -328,11 +353,11 @@ Kirigami.ScrollablePage {
                         QQC2.Label { text: "parcelas" }
                         QQC2.CheckBox {
                             id: contactlessCheck
-                            text: "Aproximação"
+                            text: qsTr("Aproximação")
                         }
                         QQC2.TextField {
                             id: instPagField
-                            placeholderText: "CNPJ instituição (cartão/PIX)"
+                            placeholderText: qsTr("CNPJ instituição (cartão/PIX)")
                             Layout.preferredWidth: Kirigami.Units.gridUnit * 8
                         }
                     }
@@ -343,7 +368,7 @@ Kirigami.ScrollablePage {
                         spacing: Kirigami.Units.smallSpacing
 
                         QQC2.Button {
-                            text: "Dinheiro"
+                            text: qsTr("Dinheiro")
                             onClicked: {
                                 var copia = page.pagamentos.slice()
                                 copia.push({ forma: "dinheiro", valor: restante(), bandeira: "", autorizacao: "", parcelas: 1, contactless: false })
@@ -352,7 +377,7 @@ Kirigami.ScrollablePage {
                             enabled: restante() > 0
                         }
                         QQC2.Button {
-                            text: "Pix"
+                            text: qsTr("Pix")
                             onClicked: {
                                 var copia = page.pagamentos.slice()
                                 copia.push({ forma: "pix", valor: restante(), bandeira: "", autorizacao: "", parcelas: 1, contactless: false })
@@ -361,7 +386,7 @@ Kirigami.ScrollablePage {
                             enabled: restante() > 0
                         }
                         QQC2.Button {
-                            text: "Crédito"
+                            text: qsTr("Crédito")
                             onClicked: {
                                 var copia = page.pagamentos.slice()
                                 copia.push({ forma: "credito", valor: restante(), bandeira: "", autorizacao: "", parcelas: parcelasSpin.value, contactless: contactlessCheck.checked, instituicaoCnpj: instPagField.text.trim() })
@@ -370,7 +395,7 @@ Kirigami.ScrollablePage {
                             enabled: restante() > 0
                         }
                         QQC2.Button {
-                            text: "Débito"
+                            text: qsTr("Débito")
                             onClicked: {
                                 var copia = page.pagamentos.slice()
                                 copia.push({ forma: "debito", valor: restante(), bandeira: "", autorizacao: "", parcelas: parcelasSpin.value, contactless: contactlessCheck.checked, instituicaoCnpj: instPagField.text.trim() })
@@ -386,7 +411,7 @@ Kirigami.ScrollablePage {
                         spacing: Kirigami.Units.smallSpacing
                         QQC2.TextField {
                             id: valorManualField
-                            placeholderText: "Valor (R$)"
+                            placeholderText: qsTr("Valor (R$)")
                             inputMethodHints: Qt.ImhFormattedNumbersOnly
                             Layout.fillWidth: true
                         }
@@ -396,7 +421,7 @@ Kirigami.ScrollablePage {
                             Layout.preferredWidth: Kirigami.Units.gridUnit * 7
                         }
                         QQC2.Button {
-                            text: "Adicionar"
+                            text: qsTr("Adicionar")
                             icon.name: "list-add"
                             enabled: parseCentavos(valorManualField.text) > 0
                             onClicked: {
@@ -435,7 +460,7 @@ Kirigami.ScrollablePage {
                             }
                         }
                         QQC2.Button {
-                            text: "Exato"
+                            text: qsTr("Exato")
                             font: Kirigami.Theme.smallFont
                             onClicked: {
                                 var copia = page.pagamentos.slice()
@@ -448,12 +473,34 @@ Kirigami.ScrollablePage {
             }
         }
 
+        QQC2.Button {
+            Layout.fillWidth: true
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 40
+            Layout.alignment: Qt.AlignHCenter
+            text: qsTr("Pedir conta")
+            icon.name: "document-print"
+            visible: pdvController.estadoPedido !== "pre_conta"
+            enabled: !processando && carrinhoModel.totalItens > 0
+            onClicked: pdvController.solicitarPreConta()
+        }
+
+        QQC2.Button {
+            Layout.fillWidth: true
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 40
+            Layout.alignment: Qt.AlignHCenter
+            text: qsTr("Voltar ao consumo")
+            icon.name: "go-previous"
+            visible: pdvController.estadoPedido === "pre_conta"
+            enabled: !processando
+            onClicked: pdvController.voltarPreConta()
+        }
+
         // ─── Pagamento parcial persistido (retomável após restart) ───
         QQC2.Button {
             Layout.fillWidth: true
             Layout.maximumWidth: Kirigami.Units.gridUnit * 40
             Layout.alignment: Qt.AlignHCenter
-            text: "Salvar pagamento parcial"
+            text: qsTr("Salvar pagamento parcial")
             icon.name: "document-save"
             enabled: !processando && page.pagamentos.length > 0 && restante() > 0
             onClicked: {
@@ -485,7 +532,7 @@ Kirigami.ScrollablePage {
     // ─── Diálogo de seleção de cliente para NF-e 55 ───
     Kirigami.Dialog {
         id: clienteNfeDialog
-        title: "Selecionar cliente para NF-e 55"
+        title: qsTr("Selecionar cliente para NF-e 55")
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         preferredWidth: Kirigami.Units.gridUnit * 20
 
@@ -538,7 +585,7 @@ Kirigami.ScrollablePage {
                 visible: clienteNfeDialog.clientes.length === 0
                 Layout.fillWidth: true
                 icon.name: "user-info"
-                text: "Nenhum cliente cadastrado"
+                text: qsTr("Nenhum cliente cadastrado")
                 explanation: "Cadastre um cliente PJ em Cadastros"
             }
         }
@@ -548,7 +595,7 @@ Kirigami.ScrollablePage {
     Kirigami.Dialog {
         id: motivoDialog
         property int pagamentoIdAlvo: -1
-        title: "Cancelar pagamento"
+        title: qsTr("Cancelar pagamento")
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         preferredWidth: Kirigami.Units.gridUnit * 16
         modal: true
@@ -561,12 +608,48 @@ Kirigami.ScrollablePage {
             QQC2.TextField {
                 id: motivoField
                 Layout.fillWidth: true
-                placeholderText: "Ex.: pagamento lançado por engano"
+                placeholderText: qsTr("Ex.: pagamento lançado por engano")
             }
         }
     }
 
     // ─── Diálogos reaproveitados da v6 ───
+    Kirigami.Dialog {
+        id: couvertDialog
+        title: qsTr("Couvert por pessoa")
+        standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+        preferredWidth: Kirigami.Units.gridUnit * 14
+        modal: true
+        onAccepted: pdvController.definirCouvertPorPessoa(parseCentavos(couvertField.text))
+        ColumnLayout {
+            QQC2.Label { text: qsTr("Valor por pessoa (R$):") }
+            QQC2.TextField {
+                id: couvertField
+                placeholderText: "0,00"
+                inputMethodHints: Qt.ImhFormattedNumbersOnly
+                Layout.fillWidth: true
+            }
+        }
+    }
+
+    Kirigami.Dialog {
+        id: rolhaDialog
+        title: qsTr("Rolha")
+        standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+        preferredWidth: Kirigami.Units.gridUnit * 14
+        modal: true
+        onAccepted: pdvController.definirRolha(parseCentavos(rolhaField.text))
+        ColumnLayout {
+            QQC2.Label { text: qsTr("Taxa de rolha (R$):") }
+            QQC2.TextField {
+                id: rolhaField
+                placeholderText: "0,00"
+                inputMethodHints: Qt.ImhFormattedNumbersOnly
+                Layout.fillWidth: true
+            }
+        }
+    }
+
     CpfDialog {
         id: cpfDialog
         totalCentavos: carrinhoModel.totalCentavos

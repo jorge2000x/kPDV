@@ -14,7 +14,7 @@ Kirigami.Dialog {
     readonly property string motivo: motivoField.text.trim()
     readonly property bool motivoValido: motivo.length >= 5
 
-    title: "Cancelar item"
+    title: qsTr("Cancelar item")
     standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
     preferredWidth: Kirigami.Units.gridUnit * 18
     modal: true
@@ -36,7 +36,7 @@ Kirigami.Dialog {
         spacing: Kirigami.Units.largeSpacing
 
         QQC2.Label {
-            text: "Tem certeza que deseja cancelar este item?"
+            text: qsTr("Tem certeza que deseja cancelar este item?")
             font.bold: true
             Layout.fillWidth: true
         }
@@ -50,7 +50,7 @@ Kirigami.Dialog {
         }
 
         QQC2.Label {
-            text: "Motivo do cancelamento (obrigatório, mín. 5 caracteres):"
+            text: qsTr("Motivo do cancelamento (obrigatório, mín. 5 caracteres):")
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
         }
@@ -69,13 +69,13 @@ Kirigami.Dialog {
 
         QQC2.TextField {
             id: motivoField
-            placeholderText: "Descreva o motivo..."
+            placeholderText: qsTr("Descreva o motivo...")
             Layout.fillWidth: true
         }
 
         QQC2.Label {
             visible: root.motivo.length > 0 && !root.motivoValido
-            text: "Informe pelo menos 5 caracteres para cancelar o item"
+            text: qsTr("Informe pelo menos 5 caracteres para cancelar o item")
             color: Kirigami.Theme.negativeTextColor
             Layout.fillWidth: true
         }

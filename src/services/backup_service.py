@@ -108,21 +108,3 @@ def backup_completo(conn: sqlite3.Connection, destino_externo: Path | None = Non
     resultado["rotacionados"] = rotacionar_backups(config.backup_dir())
 
     return resultado
-
-
-def restaurar(arquivo: Path, data_dir: Path | None = None) -> Path:
-    """Restaura um backup. Guarda o banco atual como .antes-restore antes de substituir."""
-    data_dir = data_dir or config.data_dir()
-    db_atual = data_dir / "pdv.db"
-    if not arquivo.exists():
-        raise FileNotFoundError(f"backup não encontrado: {arquivo}")
-    if not verificar_integridade(arquivo):
-        raise ValueError("backup com integridade inválida")
-    if db_atual.exists():
-        backup_atual = data_dir / "pdv.antes-restore.db"
-        shutil.copy2(db_atual, backup_atual)
-    shutil.copy2(arquivo, db_atual)
-    conn = database.connect(db_atual)
-    database.migrate(conn)
-    conn.close()
-    return db_atual

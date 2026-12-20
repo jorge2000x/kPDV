@@ -48,7 +48,7 @@ class CaixaController(BaseViewModel):
         Fase 2, passo 11: falha fechada — nega se não houver auth configurada.
         """
         auth = getattr(self, "_supervisor_auth", None)
-        if auth is None or not auth.consumir():
+        if auth is None or not auth.consumir(acao):
             raise RegraDeNegocioError(f"{acao} requer authorization de supervisor. Peça a um admin para autorizar.")
 
     def _verificar(self, acao: str):
@@ -162,25 +162,6 @@ class CaixaController(BaseViewModel):
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
 
-    @Slot(int, int, str)
-    def fecharTurno(self, turno_id: int, valor_contado: int, observacao: str = ""):
-        if self._conn is None:
-            return
-        if self._usuario_atual_id is None:
-            self.erro.emit("Usuário não autenticado")
-            return
-        try:
-            self._verificar("fechar_caixa")
-            caixa_repo.fechar_turno(self._conn, turno_id, self._usuario_atual_id, valor_contado, observacao or None)
-            self._turno_atual_id = None
-            self._resumo = {}
-            self.turnoAlterado.emit()
-            self.resumoAlterado.emit()
-            # Backup automático ao fechar turno
-            self._fazer_backup_automatico()
-            self._emitir_fechamento_automatico(turno_id)
-        except RegraDeNegocioError as e:
-            self.erro.emit(str(e))
 
     @Slot(int, "QVariant")
     def fecharTurnoComFormas(self, turno_id: int, formas: list, observacao: str = ""):
@@ -470,10 +451,6 @@ class CaixaController(BaseViewModel):
         except (ValueError, TypeError):
             return 0
 
-    @Slot(int)
-    def refreshResumo(self, turno_id: int):
-        self._atualizar_resumo(turno_id)
-
     @Slot(int, result="QVariant")
     def listarExtrato(self, turno_id: int):
         """Retorna extrato cronológico do turno (movimentos + despesas)."""
@@ -512,12 +489,6 @@ class CaixaController(BaseViewModel):
         if self._conn is None:
             return []
         return caixa_repo.listar_turnos_fechados(self._conn, limite=15)
-
-    @Slot(int, result=int)
-    def pedidosAbertosContagem(self, turno_id: int) -> int:
-        if self._conn is None:
-            return 0
-        return caixa_repo.pedidos_abertos_contagem(self._conn, turno_id)
 
     # ---------- Properties ----------
 

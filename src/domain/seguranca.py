@@ -127,6 +127,8 @@ PERMISSOES: dict[str, set[str]] = {
     "juntar_mesas": {"admin", "caixa", "garcom"},
     "imprimir_conferencia": {"admin", "caixa", "garcom"},
     "solicitar_pre_conta": {"admin", "caixa", "garcom"},
+    "item_pronto": {"admin", "caixa", "garcom"},
+    "item_servido": {"admin", "caixa", "garcom"},
 }
 
 

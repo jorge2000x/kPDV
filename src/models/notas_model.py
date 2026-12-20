@@ -148,10 +148,9 @@ class NotasModel(QAbstractListModel):
 
     @Slot()
     def transmitirContingencia(self):
-        """Reenvia notas em contingência. Deleita para NotasController."""
-        # A transmissão real é feita pelo NotasController/PdvController
-        # Este slot apenas dispara o refresh para atualizar a UI
+        """Recarrega a lista (a transmissão real é do NotasController)."""
         self._recarregar()
+
 
     # ---------- Interno ----------
 

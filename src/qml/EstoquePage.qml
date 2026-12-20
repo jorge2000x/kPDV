@@ -8,7 +8,7 @@ import "components"
 
 Kirigami.Page {
     id: page
-    title: "Estoque"
+    title: qsTr("Estoque")
 
     property var insumos: []
     property var abaixoMinimo: []
@@ -29,19 +29,37 @@ Kirigami.Page {
     // ─── Actions no header ───
     actions: [
         Kirigami.Action {
-            text: "Novo Insumo"
+            text: qsTr("Novo Insumo")
             icon.name: "list-add"
             onTriggered: novoInsumoDialog.open()
         },
         Kirigami.Action {
-            text: "Importar XML"
+            text: qsTr("Importar XML")
             icon.name: "document-import"
             onTriggered: importarXmlDialog.open()
+        },
+        Kirigami.Action {
+            text: qsTr("Ficha técnica")
+            icon.name: "document-properties"
+            onTriggered: {
+                fichaProdutoCombo.model = pdvController.listarProdutosSimples()
+                fichaDialog.open()
+            }
         }
     ]
 
     // ─── Header: alertas ───
     header: ColumnLayout {
+        RowLayout {
+            visible: estoqueController.busy
+            spacing: Kirigami.Units.smallSpacing
+            QQC2.BusyIndicator {
+                running: estoqueController.busy
+                Layout.preferredWidth: Kirigami.Units.iconSizes.medium
+                Layout.preferredHeight: Kirigami.Units.iconSizes.medium
+            }
+            QQC2.Label { text: qsTr("Importando XML…") }
+        }
         Kirigami.InlineMessage {
             visible: abaixoMinimo.length > 0
             type: Kirigami.MessageType.Warning
@@ -65,7 +83,7 @@ Kirigami.Page {
 
         Kirigami.Heading {
             level: 2
-            text: "Controle de Estoque"
+            text: qsTr("Controle de Estoque")
         }
 
         // ─── Lista de insumos ───
@@ -97,7 +115,7 @@ Kirigami.Page {
                         color: Kirigami.Theme.disabledTextColor
                     }
                     QQC2.Button {
-                        text: "Mov"
+                        text: qsTr("Mov")
                         onClicked: {
                             page.insumoSelecionadoId = modelData.id
                             page.movimentacoes = estoqueController.listarMovimentacoes(modelData.id)
@@ -113,7 +131,7 @@ Kirigami.Page {
                 Layout.fillWidth: true
                 Layout.preferredHeight: Kirigami.Units.gridUnit * 8
                 icon.name: "package-x-generic"
-                text: "Nenhum insumo cadastrado"
+                text: qsTr("Nenhum insumo cadastrado")
                 explanation: "Clique em 'Novo Insumo' para começar"
             }
         }
@@ -122,7 +140,7 @@ Kirigami.Page {
         RowLayout {
             Layout.fillWidth: true
             QQC2.Button {
-                text: "Atualizar"
+                text: qsTr("Atualizar")
                 icon.name: "view-refresh"
                 Layout.fillWidth: true
                 onClicked: page.carregar()
@@ -133,7 +151,7 @@ Kirigami.Page {
     // ─── Diálogo de novo insumo ───
     Kirigami.Dialog {
         id: novoInsumoDialog
-        title: "Novo Insumo"
+        title: qsTr("Novo Insumo")
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         preferredWidth: Kirigami.Units.gridUnit * 18
 
@@ -160,34 +178,131 @@ Kirigami.Page {
     // ─── Diálogo de importação XML ───
     Kirigami.Dialog {
         id: importarXmlDialog
-        title: "Importar XML de NF-e de Compra"
+        title: qsTr("Importar XML de NF-e de Compra")
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         preferredWidth: Kirigami.Units.gridUnit * 18
 
         onAccepted: {
-            // A compra é atribuída ao usuário logado, não a um id fixo
+            // A compra é atribuída ao usuário logado, não a um id fixo.
+            // Importação roda em worker; o sucesso chega pelo sinal sucesso.
             var uid = authController.usuarioAtual ? authController.usuarioAtual.id : 0
             if (!uid) return
-            var resultado = estoqueController.importarXmlCompra(
-                caminhoXmlField.text, uid
-            )
-            if (resultado) {
-                page.notificarSucesso("Compra importada: " + resultado.fornecedor)
-                page.carregar()
-            }
+            estoqueController.importarXmlCompra(caminhoXmlField.text, uid)
         }
 
         ColumnLayout {
             QQC2.Label {
-                text: "Selecione o arquivo XML da NF-e de fornecedor"
+                text: qsTr("Selecione o arquivo XML da NF-e de fornecedor")
                 wrapMode: Text.WordWrap
                 Layout.fillWidth: true
                 font: Kirigami.Theme.smallFont
             }
             QQC2.TextField {
                 id: caminhoXmlField
-                placeholderText: "/caminho/para/nfe.xml"
+                placeholderText: qsTr("/caminho/para/nfe.xml")
                 Layout.fillWidth: true
+            }
+            Kirigami.Separator { Layout.fillWidth: true }
+            QQC2.Label { text: qsTr("Mapeamento fornecedor → insumo (opcional):") }
+            QQC2.TextField {
+                id: mapCnpjField
+                placeholderText: qsTr("CNPJ do fornecedor")
+                Layout.fillWidth: true
+            }
+            QQC2.TextField {
+                id: mapCodField
+                placeholderText: qsTr("Código do produto no fornecedor")
+                Layout.fillWidth: true
+            }
+            QQC2.ComboBox {
+                id: mapInsumoCombo
+                model: page.insumos
+                textRole: "nome"
+                Layout.fillWidth: true
+            }
+            QQC2.TextField {
+                id: mapFatorField
+                placeholderText: qsTr("Fator de conversão (ex: 1)")
+                Layout.fillWidth: true
+            }
+            QQC2.Button {
+                text: qsTr("Salvar mapeamento")
+                icon.name: "document-save"
+                enabled: mapCnpjField.text.length > 0 && mapCodField.text.length > 0
+                         && page.insumos.length > 0
+                onClicked: estoqueController.salvarMapeamento(
+                    mapCnpjField.text, mapCodField.text,
+                    page.insumos[mapInsumoCombo.currentIndex].id,
+                    parseFloat(mapFatorField.text.replace(",", ".")) || 1)
+            }
+        }
+    }
+
+    Kirigami.Dialog {
+        id: fichaDialog
+        title: qsTr("Ficha técnica do produto")
+        standardButtons: Kirigami.Dialog.Cancel
+        preferredWidth: Kirigami.Units.gridUnit * 18
+        modal: true
+
+        function atualizarFichaAtual() {
+            var prod = fichaProdutoCombo.model[fichaProdutoCombo.currentIndex]
+            if (!prod) { fichaAtualLabel.text = ""; return }
+            var itens = estoqueController.obterFichaTecnica(prod.id)
+            fichaAtualLabel.text = itens.length === 0
+                ? qsTr("Sem ficha definida")
+                : itens.map(function(f) {
+                    var ins = page.insumos.find(function(i) { return i.id === f.insumo_id })
+                    return (ins ? ins.nome : "#" + f.insumo_id) + ": " + f.quantidade
+                           + " (perda " + f.fator_perda_pct + "%)"
+                  }).join("\n")
+        }
+
+        ColumnLayout {
+            QQC2.Label { text: qsTr("Produto:") }
+            QQC2.ComboBox {
+                id: fichaProdutoCombo
+                Layout.fillWidth: true
+                textRole: "nome"
+                onActivated: fichaDialog.atualizarFichaAtual()
+            }
+            QQC2.Label { text: qsTr("Insumo:") }
+            QQC2.ComboBox {
+                id: fichaInsumoCombo
+                model: page.insumos
+                textRole: "nome"
+                Layout.fillWidth: true
+            }
+            QQC2.TextField {
+                id: fichaQtdField
+                placeholderText: qsTr("Quantidade por produto")
+                Layout.fillWidth: true
+            }
+            QQC2.TextField {
+                id: fichaFatorField
+                placeholderText: qsTr("Fator de perda (%)")
+                Layout.fillWidth: true
+            }
+            QQC2.Label {
+                id: fichaAtualLabel
+                text: ""
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+                font: Kirigami.Theme.smallFont
+                color: Kirigami.Theme.disabledTextColor
+            }
+            QQC2.Button {
+                text: qsTr("Definir ficha técnica")
+                icon.name: "document-save"
+                Layout.fillWidth: true
+                enabled: fichaProdutoCombo.currentIndex >= 0 && page.insumos.length > 0
+                onClicked: {
+                    estoqueController.definirFichaTecnica(
+                        fichaProdutoCombo.model[fichaProdutoCombo.currentIndex].id,
+                        String(page.insumos[fichaInsumoCombo.currentIndex].id),
+                        fichaQtdField.text, fichaFatorField.text)
+                    fichaDialog.atualizarFichaAtual()
+                }
             }
         }
     }
@@ -195,7 +310,7 @@ Kirigami.Page {
     // ─── Diálogo de movimentação ───
     Kirigami.Dialog {
         id: movDialog
-        title: "Movimentações"
+        title: qsTr("Movimentações")
         standardButtons: Kirigami.Dialog.Close
         preferredWidth: Kirigami.Units.gridUnit * 20
 
@@ -227,15 +342,15 @@ Kirigami.Page {
             }
             RowLayout {
                 QQC2.Button {
-                    text: "Entrada"
+                    text: qsTr("Entrada")
                     onClicked: { movInputDialog.tipo = "entrada_compra"; movInputDialog.open() }
                 }
                 QQC2.Button {
-                    text: "Ajuste"
+                    text: qsTr("Ajuste")
                     onClicked: { movInputDialog.tipo = "ajuste"; movInputDialog.open() }
                 }
                 QQC2.Button {
-                    text: "Perda"
+                    text: qsTr("Perda")
                     onClicked: { movInputDialog.tipo = "perda"; movInputDialog.open() }
                 }
             }
@@ -245,7 +360,7 @@ Kirigami.Page {
     // ─── Diálogo de entrada de movimentação ───
     Kirigami.Dialog {
         id: movInputDialog
-        title: "Registrar Movimentação"
+        title: qsTr("Registrar Movimentação")
         property string tipo: ""
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         preferredWidth: Kirigami.Units.gridUnit * 16

@@ -125,6 +125,28 @@ class MesasModel(QAbstractListModel):
     def refresh(self):
         self._recarregar()
 
+    @Slot(int, str)
+    def criarMesa(self, numero: int, identificacao: str):
+        """Cadastra mesa nova (Configurações › Mesas)."""
+        if self._conn is None:
+            return
+        try:
+            mesas_repo.criar_mesa(self._conn, numero, identificacao)
+            self._recarregar()
+        except Exception as e:  # model expõe erro via sinal
+            self.erroOcorrido.emit(str(e))
+
+    @Slot(int)
+    def excluirMesa(self, mesa_id: int):
+        """Exclui mesa sem pedido aberto."""
+        if self._conn is None:
+            return
+        try:
+            mesas_repo.excluir_mesa(self._conn, mesa_id)
+            self._recarregar()
+        except Exception as e:  # model expõe erro via sinal
+            self.erroOcorrido.emit(str(e))
+
     @Slot(int, float, float, float, float, str)
     def salvarLayout(self, mesa_id: int, x: float, y: float, w: float, h: float, area: str):
         """Persiste posição/tamanho/setor da mesa (mapa editável, V-3)."""

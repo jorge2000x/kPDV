@@ -6,7 +6,7 @@ import KPdv
 
 Kirigami.Page {
     id: page
-    title: "Primeiro acesso"
+    title: qsTr("Primeiro acesso")
 
     header: Kirigami.InlineMessage {
         id: erroMsg
@@ -51,19 +51,17 @@ Kirigami.Page {
             Keys.onReturnPressed: senhaField.forceActiveFocus()
         }
 
-        QQC2.TextField {
+        Kirigami.PasswordField {
             id: senhaField
             placeholderText: qsTr("Senha (mín. 8 caracteres)")
-            echoMode: TextInput.Password
             Layout.fillWidth: true
             Layout.preferredHeight: Kirigami.Units.gridUnit * 2.5
             Keys.onReturnPressed: confirmarField.forceActiveFocus()
         }
 
-        QQC2.TextField {
+        Kirigami.PasswordField {
             id: confirmarField
             placeholderText: qsTr("Confirme a senha")
-            echoMode: TextInput.Password
             Layout.fillWidth: true
             Layout.preferredHeight: Kirigami.Units.gridUnit * 2.5
             Keys.onReturnPressed: btnCriar.clicked()

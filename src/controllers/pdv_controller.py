@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import datetime
-from decimal import Decimal
 
 from PySide6.QtCore import Property, QThreadPool, Signal, Slot
 from PySide6.QtQml import QmlElement
@@ -16,17 +15,31 @@ from src.db.repos import pedidos as pedidos_repo
 from src.db.repos import produtos as produtos_repo
 from src.domain import pagamento as pgto
 from src.domain import seguranca as seg
-from src.domain.dinheiro import aplicar_percentual, multiplicar_centavos
-from src.domain.erros import (
-    InvalidTransitionError,
-    RegraDeNegocioError,
-    ResourceNotFoundError,
-)
+from src.domain.dinheiro import aplicar_percentual, formatar_brl, multiplicar_centavos
+from src.domain.erros import InvalidTransitionError, RegraDeNegocioError
 from src.services.fiscal_worker import EmitirNfceWorker, EmitirNfe55Worker
 from src.ui.viewmodels.base import BaseViewModel
 
 QML_IMPORT_NAME = "KPdv"
 QML_IMPORT_MAJOR_VERSION = 1
+
+
+def _itens_para_impressao(pedido) -> list[tuple[str, str, str]]:
+    """Linhas (qtd, nome, valor) p/ pré-conta/recibo — centavos exatos, com adicionais."""
+    itens: list[tuple[str, str, str]] = []
+    for it in pedido.itens:
+        if it.cancelado_em:
+            continue
+        total_item = (
+            multiplicar_centavos(
+                it.preco_unitario_centavos
+                + sum(a["preco_centavos"] for a in it.adicionais),
+                it.quantidade,
+            )
+            - it.desconto_centavos
+        )
+        itens.append((str(it.quantidade), it.nome_produto, formatar_brl(total_item)))
+    return itens
 
 
 @QmlElement
@@ -77,7 +90,7 @@ class PdvController(BaseViewModel):
         Fase 2, passo 11: falha fechada — nega se não houver auth configurada.
         """
         supervisor = getattr(self, "_supervisor_auth", None)
-        if supervisor is None or not supervisor.consumir():
+        if supervisor is None or not supervisor.consumir(acao):
             raise RegraDeNegocioError(f"{acao} requer authorization de supervisor. Peça a um admin para autorizar.")
 
     def set_usuario(self, usuario_id: int, papel: str):
@@ -223,6 +236,7 @@ class PdvController(BaseViewModel):
             (pessoas, self._pedido_atual_id),
         )
         self.pedidoAlterado.emit()
+        self.contextoAlterado.emit()
 
     @Slot(int, result="QVariant")
     def calcularDivisaoIgual(self, pessoas: int):
@@ -238,33 +252,24 @@ class PdvController(BaseViewModel):
             self.erro.emit(str(e))
             return []
 
-    @Slot(list, result="QVariant")
-    def calcularDivisaoPorItens(self, item_ids: list):
-        """Calcula total dos itens selecionados."""
+    @Slot(int, result="QVariant")
+    def dividirContaIgual(self, pessoas: int):
+        """Persiste a divisão igualitária em conta_divisoes (baixa automática
+        conforme os pagamentos entram via ``pagar_parcial``)."""
         if self._conn is None or self._pedido_atual_id is None:
-            return 0
-        pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
-        from src.domain.totais import ItemCalc
-
-        itens_calc = []
-        for item in pedido.itens:
-            if item.cancelado_em:
-                continue
-            itens_calc.append(
-                ItemCalc(
-                    qtd=item.quantidade,
-                    preco_unit=item.preco_unitario_centavos,
-                    desconto=item.desconto_centavos,
-                    adicionais=tuple(a["preco_centavos"] for a in item.adicionais),
-                )
-            )
-        from src.domain.salao import calcular_divisao_por_itens
-
+            return []
         try:
-            return calcular_divisao_por_itens(itens_calc, set(item_ids))
-        except Exception as e:
+            self._verificar("fechar_comanda")
+            valores = pedidos_repo.dividir_conta_igual(
+                self._conn, self._pedido_atual_id, pessoas, self._usuario_atual_id
+            )
+            self.pedidoAlterado.emit()
+            self.contextoAlterado.emit()
+            return valores
+        except RegraDeNegocioError as e:
             self.erro.emit(str(e))
-            return 0
+            return []
+
 
     @Slot()
     def imprimirConferenciaMesa(self):
@@ -287,15 +292,7 @@ class PdvController(BaseViewModel):
         from src.services import escpos_layout as lay
 
         cfg = config_repo.obter(self._conn)
-        itens = [
-            (
-                str(it.quantidade),
-                it.nome_produto,
-                formatar_brl(int(it.preco_unitario_centavos * it.quantidade) - it.desconto_centavos),
-            )
-            for it in pedido.itens
-            if not it.cancelado_em
-        ]
+        itens = _itens_para_impressao(pedido)
         total_sem = formatar_brl(pedido.subtotal_centavos)
         total_com = formatar_brl(pedido.total_centavos)
         pessoas = max(1, getattr(pedido, "pessoas_qtd", 1) or 1)
@@ -389,53 +386,7 @@ class PdvController(BaseViewModel):
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
 
-    @Slot(int, float)
-    def adicionarItem(self, produto_id: int, qtd: float = 1.0):
-        if self._conn is None or self._pedido_atual_id is None:
-            self.erro.emit("Nenhum pedido aberto")
-            return
-        try:
-            self._verificar("lancar_item")
-            p = produtos_repo.obter_produto(self._conn, produto_id)
-            pedidos_repo.adicionar_item(
-                self._conn,
-                self._pedido_atual_id,
-                produto_id,
-                Decimal(str(qtd)),
-                p.preco_centavos,
-            )
-            pedidos_repo.recalcular(self._conn, self._pedido_atual_id)
-            self.pedidoAlterado.emit()
-        except RegraDeNegocioError as e:
-            self.erro.emit(str(e))
 
-    @Slot(int)
-    def removerItem(self, item_id: int):
-        if self._conn is None or self._pedido_atual_id is None:
-            return
-        try:
-            self._verificar("cancelar_item")
-            # Busca info do item antes de cancelar (para saber se foi impresso)
-            item_info = self._conn.execute(
-                "SELECT i.impresso_cozinha, c.setor_impressao FROM itens_pedido i "
-                "JOIN produtos p ON p.id = i.produto_id "
-                "JOIN categorias c ON c.id = p.categoria_id WHERE i.id = ?",
-                (item_id,),
-            ).fetchone()
-            if item_info and item_info["impresso_cozinha"]:
-                # Mesmo caminho do slot cancelarItem: item já enviado exige
-                # supervisor e gera ticket de cancelamento na cozinha.
-                self._exigir_supervisor("Cancelamento de item já enviado")
-                info = pedidos_repo.cancelar_item_pos_envio(
-                    self._conn, item_id, self._usuario_atual_id or 0, "removido pelo operador"
-                )
-                self._enfileirar_ticket_cancelamento(info)
-            else:
-                pedidos_repo.cancelar_item(self._conn, item_id, "removido pelo operador")
-                pedidos_repo.recalcular(self._conn, self._pedido_atual_id)
-            self.pedidoAlterado.emit()
-        except (RegraDeNegocioError, ResourceNotFoundError) as e:
-            self.erro.emit(str(e))
 
     def _disparar_impressao_setor(self, setor: str):
         """Dispara ImpressaoWorker para um setor específico."""
@@ -516,6 +467,11 @@ class PdvController(BaseViewModel):
             if not grupos:
                 self.erro.emit("Nenhum item pendente para enviar")
                 return
+            # Grupos obrigatórios/limites (F-039) validados antes de imprimir
+            pedidos_repo.validar_min_max_grupos(
+                self._conn,
+                [it["item_id"] for g in grupos for it in g["itens"]],
+            )
             pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
             por_item = parametros_repo.obter(self._conn, "kot_por_item", "0") == "1"
             mesa_label = self._identificacao_mesa(pedido)
@@ -565,6 +521,16 @@ class PdvController(BaseViewModel):
             self.contextoAlterado.emit()
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
+
+    @Slot(result="QVariant")
+    def listarProdutosSimples(self):
+        """Produtos ativos (id/nome/grade) p/ os combos do meio-a-meio."""
+        if self._conn is None:
+            return []
+        return [
+            {"id": p.id, "nome": p.nome, "precoGrade": p.preco_grade_json or ""}
+            for p in produtos_repo.listar_produtos(self._conn)
+        ]
 
     @Slot(result="QVariant")
     def listarKotsDoDia(self):
@@ -795,6 +761,41 @@ class PdvController(BaseViewModel):
             return []
 
     @Slot(str, int, str)
+    def abrirDelivery(self, entregador: str, taxa_entrega_centavos: int, endereco: str):
+        """Abre pedido de delivery já com entregador/taxa/endereço (M2/V-3)."""
+        if self._conn is None:
+            return
+        try:
+            self._verificar("lancar_item")
+            turno = caixa_repo.turno_aberto(self._conn)
+            if turno is None:
+                self.erro.emit("Não há turno de caixa aberto. Abra o caixa primeiro.")
+                return
+            if taxa_entrega_centavos < 0:
+                self.erro.emit("Taxa de entrega não pode ser negativa.")
+                return
+            # Não abandona um pedido aberto com itens (mesma guarda de novaVendaBalcao)
+            if self._pedido_atual_id is not None:
+                atual = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
+                if atual.subtotal_centavos > 0:
+                    self.erro.emit("Feche ou cancele o pedido atual antes de abrir outro.")
+                    return
+            pid = pedidos_repo.abrir_pedido(self._conn, "delivery", turno.id)
+            self._pedido_atual_id = pid
+            self._mesa_atual_id = None
+            self._conn.execute(
+                """UPDATE pedidos SET entregador = ?, taxa_entrega_centavos = ?,
+                   endereco_entrega = ?, status_entrega = 'preparo' WHERE id = ?""",
+                (entregador or None, taxa_entrega_centavos, endereco or None, pid),
+            )
+            pedidos_repo.recalcular(self._conn, pid)
+            self.pedidoAlterado.emit()
+            self.contextoAlterado.emit()
+            self.sucesso.emit("Delivery aberto")
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+
+    @Slot(str, int, str)
     def configurarDelivery(self, entregador: str, taxa_entrega_centavos: int, endereco: str):
         """Configura dados de delivery no pedido atual.
 
@@ -803,14 +804,19 @@ class PdvController(BaseViewModel):
         """
         if self._conn is None or self._pedido_atual_id is None:
             return
+        if taxa_entrega_centavos < 0:
+            self.erro.emit("Taxa de entrega não pode ser negativa.")
+            return
         try:
+            # Não reseta status_entrega: edição não volta o andamento da entrega
             self._conn.execute(
                 """UPDATE pedidos SET entregador = ?, taxa_entrega_centavos = ?,
-                   endereco_entrega = ?, status_entrega = 'preparo' WHERE id = ?""",
+                   endereco_entrega = ? WHERE id = ?""",
                 (entregador or None, taxa_entrega_centavos, endereco or None, self._pedido_atual_id),
             )
             pedidos_repo.recalcular(self._conn, self._pedido_atual_id)
             self.pedidoAlterado.emit()
+            self.contextoAlterado.emit()
             self.sucesso.emit("Delivery configurado")
         except Exception as e:
             self.erro.emit(str(e))
@@ -828,6 +834,7 @@ class PdvController(BaseViewModel):
             (status, self._pedido_atual_id),
         )
         self.pedidoAlterado.emit()
+        self.contextoAlterado.emit()
         self.sucesso.emit(f"Status de entrega: {status}")
 
     @Slot(int, int, int, str)
@@ -859,6 +866,13 @@ class PdvController(BaseViewModel):
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
 
+    @Slot(result="QVariant")
+    def listarPedidosAbertos(self):
+        """Destinos p/ mover item: pedidos abertos com mesa/ticket/total."""
+        if self._conn is None:
+            return []
+        return pedidos_repo.listar_pedidos_abertos(self._conn)
+
     @Slot(int, result="QVariant")
     def listarComandasMesa(self, mesa_id: int):
         if self._conn is None:
@@ -876,13 +890,14 @@ class PdvController(BaseViewModel):
 
     @Slot()
     def solicitarPreConta(self):
-        """entregue -> pre_conta (V-4); inválida levanta erro traduzido."""
+        """estado ativo -> pre_conta (V-4); inválida levanta erro traduzido."""
         if self._conn is None or self._pedido_atual_id is None:
             return
         try:
             self._verificar("solicitar_pre_conta")
             pedidos_repo.solicitar_pre_conta(self._conn, self._pedido_atual_id, self._usuario_atual_id)
             self.pedidoAlterado.emit()
+            self.contextoAlterado.emit()
             self.sucesso.emit("Pré-conta solicitada")
         except (RegraDeNegocioError, InvalidTransitionError) as e:
             self.erro.emit(str(e))
@@ -897,6 +912,7 @@ class PdvController(BaseViewModel):
             self._exigir_supervisor("Voltar da pré-conta ao consumo")
             pedidos_repo.voltar_pre_conta(self._conn, self._pedido_atual_id, self._usuario_atual_id)
             self.pedidoAlterado.emit()
+            self.contextoAlterado.emit()
             self.sucesso.emit("Pedido voltou ao consumo")
         except (RegraDeNegocioError, InvalidTransitionError) as e:
             self.erro.emit(str(e))
@@ -930,76 +946,8 @@ class PdvController(BaseViewModel):
 
         return str(mesas_repo.obter_mesa(self._conn, pedido.mesa_id).numero)
 
-    @Slot()
-    def reimprimirComanda(self):
-        """Reimprime a comanda dos itens já enviados, com nº no rodapé (F-011)."""
-        if self._conn is None or self._pedido_atual_id is None:
-            return
-        try:
-            self._verificar("imprimir_conferencia")
-            from src.db.repos import fila_impressao as fila_repo
-            from src.services import escpos_layout as lay
 
-            pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
-            grupos = pedidos_repo.listar_itens_por_envio(self._conn, self._pedido_atual_id, impressos=True)
-            if not grupos:
-                self.erro.emit("Nenhum item enviado para reimprimir")
-                return
-            n = self._contar_reimpressao("comanda", pedido.id)
-            for g in grupos:
-                if g["setor"] == "nenhum":
-                    continue
-                b = lay.comanda_cabecalho(f"Pedido #{pedido.id}", datetime.now().strftime("%H:%M"))
-                for it in g["itens"]:
-                    b += lay.comanda_item(
-                        str(it["quantidade"]),
-                        it["produto"],
-                        observacao=it["observacao"] or "",
-                        adicionais=[(a["nome"], a["preco_centavos"]) for a in it["adicionais"]],
-                    )
-                b += lay.comanda_rodape(reimpressao=n)
-                fila_repo.enfileirar(self._conn, g["setor"], b)
-                self._disparar_impressao_setor(g["setor"])
-            self.sucesso.emit("Comanda reenviada para impressão")
-        except RegraDeNegocioError as e:
-            self.erro.emit(str(e))
 
-    @Slot()
-    def reimprimirPreConta(self):
-        """Reimprime a pré-conta do pedido atual com nº de reimpressão no rodapé."""
-        if self._conn is None or self._pedido_atual_id is None:
-            return
-        try:
-            self._verificar("imprimir_conferencia")
-            pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
-            n = self._contar_reimpressao("preconta", pedido.id)
-            self._enfileirar_pre_conta(pedido, reimpressao=n)
-            self.sucesso.emit("Pré-conta reenviada para impressão")
-        except RegraDeNegocioError as e:
-            self.erro.emit(str(e))
-
-    @Slot(int)
-    def reimprimirRecibo(self, pedido_id: int):
-        """Reimprime o recibo de um pedido fechado, com nº no rodapé (F-011)."""
-        if self._conn is None:
-            return
-        try:
-            self._verificar("imprimir_conferencia")
-            pedido = pedidos_repo.obter_pedido(self._conn, pedido_id)
-            rows_pg = self._conn.execute(
-                """SELECT forma, valor_centavos, troco_centavos,
-                          ajuste_arredondamento_centavos FROM pagamentos
-                   WHERE pedido_id = ? AND status = 'confirmed' ORDER BY id""",
-                (pedido_id,),
-            ).fetchall()
-            pagamentos = [(r["forma"], r["valor_centavos"]) for r in rows_pg]
-            troco = sum(r["troco_centavos"] or 0 for r in rows_pg)
-            ajuste = sum(r["ajuste_arredondamento_centavos"] or 0 for r in rows_pg)
-            n = self._contar_reimpressao("recibo", pedido_id)
-            self._enfileirar_recibo(pedido, pagamentos, troco, reimpressao=n, ajuste_centavos=ajuste)
-            self.sucesso.emit("Recibo reenviado para impressão")
-        except RegraDeNegocioError as e:
-            self.erro.emit(str(e))
 
     def _enfileirar_recibo(
         self, pedido, pagamentos, troco_centavos: int, reimpressao: int = 0, ajuste_centavos: int = 0
@@ -1010,15 +958,7 @@ class PdvController(BaseViewModel):
         from src.services import escpos_layout as lay
 
         cfg = config_repo.obter(self._conn)
-        itens = [
-            (
-                str(it.quantidade),
-                it.nome_produto,
-                formatar_brl(int(it.preco_unitario_centavos * it.quantidade) - it.desconto_centavos),
-            )
-            for it in pedido.itens
-            if not it.cancelado_em
-        ]
+        itens = _itens_para_impressao(pedido)
         b = lay.recibo_fechamento(
             emitente_nome=cfg.nome_fantasia or cfg.razao_social,
             pedido_id=pedido.id,
@@ -1031,6 +971,15 @@ class PdvController(BaseViewModel):
         )
         fila_repo.enfileirar(self._conn, "caixa", b)
         self._disparar_impressao("caixa")
+
+    @staticmethod
+    def _pagamentos_novos(pagamentos: list) -> list:
+        """Só os lançamentos ainda não persistidos (sem ``id``).
+
+        A tela de fechamento mistura os já salvos (retomada pós-restart, com
+        id) com os novos; reenviar os persistidos duplicaria a cobrança.
+        """
+        return [p for p in pagamentos if not (isinstance(p, dict) and p.get("id"))]
 
     @staticmethod
     def _pagamento_de_map(p: dict) -> pgto.Pagamento:
@@ -1055,21 +1004,36 @@ class PdvController(BaseViewModel):
             return
         try:
             self._verificar("fechar_comanda")
-            from src.services import payment_service
+            novos = self._pagamentos_novos(pagamentos)
+            if not novos:
+                return
+            from src.db.repos import parametros as parametros_repo
 
+            emitido_auto = (
+                parametros_repo.obter(self._conn, "emitir_nfce_automatico", "0") == "1"
+            )
+            # Pagamento parcial exige pré-conta: solicitar se ainda não pedida
+            pedido_atual = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
+            if pedido_atual.estado not in (
+                "pre_conta", "aguardando_pagamento", "parcialmente_pago",
+            ):
+                pedidos_repo.solicitar_pre_conta(
+                    self._conn, self._pedido_atual_id, self._usuario_atual_id
+                )
             ultimo: dict = {}
-            for p in pagamentos:
-                ultimo = payment_service.registrar_pagamento(
+            for p in novos:
+                ultimo = pedidos_repo.pagar_parcial(
                     self._conn,
                     self._pedido_atual_id,
                     self._pagamento_de_map(p),
                     self._usuario_atual_id,
+                    criar_documento_fiscal=emitido_auto,
                 )
                 if ultimo.get("quitado"):
                     break
             if ultimo.get("quitado"):
                 pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
-                rows = payment_service.listar_pagamentos(self._conn, pedido.id)
+                rows = pedidos_repo.listar_pagamentos(self._conn, pedido.id)
                 try:
                     n_recibo = self._contar_reimpressao("recibo", pedido.id)
                     self._enfileirar_recibo(
@@ -1083,6 +1047,8 @@ class PdvController(BaseViewModel):
                     import logging
 
                     logging.getLogger("kpdv").warning(f"Falha ao enfileirar recibo: {e}")
+                if not self._disparar_emissao_nfce():
+                    self.vendaFechada.emit(pedido.id)
                 self._pedido_atual_id = None
                 self._mesa_atual_id = None
                 self.mesaAlterada.emit()
@@ -1098,7 +1064,6 @@ class PdvController(BaseViewModel):
         """Pagamentos confirmados do pedido atual (retomada pós-restart)."""
         if self._conn is None or self._pedido_atual_id is None:
             return []
-        from src.services import payment_service
 
         return [
             {
@@ -1110,7 +1075,7 @@ class PdvController(BaseViewModel):
                 "bandeira": r["bandeira"] or "",
                 "autorizacao": r["autorizacao"] or "",
             }
-            for r in payment_service.listar_pagamentos(self._conn, self._pedido_atual_id)
+            for r in pedidos_repo.listar_pagamentos(self._conn, self._pedido_atual_id)
         ]
 
     @Slot(int, str)
@@ -1120,9 +1085,8 @@ class PdvController(BaseViewModel):
             return
         try:
             self._verificar("cancelar_pagamento")
-            from src.services import payment_service
 
-            payment_service.cancelar_pagamento(
+            pedidos_repo.cancelar_pagamento(
                 self._conn,
                 pagamento_id,
                 self._usuario_atual_id,
@@ -1135,6 +1099,70 @@ class PdvController(BaseViewModel):
         except (RegraDeNegocioError, InvalidTransitionError) as e:
             self.erro.emit(str(e))
             self.erroOcorrido.emit(str(e))
+
+    def _disparar_emissao_nfce(self) -> bool:
+        """Dispara o worker de NFC-e se o automático estiver ligado; True se disparou."""
+        if self._motor_fiscal is None or self._pedido_atual_id is None:
+            return False
+        from src import config
+        from src.db.repos import parametros as params_repo
+
+        if params_repo.obter(self._conn, "emitir_nfce_automatico", "0") != "1":
+            return False
+        worker = EmitirNfceWorker(
+            db_path=str(config.db_path()),
+            pedido_id=self._pedido_atual_id,
+            motor=self._motor_fiscal,
+        )
+        worker.signals.resultado.connect(self._on_nota_emitida)
+        worker.signals.erro.connect(self.erro.emit)
+        self._threadpool.start(worker)
+        return True
+
+    @Slot(str, result="QVariant")
+    def listarItensKds(self, estacao: str = ""):
+        """Itens em produção/serviço para a tela KDS (M3)."""
+        if self._conn is None:
+            return []
+        try:
+            # Leitura não audita (o _verificar gravaria auditoria a cada refresh do KDS)
+            seg.exigir_papel("enviar_cozinha", self._papel_atual, self._conn)
+        except RegraDeNegocioError as e:
+            self.erro.emit(str(e))
+            return []
+        return pedidos_repo.listar_itens_kds(
+            self._conn, estacao if estacao in ("cozinha", "bar", "caixa") else None
+        )
+
+    @Slot(int)
+    def marcarItemPronto(self, item_id: int):
+        """Cozinha conclui o item (KDS): sent -> ready."""
+        if self._conn is None:
+            return
+        try:
+            self._verificar("item_pronto")
+            pedidos_repo.marcar_item_pronto(
+                self._conn, item_id, self._usuario_atual_id
+            )
+            self.pedidoAlterado.emit()
+            self.sucesso.emit("Item marcado como pronto")
+        except (RegraDeNegocioError, InvalidTransitionError) as e:
+            self.erro.emit(str(e))
+
+    @Slot(int)
+    def marcarItemServido(self, item_id: int):
+        """Salão serve o item (KDS): ready -> served."""
+        if self._conn is None:
+            return
+        try:
+            self._verificar("item_servido")
+            pedidos_repo.marcar_item_servido(
+                self._conn, item_id, self._usuario_atual_id
+            )
+            self.pedidoAlterado.emit()
+            self.sucesso.emit("Item marcado como servido")
+        except (RegraDeNegocioError, InvalidTransitionError) as e:
+            self.erro.emit(str(e))
 
     @Slot(list)
     def fecharEEmitir(self, pagamentos: list):
@@ -1154,13 +1182,19 @@ class PdvController(BaseViewModel):
                 self.erro.emit("Pedido sem itens ou total zero")
                 return
 
-            # Converte pagamentos QML → domain
-            pgtos = []
-            for p in pagamentos:
-                pgtos.append(self._pagamento_de_map(p))
+            # Converte pagamentos QML → domain (só os ainda não persistidos)
+            pgtos = [self._pagamento_de_map(p) for p in self._pagamentos_novos(pagamentos)]
+
+            # Rascunho fiscal nasce na transação do fechamento (§11.4) quando auto
+            from src.db.repos import parametros as params_repo
+
+            emitido_auto = params_repo.obter(self._conn, "emitir_nfce_automatico", "0") == "1"
 
             # Fecha o pedido (transação atômica)
-            resultado = pedidos_repo.fechar_pedido(self._conn, self._pedido_atual_id, pgtos)
+            resultado = pedidos_repo.fechar_pedido(
+                self._conn, self._pedido_atual_id, pgtos,
+                criar_documento_fiscal=emitido_auto,
+            )
             if not resultado.quitado:
                 self.pagamentoInsuficiente.emit(resultado.restante)
                 self.erro.emit("Pagamento insuficiente")
@@ -1182,22 +1216,8 @@ class PdvController(BaseViewModel):
                 logging.getLogger("kpdv").warning(f"Falha ao enfileirar recibo: {e}")
 
             # Emissão automática NFC-e (parâmetro emitir_nfce_automatico)
-            from src.db.repos import parametros as params_repo
-
-            emitido_auto = params_repo.obter(self._conn, "emitir_nfce_automatico", "0") == "1"
-
-            # Dispara worker de emissão NFC-e apenas se automático está ativado
-            if self._motor_fiscal is not None and emitido_auto:
-                from src import config
-
-                worker = EmitirNfceWorker(
-                    db_path=str(config.db_path()),
-                    pedido_id=self._pedido_atual_id,
-                    motor=self._motor_fiscal,
-                )
-                worker.signals.resultado.connect(self._on_nota_emitida)
-                worker.signals.erro.connect(self.erro.emit)
-                self._threadpool.start(worker)
+            if self._disparar_emissao_nfce():
+                pass
             else:
                 # Sem worker, a tela não recebe notaEmitida: avisa que a venda fechou,
                 # para a tela liberar o botão de finalizar.
@@ -1232,10 +1252,8 @@ class PdvController(BaseViewModel):
                 self.erro.emit("Motor fiscal não configurado")
                 return
 
-            # Converte pagamentos QML → domain
-            pgtos = []
-            for p in pagamentos:
-                pgtos.append(self._pagamento_de_map(p))
+            # Converte pagamentos QML → domain (só os ainda não persistidos)
+            pgtos = [self._pagamento_de_map(p) for p in self._pagamentos_novos(pagamentos)]
 
             # Garante que o pedido está fechado e quitado
             pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
@@ -1284,6 +1302,21 @@ class PdvController(BaseViewModel):
             return ""
         pedido = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
         return pedido.tipo
+
+    @Property(str, notify=contextoAlterado)
+    def estadoPedido(self) -> str:
+        if self._pedido_atual_id is None or self._conn is None:
+            return ""
+        return pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id).estado
+
+    @Property(str, notify=contextoAlterado)
+    def statusEntrega(self) -> str:
+        if self._pedido_atual_id is None or self._conn is None:
+            return ""
+        row = self._conn.execute(
+            "SELECT status_entrega FROM pedidos WHERE id = ?", (self._pedido_atual_id,)
+        ).fetchone()
+        return (row["status_entrega"] if row else "") or ""
 
     @Property(str, notify=contextoAlterado)
     def mesaIdentificacao(self) -> str:
