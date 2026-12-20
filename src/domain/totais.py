@@ -52,10 +52,16 @@ def calcular(
 
 
 def ratear_desconto(itens: list[ItemCalc], desconto_total: int) -> list[int]:
-    """Rateia o desconto proporcionalmente ao valor de cada item.
+    """Rateia o desconto proporcionalmente ao valor de cada item, em centavos exatos.
 
-    A soma dos rateios é EXATAMENTE `desconto_total`: o resto de centavos
-    vai para o último item. Necessário porque a NFC-e leva `vDesc` por item.
+    Método dos maiores restos, em inteiros (sem float/Decimal): cada item recebe o
+    piso da sua parte exata e as sobras de centavos vão para os itens de maior
+    resto (desempate pelo índice). Garante, para qualquer entrada:
+    - a soma dos rateios é EXATAMENTE ``desconto_total`` (a NFC-e leva ``vDesc`` por item);
+    - nenhum rateio é negativo;
+    - nenhum rateio passa do valor do próprio item.
+
+    Substitui a versão anterior, que jogava o resto no último item e podia deixá-lo negativo.
     """
     if desconto_total == 0:
         return [0] * len(itens)
@@ -65,8 +71,11 @@ def ratear_desconto(itens: list[ItemCalc], desconto_total: int) -> list[int]:
         raise RegraDeNegocioError("desconto maior que o subtotal")
     if subtotal == 0:
         return [0] * len(itens)
-    rateios = [multiplicar_centavos(v, Decimal(desconto_total) / Decimal(subtotal)) for v in valores]
-    diff = desconto_total - sum(rateios)
-    if diff and rateios:
-        rateios[-1] += diff
-    return rateios
+    partes = [desconto_total * v for v in valores]
+    base = [p // subtotal for p in partes]
+    restos = [p % subtotal for p in partes]
+    sobra = desconto_total - sum(base)
+    # sobra < quantidade de restos > 0, então cada item escolhido tem base < exato <= valor
+    for i in sorted(range(len(itens)), key=lambda k: (-restos[k], k))[:sobra]:
+        base[i] += 1
+    return base

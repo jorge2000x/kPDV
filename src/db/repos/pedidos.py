@@ -6,7 +6,7 @@ import sqlite3
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from src.db.database import transaction
+from src.db.database import id_inserido, transaction
 from src.db.repos import mesas as mesas_repo
 from src.db.repos import parametros as parametros_repo
 from src.domain import order_state, pricing
@@ -107,7 +107,7 @@ def abrir_pedido(
         )
         if mesa_id is not None:
             mesas_repo.atualizar_status(conn, mesa_id, "ocupada")
-    return cur.lastrowid
+    return id_inserido(cur)
 
 
 def listar_comandas_da_mesa(conn: sqlite3.Connection, mesa_id: int) -> list[Pedido]:
@@ -160,7 +160,7 @@ def adicionar_item(
                VALUES (?, ?, ?, ?, ?, ?)""",
             (pedido_id, produto_id, float(quantidade), preco_unitario_centavos, desconto_centavos, observacao),
         )
-        item_id = cur.lastrowid
+        item_id = id_inserido(cur)
         for adv in adicionais or []:
             conn.execute(
                 "INSERT INTO itens_pedido_adicionais (item_id, adicional_id, nome, preco_centavos) VALUES (?, ?, ?, ?)",

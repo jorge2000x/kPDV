@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from dataclasses import dataclass
 
-from src.db.database import transaction
+from src.db.database import id_inserido, transaction
 from src.domain import caixa as caixa_domain
 from src.domain.erros import RegraDeNegocioError, ResourceNotFoundError, StateError
 
@@ -50,7 +50,7 @@ def abrir_turno(conn: sqlite3.Connection, usuario_id: int, valor_inicial_centavo
             "INSERT INTO caixa_turnos (usuario_abertura_id, valor_inicial_centavos) VALUES (?, ?)",
             (usuario_id, valor_inicial_centavos),
         )
-    return cur.lastrowid
+    return id_inserido(cur)
 
 
 def registrar_movimento(conn: sqlite3.Connection, turno_id: int, tipo: str, valor_centavos: int, motivo: str) -> int:
@@ -74,7 +74,7 @@ def registrar_movimento(conn: sqlite3.Connection, turno_id: int, tipo: str, valo
             "INSERT INTO caixa_movimentos (turno_id, tipo, valor_centavos, motivo) VALUES (?, ?, ?, ?)",
             (turno_id, tipo, valor_centavos, motivo),
         )
-    return cur.lastrowid
+    return id_inserido(cur)
 
 
 def resumir_turno(conn: sqlite3.Connection, turno_id: int) -> caixa_domain.ResumoCaixa:

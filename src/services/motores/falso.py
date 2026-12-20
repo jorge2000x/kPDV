@@ -32,6 +32,10 @@ class MotorFalso(MotorFiscal):
         self._contador_numero += 1
         return str(self._contador_numero).zfill(44)
 
+    def emitir_nfe55(self, payload: dict, *, contingencia: bool = False) -> ResultadoFiscal:
+        self._registrar("emitir_nfe55")
+        return self.emitir(payload, contingencia=contingencia)
+
     def emitir(self, payload: dict, *, contingencia: bool = False) -> ResultadoFiscal:
         self._registrar("emitir")
         if self.proximo_resultado == "autorizada":

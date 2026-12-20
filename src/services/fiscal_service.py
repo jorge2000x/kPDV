@@ -39,6 +39,10 @@ class MotorFiscal(Protocol):
         """Gera, assina e transmite (ou, em contingência, só gera/assina) a NFC-e."""
         ...
 
+    def emitir_nfe55(self, payload: dict, *, contingencia: bool = False) -> ResultadoFiscal:
+        """Gera, assina e transmite a NF-e modelo 55 (cliente PJ/PF)."""
+        ...
+
     def transmitir_contingencia(self, xml: str) -> ResultadoFiscal:
         """Reenvia à SEFAZ uma nota emitida em contingência (tpEmis=9)."""
         ...

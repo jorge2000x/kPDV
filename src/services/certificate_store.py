@@ -81,6 +81,9 @@ def importar_certificado_a1(conn: sqlite3.Connection, caminho_origem: str | Path
     return destino
 
 
+_VAR_SENHA_PFX = "KPDV_PFX_SENHA"
+
+
 def analisar_certificado(caminho: str | Path | None, senha: str = "") -> dict:
     """Extrai validade/CNPJ do A1 via openssl. Nunca levanta: falha = tudo None."""
     resultado: dict = {"vencimento": None, "cnpj": None, "alias": None}
@@ -90,13 +93,17 @@ def analisar_certificado(caminho: str | Path | None, senha: str = "") -> dict:
     if openssl is None:
         return resultado
     try:
+        # A senha vai por variável de ambiente do subprocesso (-passin env:...),
+        # para não aparecer em argv (visível via `ps`). Nunca é logada.
+        ambiente = {**os.environ, _VAR_SENHA_PFX: senha}
         proc = subprocess.run(  # noqa: S603 — lista de argumentos, sem shell
-            [openssl, "pkcs12", "-in", str(caminho), "-nokeys", "-passin", f"pass:{senha}"],
+            [openssl, "pkcs12", "-in", str(caminho), "-nokeys", "-passin", f"env:{_VAR_SENHA_PFX}"],
             capture_output=True,
             text=True,
             timeout=5,
             check=False,
             stdin=subprocess.DEVNULL,
+            env=ambiente,
         )
         if proc.returncode != 0:
             proc = subprocess.run(  # noqa: S603 — lista de argumentos, sem shell

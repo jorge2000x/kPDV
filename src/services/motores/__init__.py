@@ -24,6 +24,9 @@ class MotorIndisponivel(MotorFiscal):
             erro_de_rede=False,
         )
 
+    def emitir_nfe55(self, payload: dict, *, contingencia: bool = False) -> ResultadoFiscal:
+        return self.emitir(payload, contingencia=contingencia)
+
     def transmitir_contingencia(self, xml: str) -> ResultadoFiscal:
         return ResultadoFiscal(
             status=StatusNota.REJEITADA,

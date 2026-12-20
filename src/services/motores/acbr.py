@@ -160,7 +160,10 @@ class AcbrMotor:
             return
         if self._lib is None:
             self._carregar_sem_lock()
-        self._lib.NFE_Inicializar()
+        lib = self._lib
+        if lib is None:
+            raise AcbrLibError("biblioteca ACBrLib não carregada")
+        lib.NFE_Inicializar()
         self._inicializado = True
 
     def _inicializar_sessao(self) -> None:

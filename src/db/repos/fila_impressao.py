@@ -8,7 +8,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from src.db.database import transaction
+from src.db.database import id_inserido, transaction
 
 logger = logging.getLogger("kpdv.fila")
 
@@ -39,7 +39,7 @@ def enfileirar(conn: sqlite3.Connection, destino: str, conteudo_escpos: bytes) -
         "INSERT INTO fila_impressao (destino, conteudo_escpos) VALUES (?, ?)",
         (destino, sqlite3.Binary(conteudo_escpos)),
     )
-    return cur.lastrowid
+    return id_inserido(cur)
 
 
 def reservar_job(conn: sqlite3.Connection, job_id: int) -> bool:

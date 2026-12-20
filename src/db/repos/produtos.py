@@ -6,7 +6,7 @@ import json
 import sqlite3
 from dataclasses import dataclass
 
-from src.db.database import transaction
+from src.db.database import id_inserido, transaction
 from src.domain.erros import DuplicateError, RegraDeNegocioError, ResourceNotFoundError
 
 # ---------- Categorias ----------
@@ -27,7 +27,7 @@ def criar_categoria(conn: sqlite3.Connection, nome: str, ordem: int = 0, setor_i
         "INSERT INTO categorias (nome, ordem, setor_impressao) VALUES (?, ?, ?)",
         (nome, ordem, setor_impressao),
     )
-    return cur.lastrowid
+    return id_inserido(cur)
 
 
 def listar_categorias(conn: sqlite3.Connection) -> list[Categoria]:
@@ -160,7 +160,7 @@ def criar_produto(
         if "UNIQUE" in str(e):
             raise DuplicateError(f"código interno ou de barras já existe: {codigo_interno or codigo_barras}") from None
         raise
-    return cur.lastrowid
+    return id_inserido(cur)
 
 
 def listar_produtos(
@@ -333,7 +333,7 @@ def criar_adicional(
         "INSERT INTO adicionais (categoria_id, nome, preco_centavos) VALUES (?, ?, ?)",
         (categoria_id, nome, preco_centavos),
     )
-    return cur.lastrowid
+    return id_inserido(cur)
 
 
 def atualizar_adicional(
@@ -470,7 +470,7 @@ def criar_grupo_modificador(
         )
     except sqlite3.IntegrityError:
         raise DuplicateError(f"grupo de modificadores {nome!r} já existe") from None
-    return cur.lastrowid
+    return id_inserido(cur)
 
 
 def listar_grupos_modificadores(conn: sqlite3.Connection, apenas_ativos: bool = True) -> list[GrupoModificador]:

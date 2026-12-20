@@ -27,6 +27,15 @@ PRAGMAS = (
 )
 
 
+def id_inserido(cursor: sqlite3.Cursor) -> int:
+    """Id da última linha inserida. Após um INSERT o ``lastrowid`` sempre existe;
+    se vier ``None`` é bug de uso, então falha alto em vez de propagar ``None``."""
+    rowid = cursor.lastrowid
+    if rowid is None:
+        raise RuntimeError("lastrowid ausente após INSERT")
+    return rowid
+
+
 def connect(path: str | Path) -> sqlite3.Connection:
     """Abre o banco com os PRAGMAs obrigatórios. ``":memory:"`` é aceito (testes)."""
     path_str = str(path)

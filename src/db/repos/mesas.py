@@ -5,6 +5,7 @@ from __future__ import annotations
 import sqlite3
 from dataclasses import dataclass
 
+from src.db.database import id_inserido
 from src.domain.erros import RegraDeNegocioError, ResourceNotFoundError, ValidationError
 
 
@@ -29,7 +30,7 @@ def criar_mesa(conn: sqlite3.Connection, numero: int, identificacao: str) -> int
         )
     except sqlite3.IntegrityError:
         raise RegraDeNegocioError(f"mesa número {numero} já existe") from None
-    return cur.lastrowid
+    return id_inserido(cur)
 
 
 def listar_mesas(conn: sqlite3.Connection, status: str | None = None) -> list[Mesa]:

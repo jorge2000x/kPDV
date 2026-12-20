@@ -5,6 +5,8 @@ from __future__ import annotations
 import sqlite3
 from dataclasses import dataclass
 
+from src.db.database import id_inserido
+
 
 @dataclass
 class RegistroAuditoria:
@@ -20,7 +22,7 @@ def registrar(conn: sqlite3.Connection, usuario_id: int | None, acao: str, detal
         "INSERT INTO auditoria (usuario_id, acao, detalhe) VALUES (?, ?, ?)",
         (usuario_id, acao, detalhe),
     )
-    return cur.lastrowid
+    return id_inserido(cur)
 
 
 def listar(

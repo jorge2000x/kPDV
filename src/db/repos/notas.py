@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from dataclasses import dataclass
 
-from src.db.database import transaction
+from src.db.database import id_inserido, transaction
 from src.domain.erros import RegraDeNegocioError, ResourceNotFoundError, StateError
 
 
@@ -48,7 +48,7 @@ def criar_pendente(
                VALUES (?, ?, ?, ?, ?, 'pendente')""",
             (pedido_id, serie, numero, ambiente, tipo_emissao),
         )
-    return cur.lastrowid
+    return id_inserido(cur)
 
 
 def obter_nota(conn: sqlite3.Connection, nota_id: int) -> NotaFiscal:
@@ -83,7 +83,7 @@ def atualizar_autorizada(
     chave_acesso: str,
     protocolo: str,
     url_qrcode: str | None,
-    caminho_xml: str,
+    caminho_xml: str | None,
     autorizada_em: str | None = None,
 ) -> None:
     with transaction(conn):
@@ -114,7 +114,7 @@ def atualizar_rejeitada(conn: sqlite3.Connection, nota_id: int, cstat: str, moti
         )
 
 
-def atualizar_contingencia(conn: sqlite3.Connection, nota_id: int, chave_acesso: str, caminho_xml: str) -> None:
+def atualizar_contingencia(conn: sqlite3.Connection, nota_id: int, chave_acesso: str, caminho_xml: str | None) -> None:
     with transaction(conn):
         conn.execute(
             """UPDATE notas_fiscais SET status = 'contingencia', chave_acesso = ?,
@@ -198,7 +198,7 @@ def inutilizar_numeracao(
                AND status IN ('pendente', 'rejeitada')""",
             (serie, numero_inicial, numero_final, ambiente),
         )
-    return cur.lastrowid
+    return id_inserido(cur)
 
 
 def _row_para_nota(row: sqlite3.Row) -> NotaFiscal:

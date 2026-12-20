@@ -25,6 +25,13 @@ from src.services.fiscal_uf import obter_uf_config
 logger = logging.getLogger("kpdv.worker")
 
 
+def _id_nota(nota_id: int | None) -> int:
+    """A nota pendente é criada em ``_preparar`` antes de qualquer gravação de resultado."""
+    if nota_id is None:
+        raise RuntimeError("nota pendente não foi criada antes da gravação do resultado")
+    return nota_id
+
+
 class _WorkerSignals(QObject):
     resultado = Signal(object)
     erro = Signal(str)
@@ -68,13 +75,14 @@ def montar_url_qr_contingencia(xml: str, payload: dict, csc_id: str, csc_token: 
     if not xml or not csc_id or not csc_token:
         return ""
     import hashlib
-    import xml.etree.ElementTree as ET
+
+    from defusedxml import ElementTree as ET
 
     def local(tag: str) -> str:
         return tag.rsplit("}", 1)[-1]
 
     try:
-        raiz = ET.fromstring(xml.encode("utf-8") if isinstance(xml, str) else xml)  # noqa: S314 — parser de resposta SEFAZ; defusedxml fica para o P1
+        raiz = ET.fromstring(xml.encode("utf-8") if isinstance(xml, str) else xml)
     except ET.ParseError:
         return ""
     chave = ""
@@ -83,7 +91,7 @@ def montar_url_qr_contingencia(xml: str, payload: dict, csc_id: str, csc_token: 
     for elem in raiz.iter():
         nome = local(elem.tag)
         if nome == "infNFe" and elem.get("Id"):
-            chave = elem.get("Id").removeprefix("NFe")
+            chave = (elem.get("Id") or "").removeprefix("NFe")
         elif nome == "chNFe" and elem.text:
             chave = elem.text.strip()
         elif nome == "dhEmi" and elem.text:
@@ -308,7 +316,7 @@ class EmitirNfceWorker(QRunnable):
             # Grava status autorizado ANTES dos efeitos locais
             notas_repo.atualizar_autorizada(
                 conn,
-                self._nota_id,
+                _id_nota(self._nota_id),
                 chave_acesso=resultado.chave_acesso or "",
                 protocolo=resultado.protocolo or "",
                 url_qrcode=resultado.url_qrcode,
@@ -327,7 +335,7 @@ class EmitirNfceWorker(QRunnable):
                 if xml_path:
                     notas_repo.atualizar_autorizada(
                         conn,
-                        self._nota_id,
+                        _id_nota(self._nota_id),
                         chave_acesso=resultado.chave_acesso or "",
                         protocolo=resultado.protocolo or "",
                         url_qrcode=resultado.url_qrcode,
@@ -347,7 +355,7 @@ class EmitirNfceWorker(QRunnable):
             )
             notas_repo.atualizar_contingencia(
                 conn,
-                self._nota_id,
+                _id_nota(self._nota_id),
                 chave_acesso=resultado.chave_acesso or f"CONT-{numero}",
                 caminho_xml=str(xml_path) if xml_path else None,
             )
@@ -358,7 +366,7 @@ class EmitirNfceWorker(QRunnable):
         else:
             notas_repo.atualizar_rejeitada(
                 conn,
-                self._nota_id,
+                _id_nota(self._nota_id),
                 cstat=resultado.codigo_status_sefaz or "",
                 motivo=enriquecer_motivo(resultado.codigo_status_sefaz, resultado.motivo_sefaz or "Erro desconhecido"),
             )
@@ -725,7 +733,7 @@ class EmitirNfe55Worker(QRunnable):
             # Grava status autorizado ANTES dos efeitos locais (fase 1, passo 8)
             notas_repo.atualizar_autorizada(
                 conn,
-                self._nota_id,
+                _id_nota(self._nota_id),
                 chave_acesso=resultado.chave_acesso or "",
                 protocolo=resultado.protocolo or "",
                 url_qrcode=resultado.url_qrcode,
@@ -744,7 +752,7 @@ class EmitirNfe55Worker(QRunnable):
                 if xml_path:
                     notas_repo.atualizar_autorizada(
                         conn,
-                        self._nota_id,
+                        _id_nota(self._nota_id),
                         chave_acesso=resultado.chave_acesso or "",
                         protocolo=resultado.protocolo or "",
                         url_qrcode=resultado.url_qrcode,
@@ -764,14 +772,14 @@ class EmitirNfe55Worker(QRunnable):
             )
             notas_repo.atualizar_contingencia(
                 conn,
-                self._nota_id,
+                _id_nota(self._nota_id),
                 chave_acesso=resultado.chave_acesso or f"CONT-{numero}",
                 caminho_xml=str(xml_path) if xml_path else None,
             )
         else:
             notas_repo.atualizar_rejeitada(
                 conn,
-                self._nota_id,
+                _id_nota(self._nota_id),
                 cstat=resultado.codigo_status_sefaz or "",
                 motivo=enriquecer_motivo(resultado.codigo_status_sefaz, resultado.motivo_sefaz or "Erro desconhecido"),
             )

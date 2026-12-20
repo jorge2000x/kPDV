@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from src.db.database import transaction
+from src.db.database import id_inserido, transaction
 from src.domain.erros import ResourceNotFoundError
 
 ESTACOES = ("cozinha", "bar", "caixa")
@@ -25,7 +25,7 @@ def criar_kot(conn: sqlite3.Connection, pedido_id: int, estacao: str) -> tuple[i
             "INSERT INTO kots (pedido_id, estacao, numero) VALUES (?, ?, ?)",
             (pedido_id, estacao, numero),
         )
-        return cur.lastrowid, numero
+        return id_inserido(cur), numero
 
 
 def listar_do_dia(conn: sqlite3.Connection) -> list[dict]:

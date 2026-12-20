@@ -1,27 +1,20 @@
 """Importador de XML de NF-e de fornecedor para entrada de estoque (Fase 4).
 
-Parse seguro com defusedxml (fallback para xml.etree sem entidades externas).
+Parse seguro com defusedxml: DTD/entidades externas (XXE) são recusadas. Dependência obrigatória.
 Previne importação duplicada via chave_nfe UNIQUE.
 """
 
 from __future__ import annotations
 
 import sqlite3
-import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
 
-from src.db.database import transaction
+from defusedxml import ElementTree as SafeET
+
+from src.db.database import id_inserido, transaction
 from src.db.repos import estoque_repo
 from src.domain.erros import ValidationError
-
-try:
-    from defusedxml import ElementTree as SafeET
-
-    _HAS_DEFUSED = True
-except ImportError:
-    SafeET = ET
-    _HAS_DEFUSED = False
 
 NS = {"nfe": "http://www.portalfiscal.inf.br/nfe"}
 
@@ -49,9 +42,10 @@ class DadosCompra:
 
 
 def _para_centavos(valor_str: str) -> int:
-    from decimal import Decimal
+    """Valor da NF-e (ponto decimal, até 4 casas) em centavos, meio para cima (CLAUDE.md)."""
+    from decimal import ROUND_HALF_UP, Decimal
 
-    return int(Decimal(valor_str) * 100)
+    return int((Decimal(valor_str) * 100).quantize(Decimal(1), rounding=ROUND_HALF_UP))
 
 
 def parse_xml_nfe(caminho: Path) -> DadosCompra:
@@ -154,7 +148,7 @@ def importar_compra(
                 usuario_id,
             ),
         )
-        compra_id = cursor.lastrowid
+        compra_id = id_inserido(cursor)
 
         # Dá entrada no estoque para cada item mapeado
         mapeamentos = mapeamento or {}

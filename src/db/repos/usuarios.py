@@ -5,6 +5,7 @@ from __future__ import annotations
 import sqlite3
 from dataclasses import dataclass
 
+from src.db.database import id_inserido
 from src.domain import seguranca as seg
 from src.domain.erros import DuplicateError, RegraDeNegocioError, ResourceNotFoundError
 
@@ -31,7 +32,7 @@ def criar(conn: sqlite3.Connection, nome: str, login: str, senha: str, papel: st
         )
     except sqlite3.IntegrityError:
         raise DuplicateError(f"login {login!r} já existe") from None
-    return cur.lastrowid
+    return id_inserido(cur)
 
 
 def autenticar(conn: sqlite3.Connection, login: str, senha: str) -> Usuario | None:

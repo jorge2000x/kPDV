@@ -15,12 +15,13 @@ dependencies = [
     "keyring>=24",
     "pillow>=10",
     "argon2-cffi>=23",
+    "defusedxml>=0.7",
 ]
 
 [project.optional-dependencies]
 escpos = ["python-escpos>=3.1"]
 pynfe = ["PyNFe"]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "pytest-cov", "hypothesis>=6"]
 
 [tool.setuptools.packages.find]
 include = ["src*"]
@@ -37,8 +38,18 @@ markers = [
     "qt: testes que exigem PySide6/Qt real (pulum quando não disponível)",
 ]
 
+# Escopo: lógica sem Qt (domínio, repositórios e serviços que não importam PySide6).
 [tool.coverage.run]
-source = ["src/domain", "src/db/repos"]
+branch = true
+include = [
+    "src/domain/*",
+    "src/db/repos/*",
+    "src/services/escpos_layout.py",
+    "src/services/danfe_layout.py",
+    "src/services/exportacao_xml.py",
+    "src/services/fiscal_uf.py",
+    "src/services/importador_nfe_compra.py",
+]
 omit = ["*/migrations/*", "*/__pycache__/*"]
 
 [tool.coverage.report]
@@ -62,19 +73,34 @@ check_untyped_defs = false
 no_implicit_optional = false
 ignore_missing_imports = true
 
+# Etapa 1 (P1): ainda sem checagem — Qt e adaptadores de UI
 [[tool.mypy.overrides]]
 module = [
     "PySide6.*",
     "src.models.*",
     "src.controllers.*",
-    "src.services.fiscal_worker",
-    "src.services.motores.*",
-    "src.db.repos.*",
-    "src.services.importador_nfe_compra",
 ]
 disallow_untyped_defs = false
 check_untyped_defs = false
 ignore_errors = true
+
+# Etapa 1 (P1): checagem completa de corpo, sem ignore_errors
+[[tool.mypy.overrides]]
+module = [
+    "src.db.repos.*",
+    "src.services.importador_nfe_compra",
+]
+disallow_untyped_defs = false
+check_untyped_defs = true
+
+# Etapa 2 (P1): fiscal_worker e motores.* com checagem de corpo, sem ignore_errors
+[[tool.mypy.overrides]]
+module = [
+    "src.services.fiscal_worker",
+    "src.services.motores.*",
+]
+disallow_untyped_defs = false
+check_untyped_defs = true
 
 [tool.ruff]
 line-length = 120
