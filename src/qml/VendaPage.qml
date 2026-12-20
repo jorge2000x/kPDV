@@ -175,7 +175,11 @@ Kirigami.Page {
             QQC2.Button {
                 text: "Qtd"
                 icon.name: "input-keyboard"
-                onClicked: quantidadeDialog.open()
+                onClicked: {
+                    quantidadeDialog.rowAlvo = -1
+                    quantidadeDialog.produtoIdAlvo = -1
+                    quantidadeDialog.open()
+                }
             }
         }
 
@@ -261,6 +265,7 @@ Kirigami.Page {
                                 quantidadeDialog.produtoNome = nome
                                 quantidadeDialog.unidade = unidade
                                 quantidadeDialog.modoDecimal = true
+                                quantidadeDialog.rowAlvo = -1
                                 quantidadeDialog.produtoIdAlvo = produtoId
                                 quantidadeDialog.open()
                             } else {
@@ -360,6 +365,7 @@ Kirigami.Page {
                         }
                         onQuantidadePersonalizadaSolicitada: function(row) {
                             quantidadeDialog.rowAlvo = row
+                            quantidadeDialog.produtoIdAlvo = -1
                             quantidadeDialog.produtoNome = model.nome
                             quantidadeDialog.unidade = model.unidade
                             quantidadeDialog.modoDecimal = model.unidade === "KG"
@@ -576,6 +582,9 @@ Kirigami.Page {
     QuantidadeDialog {
         id: quantidadeDialog
         property int produtoIdAlvo: -1
+        // Zera o alvo ao fechar (confirmado ou cancelado), para o próximo "Qtd" não
+        // alterar uma linha antiga nem adicionar o produto anterior.
+        onClosed: { rowAlvo = -1; produtoIdAlvo = -1 }
         onQuantidadeConfirmada: function(qtd) {
             if (rowAlvo >= 0) {
                 carrinhoModel.alterarQuantidade(rowAlvo, qtd)
@@ -614,6 +623,16 @@ Kirigami.Page {
         onDetalhesConfirmados: function(row, obs, advIds, descCent) {
             carrinhoModel.definirObservacao(row, obs)
             carrinhoModel.aplicarDescontoItem(row, descCent)
+            // Aplica só a diferença, sobre os adicionais que o diálogo mostra
+            // (filtrados pela categoria). Adicionais de outras categorias não são tocados.
+            var disponiveis = itemDetalhesDialog.adicionaisFiltrados()
+            for (var i = 0; i < disponiveis.length; i++) {
+                var advId = disponiveis[i].id
+                var marcado = advIds.indexOf(advId) >= 0
+                var presente = carrinhoModel.temAdicional(row, advId)
+                if (marcado && !presente) carrinhoModel.adicionarAdicional(row, advId)
+                else if (!marcado && presente) carrinhoModel.removerAdicional(row, advId)
+            }
         }
     }
 
@@ -631,13 +650,16 @@ Kirigami.Page {
     }
 
     // ─── Atalhos de teclado ───
-    Shortcut { sequence: "F2"; onActivated: multiplicadorField.forceActiveFocus() }
-    Shortcut { sequence: "F4"; onActivated: page.focarBusca() }
     Shortcut { sequence: "/"; onActivated: page.focarBusca() }
     Shortcut { sequence: "F5"; onActivated: if (carrinhoModel.itensPendentesCozinha > 0) page.enviarCozinha() }
     Shortcut { sequence: "F6"; onActivated: if (pdvController.tipoPedido === "salao") pdvController.imprimirConferenciaMesa() }
     Shortcut { sequence: "F7"; onActivated: cpfDialog.open() }
-    Shortcut { sequence: "F8"; onActivated: {
+    Shortcut { sequence: "F10"; onActivated: pdvController.alternarTaxaServico(!carrinhoModel.taxaServicoAtiva) }
+    // Respostas aos atalhos globais de Main.qml (F2, F4, F8, F9, Esc), que chamam
+    // estas funções na página ativa. Não há Shortcut local para essas teclas.
+    function acaoF2() { multiplicadorField.forceActiveFocus() }
+    function acaoF4() { page.focarBusca() }
+    function acaoF8() {
         if (carrinhoModel.totalItens > 0) {
             if (pdvController.tipoPedido === "salao" && carrinhoModel.itensPendentesCozinha > 0) {
                 pendenteDialog.open()
@@ -645,17 +667,16 @@ Kirigami.Page {
                 applicationWindow().irPara("FechamentoPage.qml")
             }
         }
-    } }
-    Shortcut { sequence: "F9"; onActivated: descontoDialog.open() }
-    Shortcut { sequence: "F10"; onActivated: pdvController.alternarTaxaServico(!carrinhoModel.taxaServicoAtiva) }
-    Shortcut { sequence: "Esc"; onActivated: {
+    }
+    function acaoF9() { descontoDialog.open() }
+    function acaoEsc() {
         if (searchField.text.length > 0) {
             searchField.text = ""
         } else {
             page.multiplicador = 1.0
             multiplicadorField.text = ""
         }
-    } }
+    }
 
     // ─── Connections para feedback ───
     Connections {

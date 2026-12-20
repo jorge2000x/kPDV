@@ -590,9 +590,10 @@ Kirigami.ScrollablePage {
 
     // ─── Atalhos ───
     Shortcut { sequence: "F7"; onActivated: cpfDialog.open() }
-    Shortcut { sequence: "F8"; onActivated: descontoDialog.open() }
-    Shortcut { sequence: "F9"; onActivated: if (!processando && restante() === 0) page.fecharEEmitir() }
-    Shortcut { sequence: "Esc"; onActivated: applicationWindow().irPara("VendaPage.qml") }
+    // Respostas aos atalhos globais de Main.qml (F8, F9, Esc) na página ativa
+    function acaoF8() { descontoDialog.open() }
+    function acaoF9() { if (!processando && restante() === 0) page.fecharEEmitir() }
+    function acaoEsc() { applicationWindow().irPara("VendaPage.qml") }
 
     // ─── Connections ───
     Connections {

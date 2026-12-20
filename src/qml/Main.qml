@@ -41,11 +41,20 @@ Kirigami.ApplicationWindow {
     pageStack.initialPage: Qt.resolvedUrl("MesasPage.qml")
 
     // Atalhos globais (plano 11)
-    Shortcut { sequence: "F2"; context: Qt.ApplicationShortcut; onActivated: { pdvController.novaVendaBalcao(); root.irPara("VendaPage.qml") } }
-    Shortcut { sequence: "F4"; context: Qt.ApplicationShortcut; onActivated: { root.irPara("VendaPage.qml"); var page = root.pageStack.currentItem; if (page && page.focarBusca) page.focarBusca() } }
-    Shortcut { sequence: "F8"; context: Qt.ApplicationShortcut; onActivated: root.irPara("FechamentoPage.qml") }
-    Shortcut { sequence: "F9"; context: Qt.ApplicationShortcut; onActivated: { if (root.pageStack.currentItem && root.pageStack.currentItem.fecharEEmitir) root.pageStack.currentItem.fecharEEmitir() } }
-    Shortcut { sequence: "Esc"; context: Qt.ApplicationShortcut; onActivated: { if (root.pageStack.depth > 1) root.pageStack.pop() } }
+    // Atalhos globais. Cada tecla tem UM dono: a página ativa responde pelas
+    // funções acaoF2/acaoF4/acaoF8/acaoF9/acaoEsc; sem elas, vale o padrão daqui.
+    // (Dois Shortcut com a mesma sequência se anulam no Qt e a tecla não faz nada.)
+    // F2 não cria mais um pedido novo: pedido aberto não é abandonado por atalho.
+    function acionarPagina(nome, padrao) {
+        var p = root.pageStack.currentItem
+        if (p && typeof p[nome] === "function") p[nome]()
+        else padrao()
+    }
+    Shortcut { sequence: "F2"; context: Qt.ApplicationShortcut; onActivated: root.acionarPagina("acaoF2", function() { root.irPara("VendaPage.qml") }) }
+    Shortcut { sequence: "F4"; context: Qt.ApplicationShortcut; onActivated: root.acionarPagina("acaoF4", function() { root.irPara("VendaPage.qml") }) }
+    Shortcut { sequence: "F8"; context: Qt.ApplicationShortcut; onActivated: root.acionarPagina("acaoF8", function() { root.irPara("FechamentoPage.qml") }) }
+    Shortcut { sequence: "F9"; context: Qt.ApplicationShortcut; onActivated: root.acionarPagina("acaoF9", function() {}) }
+    Shortcut { sequence: "Esc"; context: Qt.ApplicationShortcut; onActivated: root.acionarPagina("acaoEsc", function() { if (root.pageStack.depth > 1) root.pageStack.pop() }) }
 
     // Barra de status no rodapé (plano 11)
     footer: Rectangle {
