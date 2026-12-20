@@ -257,6 +257,10 @@ def criar_contexto() -> AppContext:
     from src.services.logging_config import configurar as configurar_logs
 
     configurar_logs()
+    # Restauração de backup pendente: aplicada ANTES de abrir o banco
+    from src.services import restauracao
+
+    restauracao.aplicar_pendente(config.data_dir())
     conn = database.connect(config.db_path())
     database.migrate(conn)
     ctx = AppContext(conn=conn)

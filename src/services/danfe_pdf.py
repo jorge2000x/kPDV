@@ -45,7 +45,7 @@ def gerar_danfe55_pdf(
             painter.drawText(margem_x, y, str(texto))
             y += passo
 
-        linha(emitente.get("razao_social", "EMITENTE"), fonte_negrito, 20)
+        linha(emitente.get("razao_social") or "EMITENTE", fonte_negrito, 20)
         linha(f"CNPJ: {emitente.get('cnpj', '')}   IE: {emitente.get('ie', '')}")
         if emitente.get("endereco"):
             linha(str(emitente["endereco"]))
@@ -67,7 +67,7 @@ def gerar_danfe55_pdf(
         y += 12
         linha("ITENS", fonte_negrito, 18)
         for item in itens:
-            linha(f"{item.get('codigo', '')}  {item.get('descricao', '')[:44]}")
+            linha(f"{item.get('codigo', '')}  {(item.get('descricao') or '')[:44]}")
             linha(f"   {item.get('qtd', '')} x {item.get('valor_unit', '0.00')} = {item.get('valor_total', '0.00')}")
         y += 12
         linha(f"TOTAL PRODUTOS: {totais.get('vProd', '0.00')}")

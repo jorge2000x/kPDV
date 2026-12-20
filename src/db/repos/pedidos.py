@@ -858,16 +858,17 @@ def dividir_conta_igual(
     """
     from src.domain.salao import calcular_divisao_igual
 
-    pedido = conn.execute(
-        "SELECT total_centavos, status FROM pedidos WHERE id = ?",
-        (pedido_id,),
-    ).fetchone()
-    if pedido is None:
-        raise ResourceNotFoundError(f"pedido id={pedido_id} não encontrado")
-    if pedido["status"] != "aberto":
-        raise StateError(f"pedido está {pedido['status']}, não aberto")
-    valores = calcular_divisao_igual(pedido["total_centavos"], pessoas)
     with transaction(conn):
+        # Status e total lidos dentro da transação (BEGIN IMMEDIATE): sem janela de corrida
+        pedido = conn.execute(
+            "SELECT total_centavos, status FROM pedidos WHERE id = ?",
+            (pedido_id,),
+        ).fetchone()
+        if pedido is None:
+            raise ResourceNotFoundError(f"pedido id={pedido_id} não encontrado")
+        if pedido["status"] != "aberto":
+            raise StateError(f"pedido está {pedido['status']}, não aberto")
+        valores = calcular_divisao_igual(pedido["total_centavos"], pessoas)
         # Redividir substitui as divisões não pagas (antes duplicava a cada chamada)
         ja_pagas = conn.execute(
             "SELECT COUNT(*) AS n FROM conta_divisoes WHERE pedido_id = ? AND status = 'pago'",

@@ -14,6 +14,7 @@ from src.db.repos import parametros as parametros_repo
 from src.domain import csc as csc_dominio
 from src.domain import seguranca as seg
 from src.domain.erros import RegraDeNegocioError
+from src.domain.parametros import validar_parametro
 from src.ui.viewmodels.base import BaseViewModel
 
 QML_IMPORT_NAME = "KPdv"
@@ -280,14 +281,7 @@ class ConfigController(BaseViewModel):
             return
         try:
             self._exigir_permissao("config_parametros", chave)
-            if chave in ("taxa_servico_percentual", "troco_redondo_centavos"):
-                try:
-                    inteiro = int(valor)
-                except (TypeError, ValueError):
-                    raise RegraDeNegocioError(f"valor inválido para {chave}: {valor!r}") from None
-                if inteiro < 0:
-                    raise RegraDeNegocioError(f"valor de {chave} não pode ser negativo")
-                valor = str(inteiro)
+            valor = validar_parametro(chave, valor)
             parametros_repo.definir(self._conn, chave, valor)
             self.sucesso.emit(f"Parâmetro {chave} salvo")
         except RegraDeNegocioError as e:
@@ -394,35 +388,23 @@ class ConfigController(BaseViewModel):
             return
 
         def tarefa() -> str:
-            import os
-            import shutil
-            from datetime import datetime
             from pathlib import Path
 
             from src import config
-            from src.services import backup_service
+            from src.db import database
+            from src.services import restauracao
 
-            arquivo = Path(caminho_arquivo)
-            if not arquivo.exists():
-                raise RegraDeNegocioError(f"Arquivo não encontrado: {caminho_arquivo}")
-            if not backup_service.verificar_integridade(arquivo):
-                raise RegraDeNegocioError("Backup corrompido — integridade falhou")
-
-            db_atual = config.db_path()
-            snapshot_path = None
-            if db_atual.exists():
-                timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-                snapshot_path = db_atual.parent / f"pdv-pre-restore-{timestamp}.db"
-                shutil.copy2(db_atual, snapshot_path)
-
-            tmp_path = db_atual.with_suffix(".db.tmp")
-            shutil.copy2(arquivo, tmp_path)
-            if not backup_service.verificar_integridade(tmp_path):
-                tmp_path.unlink(missing_ok=True)
-                raise RegraDeNegocioError("Backup temporário corrompido — integridade falhou")
-            os.replace(tmp_path, db_atual)
-            sufixo = f" (snapshot: {snapshot_path.name})" if snapshot_path else ""
-            return f"Backup restaurado de {arquivo}{sufixo}. Reinicie o kPDV antes de continuar."
+            data_dir = config.data_dir()
+            conn = database.connect(config.db_path())
+            try:
+                snapshot = restauracao.snapshot_pre_restauracao(conn, data_dir)
+            finally:
+                conn.close()
+            restauracao.preparar(Path(caminho_arquivo), data_dir)
+            return (
+                f"Backup pronto para restaurar (snapshot: {snapshot.name}). "
+                "Reinicie o kPDV: a troca acontece na inicialização."
+            )
 
         self._iniciar_tarefa(tarefa)
 
