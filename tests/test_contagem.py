@@ -18,9 +18,7 @@ def test_contagem_soma_cedulas_e_moedas():
 
 
 def test_contagem_uma_de_cada_soma_o_total_de_denominacoes():
-    assert total_contagem_centavos([1] * len(CEDULAS_MOEDAS_CENTAVOS)) == sum(
-        CEDULAS_MOEDAS_CENTAVOS
-    )
+    assert total_contagem_centavos([1] * len(CEDULAS_MOEDAS_CENTAVOS)) == sum(CEDULAS_MOEDAS_CENTAVOS)
 
 
 def test_quantidade_grande_nao_perde_precisao():
