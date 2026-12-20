@@ -165,8 +165,11 @@ Kirigami.Page {
         preferredWidth: Kirigami.Units.gridUnit * 18
 
         onAccepted: {
+            // A compra é atribuída ao usuário logado, não a um id fixo
+            var uid = authController.usuarioAtual ? authController.usuarioAtual.id : 0
+            if (!uid) return
             var resultado = estoqueController.importarXmlCompra(
-                caminhoXmlField.text, 1
+                caminhoXmlField.text, uid
             )
             if (resultado) {
                 page.notificarSucesso("Compra importada: " + resultado.fornecedor)
