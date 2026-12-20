@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import sqlite3
 from dataclasses import dataclass
 
@@ -70,8 +71,12 @@ def atualizar_layout(
 ) -> None:
     """Persiste posição/tamanho/setor da mesa no mapa editável (V-3)."""
     obter_mesa(conn, mesa_id)  # levanta se não existir
-    if x < 0 or y < 0 or w < 0 or h < 0:
-        raise ValidationError("coordenadas/dimensões da mesa não podem ser negativas")
+    if not all(math.isfinite(v) for v in (x, y, w, h)):
+        raise ValidationError("coordenadas da mesa devem ser números válidos")
+    if x < 0 or y < 0:
+        raise ValidationError("coordenadas da mesa não podem ser negativas")
+    if w <= 0 or h <= 0:
+        raise ValidationError("largura e altura da mesa devem ser maiores que zero")
     if area is not None and not area.strip():
         raise ValidationError("setor (area) não pode ser vazio")
     if area is None:

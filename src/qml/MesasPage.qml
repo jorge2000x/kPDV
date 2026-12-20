@@ -260,10 +260,16 @@ Kirigami.Page {
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         preferredWidth: Kirigami.Units.gridUnit * 16
         modal: true
+        // Texto que não é número vira -1: o backend recusa com mensagem, em vez de
+        // gravar 0 (mesa de tamanho zero some do mapa). Aceita vírgula decimal.
+        function numeroOuInvalido(texto) {
+            var v = parseFloat(texto.replace(",", "."))
+            return isNaN(v) ? -1 : v
+        }
         onAccepted: mesasModel.salvarLayout(
             mesaId,
-            parseFloat(xField.text) || 0, parseFloat(yField.text) || 0,
-            parseFloat(wField.text) || 0, parseFloat(hField.text) || 0,
+            numeroOuInvalido(xField.text), numeroOuInvalido(yField.text),
+            numeroOuInvalido(wField.text), numeroOuInvalido(hField.text),
             areaField.text.trim())
         ColumnLayout {
             QQC2.TextField { id: xField; placeholderText: "X"; Layout.fillWidth: true }
