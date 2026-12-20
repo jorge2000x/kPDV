@@ -29,6 +29,7 @@ PROPERTY_TO_CLASS = {
     "pdvController": "src/controllers/pdv_controller.py",
     "caixaController": "src/controllers/caixa_controller.py",
     "configController": "src/controllers/config_controller.py",
+    "calculosController": "src/controllers/calculos_controller.py",
     "clientController": "src/controllers/client_controller.py",
     "estoqueController": "src/controllers/estoque_controller.py",
     "produtosModel": "src/models/produtos_model.py",

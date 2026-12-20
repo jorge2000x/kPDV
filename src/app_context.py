@@ -31,6 +31,7 @@ class AppContext:
     pdv: object = None
     caixa: object = None
     config_ctrl: object = None
+    calculos: object = None
     client_ctrl: object = None
     estoque_ctrl: object = None
     erro_global: object = None
@@ -49,6 +50,7 @@ class AppContext:
         from src.controllers.auth_controller import AuthController
         from src.controllers.cadastros_controller import CadastrosController
         from src.controllers.caixa_controller import CaixaController
+        from src.controllers.calculos_controller import CalculosController
         from src.controllers.client_controller import ClientController
         from src.controllers.config_controller import ConfigController
         from src.controllers.erro_global import ErroGlobalController
@@ -76,6 +78,7 @@ class AppContext:
         self.pdv = PdvController(self.conn)
         self.caixa = CaixaController(self.conn)
         self.config_ctrl = ConfigController(self.conn)
+        self.calculos = CalculosController(self.conn)
         self.client_ctrl = ClientController()
         self.client_ctrl.set_conexao(self.conn)
         self.estoque_ctrl = EstoqueController()
@@ -230,6 +233,7 @@ class AppContext:
             "pdvController": self.pdv,
             "caixaController": self.caixa,
             "configController": self.config_ctrl,
+            "calculosController": self.calculos,
             "clientController": self.client_ctrl,
             "estoqueController": self.estoque_ctrl,
             "erroGlobalController": self.erro_global,

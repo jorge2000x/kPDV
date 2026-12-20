@@ -127,3 +127,18 @@ def dividir_igualmente(total: int, n: int) -> list[int]:
         raise RegraDeNegocioError("n deve ser positivo")
     base, resto = divmod(total, n)
     return [base + 1 if i < resto else base for i in range(n)]
+
+
+def calcular_troco(total_centavos: int, pagamentos: list[tuple[str, int]], multiplo_centavos: int = 0) -> int:
+    """Troco da venda: só o dinheiro entregue excedente gera troco.
+
+    ``pagamentos`` é a lista ``(forma, valor_centavos)``. Com troco redondo
+    (``multiplo_centavos``), arredonda para cima (F-068).
+    """
+    dinheiro = sum(valor for forma, valor in pagamentos if forma == "dinheiro")
+    outros = sum(valor for forma, valor in pagamentos if forma != "dinheiro")
+    if outros > total_centavos:
+        return 0
+    bruto = max(0, dinheiro - (total_centavos - outros))
+    final, _ajuste = aplicar_troco_redondo(bruto, multiplo_centavos)
+    return final
