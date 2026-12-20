@@ -88,14 +88,10 @@ Rectangle {
 
     MouseArea {
         anchors.fill: parent
-        onPressed: {
-            root.color = Kirigami.Theme.highlightColor
-            root.opacity = 0.7
-        }
-        onReleased: {
-            root.color = Kirigami.Theme.backgroundColor
-            root.opacity = 1.0
-        }
+        // Só feedback de toque (opacidade). Mexer em color aqui quebraria o
+        // binding "selecionado ? destaque : fundo" e o destaque sumiria.
+        onPressed: root.opacity = 0.7
+        onReleased: root.opacity = 1.0
         onClicked: root.clicado(root.produtoId)
     }
 
