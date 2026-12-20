@@ -10,8 +10,8 @@ from PySide6.QtQml import QmlElement
 
 from src.db.database import transaction
 from src.db.repos import caixa as caixa_repo
-from src.domain.dinheiro import formatar_brl
 from src.domain import contagem as contagem_dominio
+from src.domain.dinheiro import formatar_brl
 from src.domain.erros import RegraDeNegocioError
 from src.ui.viewmodels.base import BaseViewModel
 
