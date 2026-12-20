@@ -18,6 +18,9 @@ from src.domain.dinheiro import formatar_brl, parse_brl
 from src.domain.pagamento import calcular_troco
 from src.ui.viewmodels.base import BaseViewModel
 
+QML_IMPORT_NAME = "KPdv"
+QML_IMPORT_MAJOR_VERSION = 1
+
 LIMITE_CPF_PADRAO_CENTAVOS = 50000  # R$ 500,00
 LIMITE_DESCONTO_PADRAO_PCT = 10
 
