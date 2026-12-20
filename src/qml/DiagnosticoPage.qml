@@ -13,11 +13,11 @@ Kirigami.ScrollablePage {
     property var infoSistema: ({})
 
     function carregarLog() {
-        logLinhas = configController.lerLog()
+        configController.carregarLog()
     }
 
     function carregarInfo() {
-        infoSistema = configController.obterInfoSistema()
+        configController.carregarInfo()
     }
 
     function notificarSucesso(msg) {
@@ -103,12 +103,7 @@ Kirigami.ScrollablePage {
                 text: "Gerar pacote de suporte"
                 icon.name: "document-send"
                 Layout.fillWidth: true
-                onClicked: {
-                    var path = configController.gerarPacoteSuporte()
-                    if (path) {
-                        page.notificarSucesso("Pacote gerado: " + path)
-                    }
-                }
+                onClicked: configController.gerarPacoteSuporte()
             }
         }
     }
@@ -117,5 +112,8 @@ Kirigami.ScrollablePage {
         target: configController
         function onSucesso(msg) { page.notificarSucesso(msg) }
         function onErro(msg) { erroMsg.text = msg; erroMsg.visible = true }
+        function onLogPronto(linhas) { page.logLinhas = linhas }
+        function onInfoPronta(info) { page.infoSistema = info }
+        function onPacotePronto(caminho) { page.notificarSucesso("Pacote gerado: " + caminho) }
     }
 }

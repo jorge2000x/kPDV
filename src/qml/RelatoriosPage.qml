@@ -18,14 +18,9 @@ Kirigami.ScrollablePage {
     property var auditoria: []
     property int diasSelecionados: 7
 
+    // Lê em segundo plano; o resultado chega em onRelatoriosPronto
     function carregarRelatorios() {
-        faturamento = configController.relatorioFaturamento()
-        curvaAbc = configController.relatorioCurvaAbc()
-        ticketMedio = configController.relatorioTicketMedio()
-        vendasPeriodo = configController.relatorioVendasPeriodo(diasSelecionados)
-        vendasForma = configController.relatorioVendasForma(diasSelecionados)
-        vendasOperador = configController.relatorioVendasOperador(diasSelecionados)
-        auditoria = configController.relatorioAuditoria(diasSelecionados)
+        configController.carregarRelatorios(diasSelecionados)
     }
 
     function notificarSucesso(msg) {
@@ -60,18 +55,21 @@ Kirigami.ScrollablePage {
             QQC2.Button {
                 text: "Hoje"
                 checkable: true
+                autoExclusive: true
                 checked: page.diasSelecionados === 1
                 onClicked: { page.diasSelecionados = 1; page.carregarRelatorios() }
             }
             QQC2.Button {
                 text: "7 dias"
                 checkable: true
+                autoExclusive: true
                 checked: page.diasSelecionados === 7
                 onClicked: { page.diasSelecionados = 7; page.carregarRelatorios() }
             }
             QQC2.Button {
                 text: "30 dias"
                 checkable: true
+                autoExclusive: true
                 checked: page.diasSelecionados === 30
                 onClicked: { page.diasSelecionados = 30; page.carregarRelatorios() }
             }
@@ -219,13 +217,7 @@ Kirigami.ScrollablePage {
                 text: "Exportar CSV"
                 icon.name: "document-save-as"
                 Layout.fillWidth: true
-                onClicked: {
-                    var path = configController.exportarRelatorioCsv()
-                    if (path) {
-                        sucessoMsg.text = "CSV exportado: " + path
-                        sucessoMsg.visible = true
-                    }
-                }
+                onClicked: configController.exportarRelatorioCsv()
             }
         }
     }
@@ -234,5 +226,15 @@ Kirigami.ScrollablePage {
         target: configController
         function onErro(msg) { erroMsg.text = msg; erroMsg.visible = true }
         function onSucesso(msg) { page.notificarSucesso(msg) }
+        function onRelatoriosPronto(d) {
+            page.faturamento = d.faturamento
+            page.curvaAbc = d.curvaAbc
+            page.ticketMedio = d.ticketMedio
+            page.vendasPeriodo = d.vendasPeriodo
+            page.vendasForma = d.vendasForma
+            page.vendasOperador = d.vendasOperador
+            page.auditoria = d.auditoria
+        }
+        function onExportacaoPronta(caminho) { page.notificarSucesso("CSV exportado: " + caminho) }
     }
 }

@@ -25,6 +25,11 @@ class ConfigController(BaseViewModel):
     configAlterada = Signal()
     erro = Signal(str)
     sucesso = Signal(str)
+    relatoriosPronto = Signal("QVariantMap")
+    exportacaoPronta = Signal(str)
+    infoPronta = Signal("QVariantMap")
+    logPronto = Signal("QVariantList")
+    pacotePronto = Signal(str)
 
     def __init__(self, conn: sqlite3.Connection | None = None, parent=None):
         super().__init__(parent)
@@ -390,167 +395,36 @@ class ConfigController(BaseViewModel):
 
         return backup_service.listar_backups()
 
-    @Slot(result="QVariant")
-    def relatorioFaturamento(self):
-        """Retorna faturamento dos últimos 12 meses."""
+    @Slot(int)
+    def carregarRelatorios(self, dias: int = 7):
+        """Lê os blocos da tela de relatórios em segundo plano; o resultado vai em relatoriosPronto."""
         if self._conn is None:
-            return []
-        from src.db.repos import relatorios_repo
-        from src.domain.dinheiro import formatar_brl
+            return
+        from src.services import relatorios_service, tarefas
 
-        dados = relatorios_repo.faturamento_por_mes(self._conn)
-        return [
-            {
-                "periodo": d.periodo,
-                "total": formatar_brl(d.total_centavos),
-                "num_pedidos": d.num_pedidos,
-                "ticket_medio": formatar_brl(d.ticket_medio_centavos),
-            }
-            for d in dados
-        ]
+        tarefas.executar(
+            lambda conn: relatorios_service.relatorios_dashboard(conn, dias),
+            self.relatoriosPronto.emit,
+            self.erro.emit,
+        )
 
-    @Slot(result="QVariant")
-    def relatorioCurvaAbc(self):
-        """Retorna os 10 produtos mais vendidos."""
-        if self._conn is None:
-            return []
-        from src.db.repos import relatorios_repo
-        from src.domain.dinheiro import formatar_brl
-
-        dados = relatorios_repo.curva_abc(self._conn, limite=10)
-        return [
-            {
-                "nome": d.nome,
-                "quantidade": d.quantidade,
-                "total": formatar_brl(d.total_centavos),
-            }
-            for d in dados
-        ]
-
-    @Slot(result="QVariant")
-    def relatorioTicketMedio(self):
-        """Retorna ticket médio dos últimos 30 dias."""
-        if self._conn is None:
-            return []
-        from src.db.repos import relatorios_repo
-        from src.domain.dinheiro import formatar_brl
-
-        dados = relatorios_repo.ticket_medio_por_dia(self._conn, dias=30)
-        return [
-            {
-                "dia": d["dia"],
-                "total": formatar_brl(d["total_centavos"]),
-                "num_pedidos": d["num_pedidos"],
-                "ticket_medio": formatar_brl(d["ticket_medio"]),
-            }
-            for d in dados
-        ]
-
-    @Slot(result="QVariant")
+    @Slot()
     def exportarRelatorioCsv(self):
-        """Exporta relatório de faturamento para CSV."""
+        """Exporta o faturamento para CSV em segundo plano; o caminho vai em exportacaoPronta."""
         if self._conn is None:
-            return None
+            return
         try:
             self._exigir_permissao("exportar_relatorios")
-            from src import config
-            from src.db.repos import relatorios_repo
-
-            caminho = config.data_dir() / "relatorios" / "faturamento.csv"
-            caminho.parent.mkdir(parents=True, exist_ok=True)
-            relatorios_repo.exportar_csv_faturamento(self._conn, str(caminho))
-            self.sucesso.emit(f"Relatório exportado para {caminho}")
-            return str(caminho)
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
-            return None
+            return
+        from src.services import relatorios_service, tarefas
 
-    @Slot(int, result="QVariant")
-    def relatorioVendasPeriodo(self, dias: int = 7):
-        """Retorna vendas agregadas dos últimos N dias."""
-        if self._conn is None:
-            return {}
-        from src.db.repos import relatorios_repo
-        from src.domain.dinheiro import formatar_brl
+        def ao_concluir(caminho: str) -> None:
+            self.sucesso.emit(f"Relatório exportado para {caminho}")
+            self.exportacaoPronta.emit(caminho)
 
-        dados = relatorios_repo.vendas_por_periodo(self._conn, dias=dias)
-        return {
-            "periodo": dados.periodo,
-            "data_inicio": dados.data_inicio,
-            "data_fim": dados.data_fim,
-            "total": formatar_brl(dados.total_centavos),
-            "num_pedidos": dados.num_pedidos,
-            "ticket_medio": formatar_brl(dados.ticket_medio_centavos),
-            "descontos": formatar_brl(dados.discounts_centavos),
-        }
-
-    @Slot(int, result="QVariant")
-    def relatorioVendasForma(self, dias: int = 7):
-        """Retorna vendas agrupadas por forma de pagamento dos últimos N dias."""
-        if self._conn is None:
-            return []
-        from datetime import datetime, timedelta
-
-        from src.db.repos import relatorios_repo
-        from src.domain.dinheiro import formatar_brl
-
-        data_fim = datetime.now().strftime("%Y-%m-%d")
-        data_inicio = (datetime.now() - timedelta(days=dias)).strftime("%Y-%m-%d")
-        dados = relatorios_repo.vendas_por_forma_pagamento(self._conn, data_inicio=data_inicio, data_fim=data_fim)
-        return [
-            {
-                "forma": d.forma,
-                "total": formatar_brl(d.total_centavos),
-                "num_transacoes": d.num_transacoes,
-            }
-            for d in dados
-        ]
-
-    @Slot(int, result="QVariant")
-    def relatorioVendasOperador(self, dias: int = 7):
-        """Retorna vendas agrupadas por operador dos últimos N dias."""
-        if self._conn is None:
-            return []
-        from datetime import datetime, timedelta
-
-        from src.db.repos import relatorios_repo
-        from src.domain.dinheiro import formatar_brl
-
-        data_fim = datetime.now().strftime("%Y-%m-%d")
-        data_inicio = (datetime.now() - timedelta(days=dias)).strftime("%Y-%m-%d")
-        dados = relatorios_repo.vendas_por_operador(self._conn, data_inicio=data_inicio, data_fim=data_fim)
-        return [
-            {
-                "operador": d.operador_nome,
-                "total": formatar_brl(d.total_centavos),
-                "num_pedidos": d.num_pedidos,
-            }
-            for d in dados
-        ]
-
-    @Slot(int, result="QVariant")
-    def relatorioAuditoria(self, dias: int = 7):
-        """Retorna auditoria de cancelamentos e descontos dos últimos N dias."""
-        if self._conn is None:
-            return []
-        from datetime import datetime, timedelta
-
-        from src.db.repos import relatorios_repo
-
-        data_fim = datetime.now().strftime("%Y-%m-%d")
-        data_inicio = (datetime.now() - timedelta(days=dias)).strftime("%Y-%m-%d")
-        dados = relatorios_repo.auditoria_cancelamentos_descontos(
-            self._conn, data_inicio=data_inicio, data_fim=data_fim, limite=50
-        )
-        return [
-            {
-                "data": d.data,
-                "acao": d.acao,
-                "usuario": d.usuario_nome,
-                "detalhes": d.detalhes,
-            }
-            for d in dados
-        ]
+        tarefas.executar(relatorios_service.exportar_csv_faturamento, ao_concluir, self.erro.emit)
 
     @Slot(str, result="QVariant")
     def fechamentoContador(self, ano_mes: str):
@@ -574,69 +448,33 @@ class ConfigController(BaseViewModel):
             self.erro.emit(f"Falha ao gerar fechamento: {e}")
             return None
 
-    @Slot(result="QVariant")
-    def obterInfoSistema(self):
-        """Retorna informações reais do sistema para a tela de diagnóstico."""
-        import platform
-        import sqlite3
-        import sys
+    @Slot()
+    def carregarInfo(self):
+        """Informações do sistema para o diagnóstico (segundo plano; resultado em infoPronta)."""
+        from src.services import relatorios_service, tarefas
 
-        from PySide6 import __version__ as pyside_version
-        from PySide6.QtCore import qVersion
+        tarefas.executar(relatorios_service.info_sistema, self.infoPronta.emit, self.erro.emit)
 
-        from src import config
+    @Slot()
+    def carregarLog(self):
+        """Últimas linhas do log (segundo plano; resultado em logPronto)."""
+        from src.services import relatorios_service, tarefas
 
-        info = {
-            "versao_app": "0.1.0",
-            "python": sys.version.split()[0],
-            "pyside6": pyside_version,
-            "qt": qVersion(),
-            "sqlite": sqlite3.sqlite_version,
-            "platform": platform.platform(),
-        }
-        db_path = config.db_path()
-        if db_path.exists():
-            info["db_mb"] = round(db_path.stat().st_size / (1024 * 1024), 2)
-        else:
-            info["db_mb"] = 0
-        if self._conn is not None:
-            try:
-                info["notas_contingencia"] = self._conn.execute(
-                    "SELECT COUNT(*) FROM notas_fiscais WHERE status = 'contingencia'"
-                ).fetchone()[0]
-                info["fila_pendente"] = self._conn.execute(
-                    "SELECT COUNT(*) FROM fila_impressao WHERE status = 'pendente'"
-                ).fetchone()[0]
-            except sqlite3.Error:
-                info["notas_contingencia"] = 0
-                info["fila_pendente"] = 0
-        return info
+        tarefas.executar(relatorios_service.ler_log, self.logPronto.emit, self.erro.emit)
 
-    @Slot(result="QVariant")
-    def lerLog(self):
-        """Retorna as últimas 200 linhas do log do sistema."""
-        from src import config
-
-        log_file = config.log_dir() / "kpdv.log"
-        if not log_file.exists():
-            return []
-        with open(log_file, encoding="utf-8") as f:
-            return f.readlines()[-200:]
-
-    @Slot(result="QVariant")
+    @Slot()
     def gerarPacoteSuporte(self):
-        """Gera zip com logs, versões e diagnosis para suporte."""
+        """Zip para suporte em segundo plano; o caminho vai em pacotePronto."""
         if self._conn is None:
-            return None
+            return
+        from src.services import tarefas
         from src.services.exportacao_xml import gerar_pacote_suporte
 
-        try:
-            path = gerar_pacote_suporte(self._conn)
+        def ao_concluir(path) -> None:
             self.sucesso.emit(f"Pacote de suporte gerado: {path}")
-            return str(path)
-        except Exception as e:
-            self.erro.emit(f"Falha ao gerar pacote: {e}")
-            return None
+            self.pacotePronto.emit(str(path))
+
+        tarefas.executar(gerar_pacote_suporte, ao_concluir, lambda msg: self.erro.emit(f"Falha ao gerar pacote: {msg}"))
 
     def set_motor(self, motor):
         self._motor = motor
