@@ -94,8 +94,13 @@ Rectangle {
             QQC2.Button {
                 text: "−"
                 icon.name: "list-remove"
-                onClicked: root.quantidadeSolicitada(root.row, root.qtd - 1)
-                enabled: !root.enviadoCozinha
+                // Por peso (KG) o passo de 1 não faz sentido: abre o diálogo de quantidade.
+                // Em UN não desce abaixo de 1; remover a linha é pela lixeira.
+                onClicked: {
+                    if (root.unidade === "UN") root.quantidadeSolicitada(root.row, root.qtd - 1)
+                    else root.quantidadePersonalizadaSolicitada(root.row)
+                }
+                enabled: !root.enviadoCozinha && (root.unidade !== "UN" || root.qtd > 1)
             }
             QQC2.Label {
                 text: root.qtd + (root.unidade !== "UN" ? " " + root.unidade : "")
@@ -110,7 +115,10 @@ Rectangle {
             QQC2.Button {
                 text: "+"
                 icon.name: "list-add"
-                onClicked: root.quantidadeSolicitada(root.row, root.qtd + 1)
+                onClicked: {
+                    if (root.unidade === "UN") root.quantidadeSolicitada(root.row, root.qtd + 1)
+                    else root.quantidadePersonalizadaSolicitada(root.row)
+                }
                 enabled: !root.enviadoCozinha
             }
 
