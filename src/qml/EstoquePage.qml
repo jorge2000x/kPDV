@@ -233,7 +233,7 @@ Kirigami.Page {
                 onClicked: estoqueController.salvarMapeamento(
                     mapCnpjField.text, mapCodField.text,
                     page.insumos[mapInsumoCombo.currentIndex].id,
-                    parseFloat(mapFatorField.text.replace(",", ".")) || 1)
+                    mapFatorField.text)  // backend valida: fator > 0 (antes virava 1 em silêncio)
             }
         }
     }

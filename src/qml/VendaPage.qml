@@ -786,8 +786,7 @@ Kirigami.Page {
         preferredWidth: Kirigami.Units.gridUnit * 18
         modal: true
         onAccepted: {
-            var taxa = Math.round((parseFloat(entregaTaxaField.text.replace(",", ".")) || 0) * 100)
-            pdvController.configurarDelivery(entregaEntregadorField.text, taxa, entregaEnderecoField.text)
+            pdvController.configurarDelivery(entregaEntregadorField.text, entregaTaxaField.text, entregaEnderecoField.text)
         }
         ColumnLayout {
             QQC2.TextField { id: entregaEntregadorField; placeholderText: qsTr("Entregador"); Layout.fillWidth: true }

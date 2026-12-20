@@ -12,6 +12,7 @@ from PySide6.QtCore import Slot
 from PySide6.QtQml import QmlElement
 
 from src.db.repos import parametros as parametros_repo
+from src.domain import aliquota as aliquota_dominio
 from src.domain import desconto as desconto_dominio
 from src.domain import seguranca as seg
 from src.domain.dinheiro import formatar_brl, parse_brl
@@ -30,6 +31,11 @@ class CalculosController(BaseViewModel):
     def __init__(self, conn: sqlite3.Connection | None = None, parent=None):
         super().__init__(parent)
         self._conn = conn
+
+    @Slot(str, result=bool)
+    def aliquotaValida(self, texto: str) -> bool:
+        """Alíquota digitada (percentual 0..100; vazio = 0) é aceita?"""
+        return aliquota_dominio.aliquota_valida(texto)
 
     @Slot(str, result=int)
     def parseDinheiro(self, texto: str) -> int:

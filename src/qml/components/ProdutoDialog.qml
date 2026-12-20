@@ -65,12 +65,25 @@ Kirigami.Dialog {
         onAccepted: fotoCaminho = String(selectedFile).replace(/^file:\/\//, "")
     }
 
+    // Regras de cadastro: o backend converte e valida dinheiro/alíquota. OK só habilita
+    // com dados válidos (antes o diálogo fechava e o cadastro era descartado sem aviso).
+    readonly property var camposAliquota: [icmsField, pisField, cofinsField, aliqIbsField, aliqCbsField]
+    readonly property string erroCadastro: {
+        if (nomeField.text.trim().length === 0) return qsTr("Informe o nome do produto.")
+        if (categoriaCombo.currentIndex < 0) return qsTr("Selecione a categoria.")
+        if (cadastrosController.parseDinheiro(precoField.text) <= 0) return qsTr("Informe um preço maior que zero.")
+        for (var i = 0; i < camposAliquota.length; i++) {
+            if (!calculosController.aliquotaValida(camposAliquota[i].text))
+                return qsTr("Alíquota inválida: use um número entre 0 e 100.")
+        }
+        return ""
+    }
+    Component.onCompleted: standardButton(Kirigami.Dialog.Ok).enabled = Qt.binding(function() { return root.erroCadastro === "" })
+
     onAccepted: {
+        if (erroCadastro !== "") return
         var preco = cadastrosController.parseDinheiro(precoField.text)
         var custo = cadastrosController.parseDinheiro(custoField.text)
-        if (nomeField.text.trim().length === 0) return
-        if (preco <= 0) return
-        if (categoriaCombo.currentIndex < 0) return
 
         var dados = {
             produtoId: produtoId,
@@ -86,7 +99,7 @@ Kirigami.Dialog {
             csosnOuCst: csosnField.text.trim(),
             unidade: ["UN", "KG", "G", "L", "ML", "PC", "DZ"][unidadeCombo.currentIndex],
             origem: origemCombo.currentIndex,
-            aliquotaIcms: parseFloat(icmsField.text.replace(",", ".")) || 0,
+            aliquotaIcms: parseFloat(icmsField.text.replace(",", ".")) || 0, // já validado acima
             aliquotaPis: parseFloat(pisField.text.replace(",", ".")) || 0,
             aliquotaCofins: parseFloat(cofinsField.text.replace(",", ".")) || 0,
             cstIbsCbs: cstIbsField.text.trim(),

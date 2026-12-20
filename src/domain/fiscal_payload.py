@@ -198,9 +198,7 @@ def _montar_pagamentos_fiscais(
         troco_deste = _reais(resultado_pgto.troco) if i == ultimo_idx_dinheiro else Decimal(0)
         # Integrado quando há autorização/instituição EM FORMA QUE USA <card>
         # (cartão/PIX dinâmico/VR): dinheiro e PIX estático nunca levam o grupo
-        integrado = p.forma in ("credito", "debito", "pix", "vr") and bool(
-            p.autorizacao or p.instituicao_cnpj
-        )
+        integrado = p.forma in ("credito", "debito", "pix", "vr") and bool(p.autorizacao or p.instituicao_cnpj)
         t_band = None
         if p.bandeira:
             t_band = pgto.TBAND_POR_NOME.get(p.bandeira.strip().lower())

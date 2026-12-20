@@ -50,13 +50,29 @@ def autenticar(conn: sqlite3.Connection, login: str, senha: str) -> Usuario | No
     )
 
 
+def pin_disponivel(conn: sqlite3.Connection, pin: str, exceto_usuario_id: int | None = None) -> bool:
+    """True se nenhum OUTRO usuário ativo já usa este PIN.
+
+    Hash salgado não se compara por igualdade: verifica cada PIN ativo. Com PIN
+    repetido, ``autenticar_pin`` devolveria sempre o primeiro e o outro usuário
+    nunca conseguiria entrar.
+    """
+    rows = conn.execute("SELECT id, pin_hash FROM usuarios WHERE ativo = 1 AND pin_hash IS NOT NULL").fetchall()
+    for row in rows:
+        if exceto_usuario_id is not None and row["id"] == exceto_usuario_id:
+            continue
+        if seg.verificar_senha(pin, row["pin_hash"]):
+            return False
+    return True
+
+
 def definir_pin(conn: sqlite3.Connection, usuario_id: int, pin: str) -> None:
-    """Define o PIN rápido (4–6 dígitos) do usuário, com hash scrypt."""
+    """Define o PIN rápido (4–6 dígitos) do usuário, com hash scrypt. PIN único entre usuários ativos."""
     obter_por_id(conn, usuario_id)  # levanta se não existir
-    conn.execute(
-        "UPDATE usuarios SET pin_hash = ? WHERE id = ?",
-        (seg.hash_pin(pin), usuario_id),
-    )
+    hash_pin = seg.hash_pin(pin)  # valida formato antes de checar unicidade
+    if not pin_disponivel(conn, pin, exceto_usuario_id=usuario_id):
+        raise DuplicateError("PIN já está em uso por outro usuário")
+    conn.execute("UPDATE usuarios SET pin_hash = ? WHERE id = ?", (hash_pin, usuario_id))
 
 
 def autenticar_pin(conn: sqlite3.Connection, pin: str) -> Usuario | None:

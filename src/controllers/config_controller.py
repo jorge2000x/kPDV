@@ -210,23 +210,42 @@ class ConfigController(BaseViewModel):
 
     @Slot(str, str)
     def importarCertificado(self, caminho_arquivo: str, senha: str):
-        """Importa o A1 (cópia 0600 + senha no keyring) e atualiza o banner."""
+        """Importa o A1 (cópia 0600 + senha no keyring) e atualiza o banner.
+
+        openssl e leitura do certificado rodam em worker com conexão própria; o banner
+        é atualizado de volta na thread da UI.
+        """
         if self._conn is None:
             return
         try:
             self._exigir_permissao("config_fiscal", "importar certificado A1")
-            from src.services import certificate_store
-
-            caminho = caminho_arquivo.removeprefix("file://")
-            destino = certificate_store.importar_certificado_a1(self._conn, caminho, senha)
-            info = certificate_store.analisar_certificado(destino, senha)
-            self.set_certificado_dias(certificate_store.dias_para_vencer(info["vencimento"]))
-            self.carregar()
-            self.sucesso.emit("Certificado A1 importado")
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
-        except Exception as e:
-            self.erro.emit(str(e))
+            return
+        caminho = caminho_arquivo.removeprefix("file://")
+
+        def _tarefa():
+            from src import config
+            from src.db import database
+            from src.services import certificate_store
+
+            conn = database.connect(config.db_path())
+            try:
+                destino = certificate_store.importar_certificado_a1(conn, caminho, senha)
+                info = certificate_store.analisar_certificado(destino, senha)
+                return certificate_store.dias_para_vencer(info["vencimento"])
+            finally:
+                conn.close()
+
+        def _concluido(dias, erro):
+            if erro:
+                self.erro.emit(erro)
+                return
+            self.set_certificado_dias(dias)
+            self.carregar()
+            self.sucesso.emit("Certificado A1 importado")
+
+        self.iniciar_tarefa(_tarefa, _concluido)
 
     @Slot(str, str, str, str, str, str)
     def salvarImpressoras(
@@ -297,7 +316,6 @@ class ConfigController(BaseViewModel):
             raise RegraDeNegocioError(f"SEFAZ: {resultado.motivo_sefaz}")
 
         self._iniciar_tarefa(tarefa)
-
 
     @Slot(str)
     def testarImpressoraSetor(self, setor: str):

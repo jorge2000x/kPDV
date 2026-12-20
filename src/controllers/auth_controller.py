@@ -95,7 +95,6 @@ class AuthController(BaseViewModel):
         self._usuario_atual = None
         self.usuarioAlterado.emit()
 
-
     # ---------- Properties ----------
 
     @Property("QVariantMap", notify=usuarioAlterado)

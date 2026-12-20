@@ -9,6 +9,7 @@ from PySide6.QtQml import QmlElement
 
 from src.db.repos import auditoria as auditoria_repo
 from src.db.repos import estoque_repo
+from src.domain import quantidades as qtd_dominio
 from src.domain import seguranca as seg
 from src.domain.erros import RegraDeNegocioError, ValidationError
 from src.ui.viewmodels.base import BaseViewModel
@@ -52,8 +53,8 @@ class EstoqueController(BaseViewModel):
                 self._conn,
                 nome=nome,
                 unidade=unidade or "UN",
-                estoque_atual=float(estoque_inicial or 0),
-                estoque_minimo=float(estoque_minimo or 0),
+                estoque_atual=float(qtd_dominio.quantidade_nao_negativa(estoque_inicial or 0, "Estoque inicial")),
+                estoque_minimo=float(qtd_dominio.quantidade_nao_negativa(estoque_minimo or 0, "Estoque mínimo")),
                 custo_medio_centavos=custo,
             )
             self.estoqueAlterado.emit()
@@ -104,8 +105,8 @@ class EstoqueController(BaseViewModel):
             itens = [
                 {
                     "insumo_id": int(insumo_id),
-                    "quantidade": float(quantidade.replace(",", ".")),
-                    "fator_perda_pct": float((fator_perda or "0").replace(",", ".")),
+                    "quantidade": float(qtd_dominio.quantidade_nao_negativa(quantidade, "Quantidade")),
+                    "fator_perda_pct": float(qtd_dominio.quantidade_nao_negativa(fator_perda or "0", "Fator de perda")),
                 }
             ]
             estoque_repo.definir_ficha_tecnica(self._conn, produto_id, itens)
@@ -133,7 +134,7 @@ class EstoqueController(BaseViewModel):
                 self._conn,
                 insumo_id,
                 tipo,
-                float(quantidade or 0),
+                float(qtd_dominio.quantidade_nao_negativa(quantidade or 0, "Quantidade")),
                 usuario_id=self._usuario_atual_id,
                 motivo=motivo or None,
             )
@@ -176,12 +177,8 @@ class EstoqueController(BaseViewModel):
             conn = database.connect(app_config.db_path())
             try:
                 dados = importador_nfe_compra.parse_xml_nfe(xml_path)
-                mapeamentos = importador_nfe_compra.listar_mapeamentos(
-                    conn, dados.fornecedor_cnpj
-                )
-                compra_id = importador_nfe_compra.importar_compra(
-                    conn, xml_path, usuario_id, mapeamentos
-                )
+                mapeamentos = importador_nfe_compra.listar_mapeamentos(conn, dados.fornecedor_cnpj)
+                compra_id = importador_nfe_compra.importar_compra(conn, xml_path, usuario_id, mapeamentos)
             finally:
                 conn.close()
             return f"Compra importada (ID {compra_id}) de {dados.fornecedor_nome}"
@@ -196,8 +193,8 @@ class EstoqueController(BaseViewModel):
 
         self.iniciar_tarefa(tarefa, _concluir)
 
-    @Slot(str, str, int, float)
-    def salvarMapeamento(self, fornecedor_cnpj: str, codigo_fornecedor: str, insumo_id: int, fator_conversao: float):
+    @Slot(str, str, int, str)
+    def salvarMapeamento(self, fornecedor_cnpj: str, codigo_fornecedor: str, insumo_id: int, fator_texto: str):
         """Salva mapeamento fornecedor_cnpj + cProd -> insumo_id + fator."""
         if self._conn is None:
             return
@@ -205,12 +202,13 @@ class EstoqueController(BaseViewModel):
             self._exigir()
             from src.services import importador_nfe_compra
 
+            fator = float(qtd_dominio.fator_conversao(fator_texto))
             importador_nfe_compra.salvar_mapeamento(
                 self._conn,
                 fornecedor_cnpj,
                 codigo_fornecedor,
                 insumo_id,
-                fator_conversao,
+                fator,
             )
             self.sucesso.emit("Mapeamento salvo")
         except Exception as e:

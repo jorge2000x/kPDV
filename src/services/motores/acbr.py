@@ -339,9 +339,7 @@ class AcbrMotor:
             ini_path = self._payload_para_ini(payload, contingencia)
             # Operação inteira sob um único lock: a lib guarda a nota em estado
             # interno e outra emissão concorrente não pode intercalar etapas.
-            return self._emitir_com_ini(
-                ini_path, payload, contingencia, self._ler_xml_gerado
-            )
+            return self._emitir_com_ini(ini_path, payload, contingencia, self._ler_xml_gerado)
         except AcbrLibError as e:
             return ResultadoFiscal(status=StatusNota.REJEITADA, motivo_sefaz=str(e))
         except Exception as e:
@@ -365,9 +363,7 @@ class AcbrMotor:
         ini_path: str | None = None
         try:
             ini_path = self._payload_nfe55_para_ini(payload, contingencia)
-            return self._emitir_com_ini(
-                ini_path, payload, contingencia, self._ler_xml_gerado_nfe55
-            )
+            return self._emitir_com_ini(ini_path, payload, contingencia, self._ler_xml_gerado_nfe55)
         except AcbrLibError as e:
             return ResultadoFiscal(status=StatusNota.REJEITADA, motivo_sefaz=str(e))
         except Exception as e:

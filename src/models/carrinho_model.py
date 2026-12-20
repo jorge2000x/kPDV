@@ -342,7 +342,6 @@ class CarrinhoModel(QAbstractListModel):
         self.dataChanged.emit(idx, idx)
         self._recalcular_e_persistir()
 
-
     @Slot(int, int, result=bool)
     def temAdicional(self, row: int, adicional_id: int) -> bool:
         if row < 0 or row >= len(self._itens):
@@ -534,10 +533,9 @@ class CarrinhoModel(QAbstractListModel):
             self._pedido_id = pedidos_repo.abrir_pedido(self._conn, "balcao", turno.id)
             # Taxa padrão do terminal (flag da Config) vale p/ pedido novo
             from src.db.repos import parametros as parametros_repo
+
             if parametros_repo.obter(self._conn, "terminal_mostrar_taxa_padrao", "1") == "1":
-                self._taxa_servico_pct = parametros_repo.obter_int(
-                    self._conn, "taxa_servico_percentual", 10
-                )
+                self._taxa_servico_pct = parametros_repo.obter_int(self._conn, "taxa_servico_percentual", 10)
             self.pedidoCriado.emit(self._pedido_id)
 
         # DELETE/INSERT/UPDATE de uma vez: ou persiste tudo, ou nada.

@@ -345,8 +345,8 @@ Kirigami.Page {
         preferredWidth: Kirigami.Units.gridUnit * 18
         modal: true
         onAccepted: {
-            var taxa = Math.round((parseFloat(deliveryTaxaField.text.replace(",", ".")) || 0) * 100)
-            pdvController.abrirDelivery(deliveryEntregadorField.text, taxa, deliveryEnderecoField.text)
+            // Taxa segue como texto: o backend faz o parse e recusa valor inválido
+            pdvController.abrirDelivery(deliveryEntregadorField.text, deliveryTaxaField.text, deliveryEnderecoField.text)
             applicationWindow().irPara("VendaPage.qml")
         }
         ColumnLayout {

@@ -129,16 +129,44 @@ def test_importar_certificado_a1(conn, tmp_path):
     cert = tmp_path / "cert-teste.pem"
     chave = tmp_path / "chave-teste.pem"
     subprocess.run(
-        [openssl, "req", "-x509", "-newkey", "rsa:2048", "-nodes",
-         "-keyout", str(chave), "-out", str(cert), "-days", "365",
-         "-subj", "/CN=Teste/CNPJ=12345678000190"],
-        capture_output=True, check=True, stdin=subprocess.DEVNULL,
+        [
+            openssl,
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-keyout",
+            str(chave),
+            "-out",
+            str(cert),
+            "-days",
+            "365",
+            "-subj",
+            "/CN=Teste/CNPJ=12345678000190",
+        ],
+        capture_output=True,
+        check=True,
+        stdin=subprocess.DEVNULL,
     )
     origem = tmp_path / "cert-teste.pfx"
     subprocess.run(
-        [openssl, "pkcs12", "-export", "-out", str(origem),
-         "-inkey", str(chave), "-in", str(cert), "-passout", "pass:senha-teste"],
-        capture_output=True, check=True, stdin=subprocess.DEVNULL,
+        [
+            openssl,
+            "pkcs12",
+            "-export",
+            "-out",
+            str(origem),
+            "-inkey",
+            str(chave),
+            "-in",
+            str(cert),
+            "-passout",
+            "pass:senha-teste",
+        ],
+        capture_output=True,
+        check=True,
+        stdin=subprocess.DEVNULL,
     )
     destino = certificate_store.importar_certificado_a1(conn, origem, "senha-teste")
     assert destino.exists() and destino.name == "cert-teste.pfx"
@@ -287,10 +315,15 @@ def test_danfe_pdf_geracao(tmp_path):
         destino,
         emitente={"razao_social": "Loja", "cnpj": "12345678000190", "ie": "1"},
         cliente={"nome": "Cliente", "cpf_cnpj": "12345678000190"},
-        nota={"numero": 1, "serie": 1, "ambiente": 2, "emitida_em": "19/12/2026",
-              "protocolo": "135260000000001", "chave_acesso": _CHAVE},
-        itens=[{"codigo": "1", "descricao": "Pizza", "qtd": "1",
-                "valor_unit": "39.90", "valor_total": "39.90"}],
+        nota={
+            "numero": 1,
+            "serie": 1,
+            "ambiente": 2,
+            "emitida_em": "19/12/2026",
+            "protocolo": "135260000000001",
+            "chave_acesso": _CHAVE,
+        },
+        itens=[{"codigo": "1", "descricao": "Pizza", "qtd": "1", "valor_unit": "39.90", "valor_total": "39.90"}],
         pagamentos=[{"forma": "dinheiro", "valor": "39.90"}],
         totais={"vProd": "39.90", "vDesc": "0.00", "vOutro": "0.00", "vNF": "39.90"},
     )
@@ -333,9 +366,7 @@ def _pedido_simples(conn):
     uid = usuarios_repo.criar(conn, "Caixa", "caixa2", "senha-caixa", "caixa")
     turno = caixa_repo.abrir_turno(conn, uid, 0)
     cat = produtos_repo.criar_categoria(conn, "Pizzas", 1, "cozinha")
-    prod = produtos_repo.criar_produto(
-        conn, cat, "Pizza §11", 3990, "21069090", "102", codigo_interno="M5-11"
-    )
+    prod = produtos_repo.criar_produto(conn, cat, "Pizza §11", 3990, "21069090", "102", codigo_interno="M5-11")
     pid = pedidos_repo.abrir_pedido(conn, "balcao", turno)
     pedidos_repo.adicionar_item(conn, pid, prod, Decimal(1), 3990)
     pedidos_repo.recalcular(conn, pid)
@@ -346,9 +377,7 @@ def test_fechamento_cria_rascunho_fiscal_na_transacao(conn):
     from src.db.repos import notas as notas_repo
 
     _uid, pid = _pedido_simples(conn)
-    pedidos_repo.fechar_pedido(
-        conn, pid, [Pagamento("dinheiro", 3990)], criar_documento_fiscal=True
-    )
+    pedidos_repo.fechar_pedido(conn, pid, [Pagamento("dinheiro", 3990)], criar_documento_fiscal=True)
     pendente = notas_repo.obter_pendente_do_pedido(conn, pid, 65)
     assert pendente is not None and pendente.numero == 1
     cfg = config_repo.obter(conn)
@@ -368,9 +397,7 @@ def test_worker_reaproveita_rascunho_do_fechamento(conn, tmp_path):
     from src.services.fiscal_worker import EmitirNfceWorker
 
     _uid, pid = _pedido_simples(conn)
-    pedidos_repo.fechar_pedido(
-        conn, pid, [Pagamento("dinheiro", 3990)], criar_documento_fiscal=True
-    )
+    pedidos_repo.fechar_pedido(conn, pid, [Pagamento("dinheiro", 3990)], criar_documento_fiscal=True)
     pendente = notas_repo.obter_pendente_do_pedido(conn, pid, 65)
     worker = EmitirNfceWorker(str(tmp_path / "m5.db"), pid, motor=object())
     _cfg, _pedido, serie, numero = worker._preparar(conn)  # método interno sob teste
@@ -390,9 +417,7 @@ def test_qr_online_v2_e_v3():
     assert montar_url_qr_online(_CHAVE, 1, "000002", "token", cfg) == (
         f"{cfg.url_qr(1)}?p={_CHAVE}|2|1|000002|{hash_esperado}"
     )
-    assert montar_url_qr_online(_CHAVE, 1, "000002", "token", cfg, versao3=True) == (
-        f"{cfg.url_qr(1)}?p={_CHAVE}|3|1"
-    )
+    assert montar_url_qr_online(_CHAVE, 1, "000002", "token", cfg, versao3=True) == (f"{cfg.url_qr(1)}?p={_CHAVE}|3|1")
 
 
 # ---------- KDS: listagem e transições ----------

@@ -37,16 +37,16 @@ def _pedido_em_pre_conta(conn, total_itens=1):
     mesa_id = mesas_repo.criar_mesa(conn, 4, "Mesa 4")
     pid = pedidos_repo.abrir_pedido(conn, "salao", turno, mesa_id=mesa_id, pessoas_qtd=2)
     burger = next(p for p in produtos_repo.listar_produtos(conn) if p.nome == "X-Burguer")
-    ponto = next(
-        g for g in produtos_repo.listar_grupos_do_produto(conn, burger.id) if g["nome"] == "Ponto da carne"
-    )
+    ponto = next(g for g in produtos_repo.listar_grupos_do_produto(conn, burger.id) if g["nome"] == "Ponto da carne")
     opcao_ponto = ponto["adicionais"][0]
     for _ in range(total_itens):
         pedidos_repo.adicionar_item(
-            conn, pid, burger.id, Decimal(1), burger.preco_centavos,
-            adicionais=[
-                {"adicional_id": opcao_ponto["id"], "nome": opcao_ponto["nome"], "preco_centavos": 0}
-            ],
+            conn,
+            pid,
+            burger.id,
+            Decimal(1),
+            burger.preco_centavos,
+            adicionais=[{"adicional_id": opcao_ponto["id"], "nome": opcao_ponto["nome"], "preco_centavos": 0}],
         )
     pedidos_repo.recalcular(conn, pid)
     pedido = pedidos_repo.obter_pedido(conn, pid)
@@ -89,9 +89,7 @@ def test_gate_tres_pagamentos_saldos_exatos(conn):
     assert r1["restante"] == total - 2000 and not r1["quitado"]
     assert pedidos_repo.obter_pedido(conn, pid).estado == "parcialmente_pago"
 
-    r2 = pedidos_repo.pagar_parcial(
-        conn, pid, pgto.Pagamento("credito", 3000, parcelas=2, contactless=True), uid
-    )
+    r2 = pedidos_repo.pagar_parcial(conn, pid, pgto.Pagamento("credito", 3000, parcelas=2, contactless=True), uid)
     assert r2["restante"] == total - 5000 and not r2["quitado"]
 
     restante_final = total - 5000

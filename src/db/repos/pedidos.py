@@ -120,8 +120,11 @@ def listar_pedidos_abertos(conn: sqlite3.Connection) -> list[dict]:
     ).fetchall()
     return [
         {
-            "id": r["id"], "tipo": r["tipo"], "ticket": r["ticket"] or "",
-            "totalCentavos": r["total_centavos"], "estado": r["estado"] or "aberto",
+            "id": r["id"],
+            "tipo": r["tipo"],
+            "ticket": r["ticket"] or "",
+            "totalCentavos": r["total_centavos"],
+            "estado": r["estado"] or "aberto",
             "mesaNumero": r["mesa_numero"],
         }
         for r in rows
@@ -235,7 +238,22 @@ def definir_cliente_doc(conn: sqlite3.Connection, pedido_id: int, cpf_cnpj: str 
 
 
 def _coletar_itens_calc(conn: sqlite3.Connection, pedido_id: int) -> list[ItemCalc]:
-    itens = []
+    return [calc for _, calc in _itens_calc_com_id(conn, pedido_id)]
+
+
+def total_por_item(conn: sqlite3.Connection, pedido_id: int) -> dict[int, int]:
+    """Total de cada item (centavos), com a mesma regra do recálculo do pedido.
+
+    Usado pelos documentos (NFC-e, DANFE, recibo) para os valores de item bater
+    com o subtotal: adicionais de grupo com free_qty saem de graça aqui também.
+    """
+    from src.domain.totais import total_item
+
+    return {item_id: total_item(calc) for item_id, calc in _itens_calc_com_id(conn, pedido_id)}
+
+
+def _itens_calc_com_id(conn: sqlite3.Connection, pedido_id: int) -> list[tuple[int, ItemCalc]]:
+    itens: list[tuple[int, ItemCalc]] = []
     rows = conn.execute(
         "SELECT * FROM itens_pedido WHERE pedido_id = ? AND cancelado_em IS NULL",
         (pedido_id,),
@@ -255,18 +273,19 @@ def _coletar_itens_calc(conn: sqlite3.Connection, pedido_id: int) -> list[ItemCa
             if a["grupo_id"] is not None:
                 por_grupo.setdefault(a["grupo_id"], []).append(i)
         for gid, idxs in por_grupo.items():
-            grow = conn.execute(
-                "SELECT free_qty FROM grupos_modificadores WHERE id = ?", (gid,)
-            ).fetchone()
+            grow = conn.execute("SELECT free_qty FROM grupos_modificadores WHERE id = ?", (gid,)).fetchone()
             livres = int(grow["free_qty"]) if grow else 0
             for i in sorted(idxs, key=lambda j: advs[j]["preco_centavos"])[:livres]:
                 precos[i] = 0
         itens.append(
-            ItemCalc(
-                qtd=Decimal(str(r["quantidade"])),
-                preco_unit=r["preco_unitario_centavos"],
-                desconto=r["desconto_centavos"],
-                adicionais=tuple(precos),
+            (
+                r["id"],
+                ItemCalc(
+                    qtd=Decimal(str(r["quantidade"])),
+                    preco_unit=r["preco_unitario_centavos"],
+                    desconto=r["desconto_centavos"],
+                    adicionais=tuple(precos),
+                ),
             )
         )
     return itens
@@ -298,13 +317,9 @@ def validar_min_max_grupos(conn: sqlite3.Connection, item_ids: list[int]) -> Non
         for g in grupos:
             n = contagens.get(g["grupoId"], 0)
             if n < g["minSelect"]:
-                raise RegraDeNegocioError(
-                    f"selecione ao menos {g['minSelect']} opção(ões) do grupo '{g['nome']}'"
-                )
+                raise RegraDeNegocioError(f"selecione ao menos {g['minSelect']} opção(ões) do grupo '{g['nome']}'")
             if n > g["maxSelect"]:
-                raise RegraDeNegocioError(
-                    f"máximo de {g['maxSelect']} opção(ões) no grupo '{g['nome']}'"
-                )
+                raise RegraDeNegocioError(f"máximo de {g['maxSelect']} opção(ões) no grupo '{g['nome']}'")
 
 
 def _validar_grupos_do_pedido(conn: sqlite3.Connection, pedido_id: int) -> None:
@@ -434,7 +449,9 @@ def _criar_rascunho_fiscal(conn: sqlite3.Connection, pedido_id: int) -> None:
 
 
 def fechar_pedido(
-    conn: sqlite3.Connection, pedido_id: int, pagamentos: list[pgto.Pagamento],
+    conn: sqlite3.Connection,
+    pedido_id: int,
+    pagamentos: list[pgto.Pagamento],
     criar_documento_fiscal: bool = False,
 ) -> pgto.ResultadoPagamento:
     """Fecha o pedido em UMA transação atômica: valida, grava pagamentos (troco único),
@@ -498,9 +515,7 @@ def fechar_pedido(
             assert cursor.lastrowid is not None
             ultimo_pagamento_id = cursor.lastrowid
         # Divisão persistida: fechamento quita todas as parcelas pendentes
-        _liquidar_parcelas_divisao(
-            conn, pedido_id, ultimo_pagamento_id, sum(p.valor for p in pagamentos), quitado=True
-        )
+        _liquidar_parcelas_divisao(conn, pedido_id, ultimo_pagamento_id, sum(p.valor for p in pagamentos), quitado=True)
 
         conn.execute(
             """UPDATE pedidos SET status = 'fechado', estado = 'fechado',
@@ -1038,8 +1053,11 @@ def voltar_pre_conta(conn: sqlite3.Connection, pedido_id: int, usuario_id: int |
 
 
 def pagar_parcial(
-    conn: sqlite3.Connection, pedido_id: int, pagamento: pgto.Pagamento,
-    usuario_id: int | None = None, criar_documento_fiscal: bool = False,
+    conn: sqlite3.Connection,
+    pedido_id: int,
+    pagamento: pgto.Pagamento,
+    usuario_id: int | None = None,
+    criar_documento_fiscal: bool = False,
 ) -> dict:
     """Registra um pagamento parcial (ou final) do fechamento dividido (V-4).
 
@@ -1219,7 +1237,9 @@ def cancelar_pagamento(
 
 
 def finalizar_se_quitado(
-    conn: sqlite3.Connection, pedido_id: int, usuario_id: int | None = None,
+    conn: sqlite3.Connection,
+    pedido_id: int,
+    usuario_id: int | None = None,
     criar_documento_fiscal: bool = False,
 ) -> dict:
     """P-4: soma confirmados == total -> fecha local e marca fiscal_pending.
@@ -1298,11 +1318,16 @@ def listar_itens_kds(conn: sqlite3.Connection, estacao: str | None = None) -> li
     rows = conn.execute(sql, params).fetchall()
     return [
         {
-            "itemId": r["item_id"], "pedidoId": r["pedido_id"],
-            "produto": r["produto_nome"], "quantidade": r["quantidade"],
-            "observacao": r["observacao"] or "", "estacao": r["estacao_envio"] or "",
-            "ticket": r["ticket"] or "", "mesaNumero": r["mesa_numero"],
-            "enviadoEm": r["enviado_em"] or "", "pronto": r["pronto_em"] is not None,
+            "itemId": r["item_id"],
+            "pedidoId": r["pedido_id"],
+            "produto": r["produto_nome"],
+            "quantidade": r["quantidade"],
+            "observacao": r["observacao"] or "",
+            "estacao": r["estacao_envio"] or "",
+            "ticket": r["ticket"] or "",
+            "mesaNumero": r["mesa_numero"],
+            "enviadoEm": r["enviado_em"] or "",
+            "pronto": r["pronto_em"] is not None,
         }
         for r in rows
     ]

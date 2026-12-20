@@ -28,6 +28,19 @@ def _fmt_reais(centavos: int) -> str:
     return f"{Decimal(int(centavos)) / 100:.2f}"
 
 
+def _v_outro(pedido) -> int:
+    """Outros valores fiscais (vOutro): taxa de serviço + entrega + couvert + rolha.
+
+    Mesma conta para NFC-e e DANFE: antes o PDF mostrava só a taxa de serviço.
+    """
+    return (
+        (pedido.acrescimo_centavos or 0)
+        + (getattr(pedido, "taxa_entrega_centavos", 0) or 0)
+        + (getattr(pedido, "couvert_centavos", 0) or 0)
+        + (getattr(pedido, "rolha_centavos", 0) or 0)
+    )
+
+
 class _NotasSignals(QObject):
     resultado = Signal(object)
     erro = Signal(str)
@@ -209,6 +222,80 @@ class _ReenviarNotaWorker(QRunnable):
             conn.close()
 
 
+def _gerar_danfe55_pdf(conn, nota_id: int) -> str:
+    """Gera o DANFE NF-e 55 em PDF A4 (fallback não térmico, F-7). Roda em worker com conexão própria."""
+    from src import config
+    from src.db.repos import clientes_repo
+    from src.db.repos import config_emitente as config_repo
+    from src.db.repos import pedidos as pedidos_repo
+    from src.services import danfe_pdf
+
+    nota = notas_repo.obter_nota(conn, nota_id)
+    cfg = config_repo.obter(conn)
+    pedido = pedidos_repo.obter_pedido(conn, nota.pedido_id)
+    cliente = clientes_repo.obter_por_id(conn, pedido.cliente_id) if pedido.cliente_id else None
+    totais_itens = pedidos_repo.total_por_item(conn, pedido.id)
+    v_outro = _v_outro(pedido)
+    itens = [
+        {
+            "codigo": str(it.produto_id),
+            "descricao": it.nome_produto,
+            "qtd": str(it.quantidade),
+            "valor_unit": _fmt_reais(it.preco_unitario_centavos),
+            "valor_total": _fmt_reais(totais_itens[it.id]),
+        }
+        for it in pedido.itens
+        if not it.cancelado_em
+    ]
+    rows_pg = conn.execute(
+        """SELECT forma, valor_centavos FROM pagamentos
+           WHERE pedido_id = ? AND status = 'confirmed' ORDER BY id""",
+        (pedido.id,),
+    ).fetchall()
+    pagamentos = [{"forma": r["forma"], "valor": _fmt_reais(r["valor_centavos"])} for r in rows_pg]
+    totais = {
+        "vProd": _fmt_reais(pedido.subtotal_centavos),
+        "vDesc": _fmt_reais(pedido.desconto_centavos),
+        "vOutro": _fmt_reais(v_outro),
+        "vNF": _fmt_reais(pedido.total_centavos),
+    }
+    destino = config.data_dir() / "danfes" / f"nfe55-{nota.serie}-{nota.numero}.pdf"
+    danfe_pdf.gerar_danfe55_pdf(
+        destino,
+        emitente={
+            "razao_social": cfg.razao_social,
+            "cnpj": cfg.cnpj,
+            "ie": cfg.inscricao_estadual,
+            "endereco": f"{cfg.logradouro} {cfg.numero} - {cfg.bairro}",
+        },
+        cliente=(
+            {
+                "nome": cliente.nome_razao_social,
+                "cpf_cnpj": cliente.cpf_cnpj,
+                "logradouro": cliente.logradouro or "",
+                "numero": cliente.numero or "",
+                "bairro": cliente.bairro or "",
+                "municipio": cliente.municipio or "",
+                "uf": cliente.uf or "",
+            }
+            if cliente
+            else {}
+        ),
+        nota={
+            "numero": nota.numero,
+            "serie": nota.serie,
+            "ambiente": nota.ambiente,
+            "emitida_em": nota.emitida_em or "",
+            "protocolo": nota.protocolo,
+            "chave_acesso": nota.chave_acesso or "",
+        },
+        itens=itens,
+        pagamentos=pagamentos,
+        totais=totais,
+    )
+    return str(destino)
+
+
 @QmlElement
 class NotasController(BaseViewModel):
     notasAlteradas = Signal()
@@ -344,8 +431,7 @@ class NotasController(BaseViewModel):
             cfg = config_repo.obter(self._conn)
             pedido = pedidos_repo.obter_pedido(self._conn, nota.pedido_id)
 
-            from src.domain.dinheiro import multiplicar_centavos
-
+            totais_itens = pedidos_repo.total_por_item(self._conn, pedido.id)
             itens = [
                 {
                     "codigo": str(it.produto_id),
@@ -353,14 +439,7 @@ class NotasController(BaseViewModel):
                     "qtd": str(it.quantidade),
                     "unidade": "UN",
                     "valor_unit": _fmt_reais(it.preco_unitario_centavos),
-                    "valor_total": _fmt_reais(
-                        multiplicar_centavos(
-                            it.preco_unitario_centavos
-                            + sum(a["preco_centavos"] for a in it.adicionais),
-                            it.quantidade,
-                        )
-                        - it.desconto_centavos
-                    ),
+                    "valor_total": _fmt_reais(totais_itens[it.id]),
                 }
                 for it in pedido.itens
                 if not it.cancelado_em
@@ -380,12 +459,7 @@ class NotasController(BaseViewModel):
                 for r in rows_pg
             ]
 
-            v_outro = (
-                pedido.acrescimo_centavos
-                + (getattr(pedido, "taxa_entrega_centavos", 0) or 0)
-                + (getattr(pedido, "couvert_centavos", 0) or 0)
-                + (getattr(pedido, "rolha_centavos", 0) or 0)
-            )
+            v_outro = _v_outro(pedido)
             totais = {
                 "vProd": _fmt_reais(pedido.subtotal_centavos),
                 "vDesc": _fmt_reais(pedido.desconto_centavos),
@@ -421,88 +495,33 @@ class NotasController(BaseViewModel):
 
     @Slot(int)
     def gerarDanfePdf(self, nota_id: int):
-        """Gera o DANFE NF-e 55 em PDF A4 (fallback não térmico, F-7)."""
+        """Gera o DANFE NF-e 55 em PDF A4 em segundo plano (fallback não térmico, F-7)."""
         if self._conn is None:
             return
         try:
             self._verificar("emitir_nfce")
-            from src import config
-            from src.db.repos import clientes_repo
-            from src.db.repos import config_emitente as config_repo
-            from src.db.repos import pedidos as pedidos_repo
-            from src.domain.dinheiro import multiplicar_centavos
-            from src.services import danfe_pdf
-
-            nota = notas_repo.obter_nota(self._conn, nota_id)
-            cfg = config_repo.obter(self._conn)
-            pedido = pedidos_repo.obter_pedido(self._conn, nota.pedido_id)
-            cliente = (
-                clientes_repo.obter_por_id(self._conn, pedido.cliente_id)
-                if pedido.cliente_id else None
-            )
-            itens = [
-                {
-                    "codigo": str(it.produto_id),
-                    "descricao": it.nome_produto,
-                    "qtd": str(it.quantidade),
-                    "valor_unit": _fmt_reais(it.preco_unitario_centavos),
-                    "valor_total": _fmt_reais(
-                        multiplicar_centavos(
-                            it.preco_unitario_centavos
-                            + sum(a["preco_centavos"] for a in it.adicionais),
-                            it.quantidade,
-                        )
-                        - it.desconto_centavos
-                    ),
-                }
-                for it in pedido.itens
-                if not it.cancelado_em
-            ]
-            rows_pg = self._conn.execute(
-                """SELECT forma, valor_centavos FROM pagamentos
-                   WHERE pedido_id = ? AND status = 'confirmed' ORDER BY id""",
-                (pedido.id,),
-            ).fetchall()
-            pagamentos = [
-                {"forma": r["forma"], "valor": _fmt_reais(r["valor_centavos"])}
-                for r in rows_pg
-            ]
-            totais = {
-                "vProd": _fmt_reais(pedido.subtotal_centavos),
-                "vDesc": _fmt_reais(pedido.desconto_centavos),
-                "vOutro": _fmt_reais(pedido.acrescimo_centavos),
-                "vNF": _fmt_reais(pedido.total_centavos),
-            }
-            destino = (
-                config.data_dir() / "danfes"
-                / f"nfe55-{nota.serie}-{nota.numero}.pdf"
-            )
-            danfe_pdf.gerar_danfe55_pdf(
-                destino,
-                emitente={
-                    "razao_social": cfg.razao_social, "cnpj": cfg.cnpj,
-                    "ie": cfg.inscricao_estadual,
-                    "endereco": f"{cfg.logradouro} {cfg.numero} - {cfg.bairro}",
-                },
-                cliente=(
-                    {
-                        "nome": cliente.nome_razao_social, "cpf_cnpj": cliente.cpf_cnpj,
-                        "logradouro": cliente.logradouro or "", "numero": cliente.numero or "",
-                        "bairro": cliente.bairro or "", "municipio": cliente.municipio or "",
-                        "uf": cliente.uf or "",
-                    }
-                    if cliente else {}
-                ),
-                nota={
-                    "numero": nota.numero, "serie": nota.serie,
-                    "ambiente": nota.ambiente, "emitida_em": nota.emitida_em or "",
-                    "protocolo": nota.protocolo, "chave_acesso": nota.chave_acesso or "",
-                },
-                itens=itens, pagamentos=pagamentos, totais=totais,
-            )
-            self.sucesso.emit(f"DANFE PDF gerado: {destino}")
-        except Exception as e:
+        except RegraDeNegocioError as e:
             self.erro.emit(str(e))
+            return
+        from src import config
+        from src.db import database
+
+        caminho_db = config.db_path()
+
+        def _tarefa():
+            conn = database.connect(caminho_db)
+            try:
+                return _gerar_danfe55_pdf(conn, nota_id)
+            finally:
+                conn.close()
+
+        def _concluido(caminho, erro):
+            if erro:
+                self.erro.emit(erro)
+            else:
+                self.sucesso.emit(f"DANFE PDF gerado: {caminho}")
+
+        self.iniciar_tarefa(_tarefa, _concluido)
 
     @Slot(int, int, result="QVariant")
     def detectarBuracos(self, serie: int, ambiente: int) -> list:

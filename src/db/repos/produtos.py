@@ -576,9 +576,14 @@ def listar_adicionais_do_produto(conn: sqlite3.Connection, produto_id: int) -> l
     vistos: set[int] = set()
     for r in rows:
         resultado.append(
-            Adicional(id=r["id"], categoria_id=r["categoria_id"], nome=r["nome"],
-                      preco_centavos=r["preco_centavos"], ativo=bool(r["ativo"]),
-                      grupo_id=r["grupo_id"])
+            Adicional(
+                id=r["id"],
+                categoria_id=r["categoria_id"],
+                nome=r["nome"],
+                preco_centavos=r["preco_centavos"],
+                ativo=bool(r["ativo"]),
+                grupo_id=r["grupo_id"],
+            )
         )
         vistos.add(r["id"])
     for adv in da_categoria:

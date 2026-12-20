@@ -206,4 +206,3 @@ def listar_turnos_fechados(conn: sqlite3.Connection, limite: int = 15) -> list[d
             }
         )
     return resultado
-

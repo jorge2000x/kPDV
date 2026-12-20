@@ -56,3 +56,13 @@ def formatar_brl(centavos: int) -> str:
     sinal = "-" if centavos < 0 else ""
     reais, cent = divmod(abs(centavos), 100)
     return f"{sinal}R$ {reais:,}".replace(",", ".") + f",{cent:02d}"
+
+
+def parse_taxa_entrega(texto: str) -> int:
+    """Taxa de entrega digitada em centavos. Vazio = sem taxa; negativa ou inválida lança ValueError."""
+    if not (texto or "").strip():
+        return 0
+    valor = parse_brl(texto)
+    if valor < 0:
+        raise ValueError("Taxa de entrega não pode ser negativa.")
+    return valor

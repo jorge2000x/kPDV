@@ -151,7 +151,6 @@ class NotasModel(QAbstractListModel):
         """Recarrega a lista (a transmissão real é do NotasController)."""
         self._recarregar()
 
-
     # ---------- Interno ----------
 
     def set_connection(self, conn: sqlite3.Connection):

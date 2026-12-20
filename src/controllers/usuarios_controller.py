@@ -9,6 +9,7 @@ from PySide6.QtQml import QmlElement
 
 from src.db.repos import auditoria as auditoria_repo
 from src.db.repos import usuarios as usuarios_repo
+from src.domain import seguranca as seg
 from src.domain.erros import RegraDeNegocioError, ResourceNotFoundError, ValidationError
 from src.ui.viewmodels.base import BaseViewModel
 
@@ -64,6 +65,12 @@ class UsuariosController(BaseViewModel):
             self._exigir_admin("criar usuários")
             if len(senha) < 8:
                 raise RegraDeNegocioError("senha deve ter pelo menos 8 caracteres")
+            # Valida o PIN antes de gravar: antes o usuário era criado e o PIN recusado
+            # depois, deixando um usuário sem PIN que a nova tentativa não conseguia recriar.
+            if pin:
+                seg.hash_pin(pin)
+                if not usuarios_repo.pin_disponivel(self._conn, pin):
+                    raise RegraDeNegocioError("PIN já está em uso por outro usuário")
             novo_id = usuarios_repo.criar(self._conn, nome, login, senha, papel)
             if pin:
                 usuarios_repo.definir_pin(self._conn, novo_id, pin)

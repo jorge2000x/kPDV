@@ -130,9 +130,7 @@ def test_fluxo_completo_mesa_ate_fechado(conn):
     # 6 lançamentos: pizza inteira M, pizza fração 0.5, burger c/ adicional, refri...
     pedidos_repo.adicionar_item(conn, pid, pizza.id, Decimal(1), preco_pizza_m)
     pedidos_repo.adicionar_item(conn, pid, pizza.id, Decimal("0.5"), preco_pizza_m)
-    ponto = next(
-        g for g in produtos_repo.listar_grupos_do_produto(conn, burger.id) if g["nome"] == "Ponto da carne"
-    )
+    ponto = next(g for g in produtos_repo.listar_grupos_do_produto(conn, burger.id) if g["nome"] == "Ponto da carne")
     opcao_ponto = ponto["adicionais"][0]
     pedidos_repo.adicionar_item(
         conn,
@@ -309,15 +307,15 @@ def test_envio_total_sync_direto_e_fechar_com_parcial(conn):
     uid, turno_id = _turno(conn)
     pid = pedidos_repo.abrir_pedido(conn, "balcao", turno_id)
     burger = next(p for p in produtos_repo.listar_produtos(conn) if p.nome == "X-Burguer")
-    ponto = next(
-        g for g in produtos_repo.listar_grupos_do_produto(conn, burger.id) if g["nome"] == "Ponto da carne"
-    )
+    ponto = next(g for g in produtos_repo.listar_grupos_do_produto(conn, burger.id) if g["nome"] == "Ponto da carne")
     opcao_ponto = ponto["adicionais"][0]
     item_id = pedidos_repo.adicionar_item(
-        conn, pid, burger.id, Decimal(1), burger.preco_centavos,
-        adicionais=[
-            {"adicional_id": opcao_ponto["id"], "nome": opcao_ponto["nome"], "preco_centavos": 0}
-        ],
+        conn,
+        pid,
+        burger.id,
+        Decimal(1),
+        burger.preco_centavos,
+        adicionais=[{"adicional_id": opcao_ponto["id"], "nome": opcao_ponto["nome"], "preco_centavos": 0}],
     )
     pedidos_repo.recalcular(conn, pid)
     pedidos_repo.marcar_itens_impressos(conn, [item_id])
@@ -364,15 +362,17 @@ def test_grupos_desvincular_e_validacao_envio(conn):
     ponto = next(g for g in grupos if g["nome"] == "Ponto da carne")
     pid = pedidos_repo.abrir_pedido(conn, "balcao", turno_id)
     # Burger sem adicional do grupo obrigatório: envio deve ser recusado
-    item_id = pedidos_repo.adicionar_item(
-        conn, pid, burger.id, Decimal(1), burger.preco_centavos
-    )
+    item_id = pedidos_repo.adicionar_item(conn, pid, burger.id, Decimal(1), burger.preco_centavos)
     with pytest.raises(RegraDeNegocioError, match="Ponto da carne"):
         pedidos_repo.validar_min_max_grupos(conn, [item_id])
     # Com a opção do grupo, valida; desvincular remove a exigência
     opcao = ponto["adicionais"][0]
     pedidos_repo.adicionar_item(
-        conn, pid, burger.id, Decimal(1), burger.preco_centavos,
+        conn,
+        pid,
+        burger.id,
+        Decimal(1),
+        burger.preco_centavos,
         adicionais=[{"adicional_id": opcao["id"], "nome": opcao["nome"], "preco_centavos": 0}],
     )
     pedidos_repo.validar_min_max_grupos(conn, [item_id + 1])
@@ -423,17 +423,11 @@ def test_mover_item_entre_comandas(conn):
     _uid, turno_id = _turno(conn)
     mesa1 = mesas_repo.criar_mesa(conn, 11, "Mesa 11")
     mesa2 = mesas_repo.criar_mesa(conn, 12, "Mesa 12")
-    origem = pedidos_repo.abrir_pedido(
-        conn, "salao", turno_id, mesa_id=mesa1, pessoas_qtd=2
-    )
+    origem = pedidos_repo.abrir_pedido(conn, "salao", turno_id, mesa_id=mesa1, pessoas_qtd=2)
     burger = next(p for p in produtos_repo.listar_produtos(conn) if p.nome == "X-Burguer")
-    item_id = pedidos_repo.adicionar_item(
-        conn, origem, burger.id, Decimal(1), burger.preco_centavos
-    )
+    item_id = pedidos_repo.adicionar_item(conn, origem, burger.id, Decimal(1), burger.preco_centavos)
     pedidos_repo.recalcular(conn, origem)
-    destino = pedidos_repo.abrir_pedido(
-        conn, "salao", turno_id, mesa_id=mesa2, pessoas_qtd=1
-    )
+    destino = pedidos_repo.abrir_pedido(conn, "salao", turno_id, mesa_id=mesa2, pessoas_qtd=1)
 
     abertos = pedidos_repo.listar_pedidos_abertos(conn)
     assert {a["id"] for a in abertos} == {origem, destino}

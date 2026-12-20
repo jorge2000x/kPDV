@@ -15,7 +15,7 @@ from src.db.repos import pedidos as pedidos_repo
 from src.db.repos import produtos as produtos_repo
 from src.domain import pagamento as pgto
 from src.domain import seguranca as seg
-from src.domain.dinheiro import aplicar_percentual, formatar_brl, multiplicar_centavos
+from src.domain.dinheiro import aplicar_percentual, formatar_brl, multiplicar_centavos, parse_taxa_entrega
 from src.domain.erros import InvalidTransitionError, RegraDeNegocioError
 from src.services.fiscal_worker import EmitirNfceWorker, EmitirNfe55Worker
 from src.ui.viewmodels.base import BaseViewModel
@@ -32,8 +32,7 @@ def _itens_para_impressao(pedido) -> list[tuple[str, str, str]]:
             continue
         total_item = (
             multiplicar_centavos(
-                it.preco_unitario_centavos
-                + sum(a["preco_centavos"] for a in it.adicionais),
+                it.preco_unitario_centavos + sum(a["preco_centavos"] for a in it.adicionais),
                 it.quantidade,
             )
             - it.desconto_centavos
@@ -270,7 +269,6 @@ class PdvController(BaseViewModel):
             self.erro.emit(str(e))
             return []
 
-
     @Slot()
     def imprimirConferenciaMesa(self):
         """Imprime pré-conta da mesa atual."""
@@ -385,8 +383,6 @@ class PdvController(BaseViewModel):
             self.pedidoAlterado.emit()
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
-
-
 
     def _disparar_impressao_setor(self, setor: str):
         """Dispara ImpressaoWorker para um setor específico."""
@@ -760,19 +756,21 @@ class PdvController(BaseViewModel):
             self.erro.emit(str(e))
             return []
 
-    @Slot(str, int, str)
-    def abrirDelivery(self, entregador: str, taxa_entrega_centavos: int, endereco: str):
+    @Slot(str, str, str)
+    def abrirDelivery(self, entregador: str, taxa_entrega_texto: str, endereco: str):
         """Abre pedido de delivery já com entregador/taxa/endereço (M2/V-3)."""
         if self._conn is None:
+            return
+        try:
+            taxa_entrega_centavos = parse_taxa_entrega(taxa_entrega_texto)
+        except ValueError as e:
+            self.erro.emit(str(e) if str(e) else "Taxa de entrega inválida.")
             return
         try:
             self._verificar("lancar_item")
             turno = caixa_repo.turno_aberto(self._conn)
             if turno is None:
                 self.erro.emit("Não há turno de caixa aberto. Abra o caixa primeiro.")
-                return
-            if taxa_entrega_centavos < 0:
-                self.erro.emit("Taxa de entrega não pode ser negativa.")
                 return
             # Não abandona um pedido aberto com itens (mesma guarda de novaVendaBalcao)
             if self._pedido_atual_id is not None:
@@ -795,8 +793,8 @@ class PdvController(BaseViewModel):
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
 
-    @Slot(str, int, str)
-    def configurarDelivery(self, entregador: str, taxa_entrega_centavos: int, endereco: str):
+    @Slot(str, str, str)
+    def configurarDelivery(self, entregador: str, taxa_entrega_texto: str, endereco: str):
         """Configura dados de delivery no pedido atual.
 
         A taxa de entrega passa a compor o total (``recalcular`` soma
@@ -804,8 +802,10 @@ class PdvController(BaseViewModel):
         """
         if self._conn is None or self._pedido_atual_id is None:
             return
-        if taxa_entrega_centavos < 0:
-            self.erro.emit("Taxa de entrega não pode ser negativa.")
+        try:
+            taxa_entrega_centavos = parse_taxa_entrega(taxa_entrega_texto)
+        except ValueError as e:
+            self.erro.emit(str(e) if str(e) else "Taxa de entrega inválida.")
             return
         try:
             # Não reseta status_entrega: edição não volta o andamento da entrega
@@ -946,9 +946,6 @@ class PdvController(BaseViewModel):
 
         return str(mesas_repo.obter_mesa(self._conn, pedido.mesa_id).numero)
 
-
-
-
     def _enfileirar_recibo(
         self, pedido, pagamentos, troco_centavos: int, reimpressao: int = 0, ajuste_centavos: int = 0
     ):
@@ -1009,17 +1006,15 @@ class PdvController(BaseViewModel):
                 return
             from src.db.repos import parametros as parametros_repo
 
-            emitido_auto = (
-                parametros_repo.obter(self._conn, "emitir_nfce_automatico", "0") == "1"
-            )
+            emitido_auto = parametros_repo.obter(self._conn, "emitir_nfce_automatico", "0") == "1"
             # Pagamento parcial exige pré-conta: solicitar se ainda não pedida
             pedido_atual = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
             if pedido_atual.estado not in (
-                "pre_conta", "aguardando_pagamento", "parcialmente_pago",
+                "pre_conta",
+                "aguardando_pagamento",
+                "parcialmente_pago",
             ):
-                pedidos_repo.solicitar_pre_conta(
-                    self._conn, self._pedido_atual_id, self._usuario_atual_id
-                )
+                pedidos_repo.solicitar_pre_conta(self._conn, self._pedido_atual_id, self._usuario_atual_id)
             ultimo: dict = {}
             for p in novos:
                 ultimo = pedidos_repo.pagar_parcial(
@@ -1130,9 +1125,7 @@ class PdvController(BaseViewModel):
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
             return []
-        return pedidos_repo.listar_itens_kds(
-            self._conn, estacao if estacao in ("cozinha", "bar", "caixa") else None
-        )
+        return pedidos_repo.listar_itens_kds(self._conn, estacao if estacao in ("cozinha", "bar", "caixa") else None)
 
     @Slot(int)
     def marcarItemPronto(self, item_id: int):
@@ -1141,9 +1134,7 @@ class PdvController(BaseViewModel):
             return
         try:
             self._verificar("item_pronto")
-            pedidos_repo.marcar_item_pronto(
-                self._conn, item_id, self._usuario_atual_id
-            )
+            pedidos_repo.marcar_item_pronto(self._conn, item_id, self._usuario_atual_id)
             self.pedidoAlterado.emit()
             self.sucesso.emit("Item marcado como pronto")
         except (RegraDeNegocioError, InvalidTransitionError) as e:
@@ -1156,9 +1147,7 @@ class PdvController(BaseViewModel):
             return
         try:
             self._verificar("item_servido")
-            pedidos_repo.marcar_item_servido(
-                self._conn, item_id, self._usuario_atual_id
-            )
+            pedidos_repo.marcar_item_servido(self._conn, item_id, self._usuario_atual_id)
             self.pedidoAlterado.emit()
             self.sucesso.emit("Item marcado como servido")
         except (RegraDeNegocioError, InvalidTransitionError) as e:
@@ -1192,7 +1181,9 @@ class PdvController(BaseViewModel):
 
             # Fecha o pedido (transação atômica)
             resultado = pedidos_repo.fechar_pedido(
-                self._conn, self._pedido_atual_id, pgtos,
+                self._conn,
+                self._pedido_atual_id,
+                pgtos,
                 criar_documento_fiscal=emitido_auto,
             )
             if not resultado.quitado:
@@ -1313,9 +1304,7 @@ class PdvController(BaseViewModel):
     def statusEntrega(self) -> str:
         if self._pedido_atual_id is None or self._conn is None:
             return ""
-        row = self._conn.execute(
-            "SELECT status_entrega FROM pedidos WHERE id = ?", (self._pedido_atual_id,)
-        ).fetchone()
+        row = self._conn.execute("SELECT status_entrega FROM pedidos WHERE id = ?", (self._pedido_atual_id,)).fetchone()
         return (row["status_entrega"] if row else "") or ""
 
     @Property(str, notify=contextoAlterado)

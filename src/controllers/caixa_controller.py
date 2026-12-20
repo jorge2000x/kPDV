@@ -162,7 +162,6 @@ class CaixaController(BaseViewModel):
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
 
-
     @Slot(int, "QVariant")
     def fecharTurnoComFormas(self, turno_id: int, formas: list, observacao: str = ""):
         """Fecha turno com conferência por forma de pagamento.

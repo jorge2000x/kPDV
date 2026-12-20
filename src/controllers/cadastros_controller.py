@@ -368,7 +368,6 @@ class CadastrosController(BaseViewModel):
 
     # ---------- Grade de preço, foto e grupos de modificadores (M1) ----------
 
-
     @Slot(int, str)
     def definirFotoProduto(self, produto_id: int, caminho_arquivo: str):
         """Copia/redimensiona a foto do produto (WebP ≤512px em photos/)."""
@@ -406,7 +405,7 @@ class CadastrosController(BaseViewModel):
         except (RegraDeNegocioError, DuplicateError, ValidationError) as e:
             self.erro.emit(str(e))
 
-    @Slot(int, int, result="QVariant")
+    @Slot(int, result="QVariant")
     def listarAdicionaisDoProduto(self, produto_id: int):
         """Adicionais ofertáveis do produto (grupos vinculados ou categoria)."""
         if self._conn is None:

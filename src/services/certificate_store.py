@@ -61,24 +61,32 @@ class A3KeyProvider:
         return self.senha
 
 
-def _openssl_pfx_ok(caminho: Path, senha: str) -> bool:
-    """True se o openssl lê o .pfx com a senha (via env, nunca no argv)."""
+def _openssl_pfx_ok(caminho: Path, senha: str) -> bool | None:
+    """Lê o .pfx com o openssl e a senha (via env, nunca no argv).
+
+    Retorna True/False, ou None se o openssl não estiver instalado (não dá para
+    validar: é diferente de senha errada). PFX legado (RC2/3DES) exige ``-legacy``
+    no OpenSSL 3; tenta com e sem a opção.
+    """
     openssl = shutil.which("openssl")
     if openssl is None:
-        return False
-    try:
-        proc = subprocess.run(  # noqa: S603 — lista de argumentos, sem shell
-            [openssl, "pkcs12", "-in", str(caminho), "-nokeys", "-passin", f"env:{_VAR_SENHA_PFX}"],
-            capture_output=True,
-            text=True,
-            timeout=5,
-            check=False,
-            stdin=subprocess.DEVNULL,
-            env={**os.environ, _VAR_SENHA_PFX: senha},
-        )
-        return proc.returncode == 0
-    except (OSError, subprocess.SubprocessError):
-        return False
+        return None
+    for extra in ([], ["-legacy"]):
+        try:
+            proc = subprocess.run(  # noqa: S603 — lista de argumentos, sem shell
+                [openssl, "pkcs12", *extra, "-in", str(caminho), "-nokeys", "-passin", f"env:{_VAR_SENHA_PFX}"],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                check=False,
+                stdin=subprocess.DEVNULL,
+                env={**os.environ, _VAR_SENHA_PFX: senha},
+            )
+        except (OSError, subprocess.SubprocessError):
+            return False
+        if proc.returncode == 0:
+            return True
+    return False
 
 
 def importar_certificado_a1(conn: sqlite3.Connection, caminho_origem: str | Path, senha: str) -> Path:
@@ -92,7 +100,10 @@ def importar_certificado_a1(conn: sqlite3.Connection, caminho_origem: str | Path
         raise ValidationError(f"arquivo de certificado não encontrado: {origem}")
     if origem.suffix.lower() != ".pfx":
         raise ValidationError("certificado A1 deve ser arquivo .pfx")
-    if not _openssl_pfx_ok(origem, senha):
+    valido = _openssl_pfx_ok(origem, senha)
+    if valido is None:
+        raise ValidationError("openssl não encontrado: instale o pacote openssl para validar o certificado")
+    if not valido:
         raise ValidationError("senha do certificado inválida ou arquivo corrompido")
     cert_dir = config.data_dir() / "certificados"
     cert_dir.mkdir(parents=True, exist_ok=True)

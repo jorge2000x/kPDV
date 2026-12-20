@@ -58,8 +58,7 @@ def obter_nota(conn: sqlite3.Connection, nota_id: int) -> NotaFiscal:
     return _row_para_nota(row)
 
 
-def obter_pendente_do_pedido(conn: sqlite3.Connection, pedido_id: int,
-                             modelo: int = 65) -> NotaFiscal | None:
+def obter_pendente_do_pedido(conn: sqlite3.Connection, pedido_id: int, modelo: int = 65) -> NotaFiscal | None:
     """Nota pendente (rascunho criado no fechamento) do pedido, se houver."""
     row = conn.execute(
         """SELECT * FROM notas_fiscais

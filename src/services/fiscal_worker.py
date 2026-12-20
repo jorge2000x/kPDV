@@ -37,8 +37,7 @@ class _WorkerSignals(QObject):
     erro = Signal(str)
 
 
-def montar_url_qr_online(chave: str, ambiente: int, csc_id: str, csc_token: str,
-                         uf_cfg, versao3: bool = False) -> str:
+def montar_url_qr_online(chave: str, ambiente: int, csc_id: str, csc_token: str, uf_cfg, versao3: bool = False) -> str:
     """URL do QR online (NT 2025.001): v3 sem CSC ou v2 pipe com hash CSC."""
     if len(chave or "") != 44:
         return ""
@@ -51,9 +50,7 @@ def montar_url_qr_online(chave: str, ambiente: int, csc_id: str, csc_token: str,
         return ""
     import hashlib
 
-    hash_qr = hashlib.sha1(
-        f"{chave}{csc_id}{csc_token}".encode(), usedforsecurity=False
-    ).hexdigest().upper()
+    hash_qr = hashlib.sha1(f"{chave}{csc_id}{csc_token}".encode(), usedforsecurity=False).hexdigest().upper()
     return f"{base}?p={chave}|2|{ambiente}|{csc_id}|{hash_qr}"
 
 
@@ -519,7 +516,11 @@ class EmitirNfceWorker(QRunnable):
                 if resultado.status == StatusNota.CONTINGENCIA:
                     url_qr = (
                         montar_url_qr_contingencia(
-                            resultado.xml or "", payload, csc_id, csc_token, uf_cfg,
+                            resultado.xml or "",
+                            payload,
+                            csc_id,
+                            csc_token,
+                            uf_cfg,
                         )
                         or None
                     )

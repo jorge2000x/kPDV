@@ -10,16 +10,22 @@ from __future__ import annotations
 from pathlib import Path
 
 
-def gerar_danfe55_pdf(destino: str | Path, emitente: dict, cliente: dict,
-                      nota: dict, itens: list[dict], pagamentos: list[dict],
-                      totais: dict) -> Path:
+def gerar_danfe55_pdf(
+    destino: str | Path,
+    emitente: dict,
+    cliente: dict,
+    nota: dict,
+    itens: list[dict],
+    pagamentos: list[dict],
+    totais: dict,
+) -> Path:
     """Gera o PDF do DANFE NF-e 55 em ``destino`` e devolve o caminho."""
     from PySide6.QtGui import QFont, QPageSize, QPainter, QPdfWriter
 
     destino = Path(destino)
     destino.parent.mkdir(parents=True, exist_ok=True)
     writer = QPdfWriter(str(destino))
-    writer.setPageSize(QPageSize(QPageSize.A4))
+    writer.setPageSize(QPageSize(QPageSize.PageSizeId.A4))
 
     painter = QPainter(writer)
     try:
@@ -47,19 +53,22 @@ def gerar_danfe55_pdf(destino: str | Path, emitente: dict, cliente: dict,
         linha("DANFE — NF-e (modelo 55)", fonte_negrito, 20)
         if nota.get("ambiente") == 2:
             linha("EMITIDO EM AMBIENTE DE HOMOLOGAÇÃO — SEM VALOR FISCAL", fonte_negrito, 20)
-        linha(f"Número: {nota.get('numero', '')}   Série: {nota.get('serie', '')}   "
-              f"Emitida em: {nota.get('emitida_em', '')}   Protocolo: {nota.get('protocolo') or '-'}")
+        linha(
+            f"Número: {nota.get('numero', '')}   Série: {nota.get('serie', '')}   "
+            f"Emitida em: {nota.get('emitida_em', '')}   Protocolo: {nota.get('protocolo') or '-'}"
+        )
         y += 12
         linha("DESTINATÁRIO", fonte_negrito, 18)
         linha(f"{cliente.get('nome', '')}  {cliente.get('cpf_cnpj', '')}")
-        linha(f"{cliente.get('logradouro', '')} {cliente.get('numero', '')} - "
-              f"{cliente.get('bairro', '')} - {cliente.get('municipio', '')}/{cliente.get('uf', '')}")
+        linha(
+            f"{cliente.get('logradouro', '')} {cliente.get('numero', '')} - "
+            f"{cliente.get('bairro', '')} - {cliente.get('municipio', '')}/{cliente.get('uf', '')}"
+        )
         y += 12
         linha("ITENS", fonte_negrito, 18)
         for item in itens:
             linha(f"{item.get('codigo', '')}  {item.get('descricao', '')[:44]}")
-            linha(f"   {item.get('qtd', '')} x {item.get('valor_unit', '0.00')} = "
-                  f"{item.get('valor_total', '0.00')}")
+            linha(f"   {item.get('qtd', '')} x {item.get('valor_unit', '0.00')} = {item.get('valor_total', '0.00')}")
         y += 12
         linha(f"TOTAL PRODUTOS: {totais.get('vProd', '0.00')}")
         if totais.get("vDesc") and totais["vDesc"] != "0.00":
@@ -73,7 +82,7 @@ def gerar_danfe55_pdf(destino: str | Path, emitente: dict, cliente: dict,
         y += 12
         chave = (nota.get("chave_acesso") or "").replace(" ", "")
         linha("CHAVE DE ACESSO", fonte_negrito, 18)
-        grupos = [chave[i:i + 4] for i in range(0, len(chave), 4)]
+        grupos = [chave[i : i + 4] for i in range(0, len(chave), 4)]
         linha(" ".join(grupos))
     finally:
         painter.end()
