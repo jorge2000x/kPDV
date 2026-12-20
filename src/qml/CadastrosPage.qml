@@ -39,6 +39,33 @@ Kirigami.Page {
         applicationWindow().showPassiveNotification(msg, "short")
     }
 
+    // Índice no combo de categoria do adicional: 0 = Global, i = categorias[i-1]
+    function indiceCategoria(categoriaId) {
+        if (!categoriaId) return 0
+        for (var i = 0; i < categorias.length; i++) {
+            if (categorias[i].id === categoriaId) return i + 1
+        }
+        return 0
+    }
+
+    // Ações destrutivas passam por confirmação antes de executar
+    function pedirConfirmacao(texto, acao) {
+        confirmarDialog.subtitle = texto
+        confirmarDialog.acao = acao
+        confirmarDialog.open()
+    }
+
+    // Troca a ordem da categoria com a vizinha (delta -1 = acima, +1 = abaixo)
+    function moverCategoria(idx, delta) {
+        var j = idx + delta
+        if (j < 0 || j >= categorias.length) return
+        var a = categorias[idx]
+        var b = categorias[j]
+        cadastrosController.atualizarCategoria(a.id, a.nome, a.setor, j)
+        cadastrosController.atualizarCategoria(b.id, b.nome, b.setor, idx)
+        carregarCategorias()
+    }
+
     function carregarCategorias() {
         categorias = cadastrosController.listarCategorias()
     }
@@ -278,17 +305,15 @@ Kirigami.Page {
                                 icon.name: "go-up"
                                 QQC2.ToolTip.text: "Mover acima"
                                 Accessible.name: "Mover categoria acima"
-                                onClicked: {
-                                    // TODO: reordenar
-                                }
+                                enabled: index > 0
+                                onClicked: page.moverCategoria(index, -1)
                             }
                             QQC2.ToolButton {
                                 icon.name: "go-down"
                                 QQC2.ToolTip.text: "Mover abaixo"
                                 Accessible.name: "Mover categoria abaixo"
-                                onClicked: {
-                                    // TODO: reordenar
-                                }
+                                enabled: index < page.categorias.length - 1
+                                onClicked: page.moverCategoria(index, 1)
                             }
                             QQC2.ToolButton {
                                 icon.name: "edit"
@@ -307,8 +332,11 @@ Kirigami.Page {
                                 QQC2.ToolTip.text: "Excluir"
                                 Accessible.name: "Excluir categoria"
                                 onClicked: {
-                                    cadastrosController.excluirCategoria(modelData.id)
-                                    page.carregarCategorias()
+                                    var cid = modelData.id
+                                    page.pedirConfirmacao("Excluir a categoria \"" + modelData.nome + "\"?", function() {
+                                        cadastrosController.excluirCategoria(cid)
+                                        page.carregarCategorias()
+                                    })
                                 }
                             }
                         }
@@ -344,7 +372,7 @@ Kirigami.Page {
                                     adicionalDialog.adicionalId = modelData.id
                                     adicionalDialog.nomeField.text = modelData.nome
                                     adicionalDialog.precoField.text = (modelData.preco / 100).toFixed(2).replace(".", ",")
-                                    adicionalDialog.categoriaCombo.currentIndex = modelData.categoriaId || 0
+                                    adicionalDialog.categoriaCombo.currentIndex = page.indiceCategoria(modelData.categoriaId)
                                     adicionalDialog.open()
                                 }
                             }
@@ -353,8 +381,11 @@ Kirigami.Page {
                                 QQC2.ToolTip.text: "Desativar"
                                 Accessible.name: "Desativar adicional"
                                 onClicked: {
-                                    cadastrosController.desativarAdicional(modelData.id)
-                                    page.carregarAdicionais()
+                                    var aid = modelData.id
+                                    page.pedirConfirmacao("Desativar o adicional \"" + modelData.nome + "\"?", function() {
+                                        cadastrosController.desativarAdicional(aid)
+                                        page.carregarAdicionais()
+                                    })
                                 }
                             }
                         }
@@ -402,8 +433,11 @@ Kirigami.Page {
                                 QQC2.ToolTip.text: "Remover"
                                 Accessible.name: "Remover cliente"
                                 onClicked: {
-                                    clientController.removerCliente(modelData.id)
-                                    page.carregarClientes()
+                                    var clid = modelData.id
+                                    page.pedirConfirmacao("Remover o cliente \"" + modelData.nome + "\"?", function() {
+                                        clientController.removerCliente(clid)
+                                        page.carregarClientes()
+                                    })
                                 }
                             }
                         }
@@ -526,6 +560,23 @@ Kirigami.Page {
     Kirigami.Dialog {
         id: clienteDialog
         title: "Novo cliente"
+        // Zera os campos a cada abertura: sem isso o cliente anterior vira duplicata
+        onOpened: {
+            tipoCombo.currentIndex = 0
+            docField.text = ""
+            nomeField.text = ""
+            ieCombo.currentIndex = 0
+            ieField.text = ""
+            telField.text = ""
+            emailField.text = ""
+            cepField.text = ""
+            ufField.text = "PB"
+            endField.text = ""
+            numField.text = ""
+            bairroField.text = ""
+            munField.text = ""
+            ibgeField.text = ""
+        }
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         preferredWidth: Kirigami.Units.gridUnit * 20
 
@@ -570,6 +621,15 @@ Kirigami.Page {
                 }
             }
         }
+    }
+
+    Kirigami.PromptDialog {
+        id: confirmarDialog
+        title: "Confirmar"
+        standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+        property var acao: null
+        onAccepted: { if (acao) acao(); acao = null }
+        onRejected: acao = null
     }
 
     Connections {

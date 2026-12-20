@@ -15,6 +15,12 @@ Kirigami.Page {
         usuarios = usuariosController.listarUsuarios()
     }
 
+    function pedirConfirmacao(texto, acao) {
+        confirmarDialog.subtitle = texto
+        confirmarDialog.acao = acao
+        confirmarDialog.open()
+    }
+
     function notificarSucesso(msg) {
         applicationWindow().showPassiveNotification(msg, "short")
     }
@@ -78,8 +84,17 @@ Kirigami.Page {
                         QQC2.ToolTip.text: modelData.ativo ? "Desativar" : "Reativar"
                         Accessible.name: modelData.ativo ? "Desativar usuário" : "Reativar usuário"
                         onClicked: {
-                            usuariosController.alternarAtivo(modelData.usuarioId)
-                            page.carregarUsuarios()
+                            var uid = modelData.usuarioId
+                            var acao = function() {
+                                usuariosController.alternarAtivo(uid)
+                                page.carregarUsuarios()
+                            }
+                            // Só pede confirmação ao desativar; reativar é direto
+                            if (modelData.ativo) {
+                                page.pedirConfirmacao("Desativar o usuário \"" + modelData.nome + "\"?", acao)
+                            } else {
+                                acao()
+                            }
                         }
                     }
                 }
@@ -101,6 +116,13 @@ Kirigami.Page {
     Kirigami.Dialog {
         id: userDialog
         title: "Novo usuário"
+        // Limpa a senha a cada abertura: não reaproveitar o que foi digitado antes
+        onOpened: {
+            nomeField.text = ""
+            loginField.text = ""
+            senhaField.text = ""
+            papelCombo.currentIndex = 0
+        }
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         preferredWidth: Kirigami.Units.gridUnit * 16
 
@@ -122,6 +144,15 @@ Kirigami.Page {
                 Layout.fillWidth: true
             }
         }
+    }
+
+    Kirigami.PromptDialog {
+        id: confirmarDialog
+        title: "Confirmar"
+        standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+        property var acao: null
+        onAccepted: { if (acao) acao(); acao = null }
+        onRejected: acao = null
     }
 
     Connections {
