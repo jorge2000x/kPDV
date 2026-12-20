@@ -160,7 +160,7 @@ Kirigami.Page {
             }
             QQC2.TextField {
                 id: multiplicadorField
-                placeholderText: "Qtd (F2)"
+                placeholderText: "Qtd"
                 inputMethodHints: Qt.ImhFormattedNumbersOnly
                 Layout.preferredWidth: Kirigami.Units.gridUnit * 5
                 onAccepted: {
@@ -495,7 +495,7 @@ Kirigami.Page {
         // ─── Barra de atalhos ───
         Kirigami.Separator { Layout.fillWidth: true }
         QQC2.Label {
-            text: "Atalhos: F2 Qtd | F4 Busca | F5 Cozinha | F7 CPF | F8 Fechar | F9 Desc | Esc Limpar"
+            text: "Atalhos: F2 Nova venda | F4 Busca | F5 Cozinha | F7 CPF | F8 Fechar | F9 Desc | Esc Limpar"
             font: Kirigami.Theme.smallFont
             color: Kirigami.Theme.disabledTextColor
             Layout.alignment: Qt.AlignHCenter
@@ -654,9 +654,9 @@ Kirigami.Page {
     Shortcut { sequence: "F6"; onActivated: if (pdvController.tipoPedido === "salao") pdvController.imprimirConferenciaMesa() }
     Shortcut { sequence: "F7"; onActivated: cpfDialog.open() }
     Shortcut { sequence: "F10"; onActivated: pdvController.alternarTaxaServico(!carrinhoModel.taxaServicoAtiva) }
-    // Respostas aos atalhos globais de Main.qml (F2, F4, F8, F9, Esc), que chamam
+    // Respostas aos atalhos globais de Main.qml (F4, F8, F9, Esc), que chamam
     // estas funções na página ativa. Não há Shortcut local para essas teclas.
-    function acaoF2() { multiplicadorField.forceActiveFocus() }
+    // F2 é global (nova venda balcão), sem override aqui.
     function acaoF4() { page.focarBusca() }
     function acaoF8() {
         if (carrinhoModel.totalItens > 0) {
