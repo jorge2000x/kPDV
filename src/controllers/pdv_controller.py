@@ -124,6 +124,12 @@ class PdvController(BaseViewModel):
             if turno is None:
                 self.erro.emit("Não há turno de caixa aberto. Abra o caixa primeiro.")
                 return
+            # Não abandona um pedido aberto com itens: ele continuaria aberto no banco
+            if self._pedido_atual_id is not None:
+                atual = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
+                if atual.subtotal_centavos > 0:
+                    self.erro.emit("Feche ou cancele o pedido atual antes de abrir outro.")
+                    return
             pid = pedidos_repo.abrir_pedido(self._conn, "balcao", turno.id)
             self._pedido_atual_id = pid
             self._mesa_atual_id = None
