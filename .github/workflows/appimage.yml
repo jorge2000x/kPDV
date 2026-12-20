@@ -81,7 +81,7 @@ jobs:
           QT_QPA_PLATFORM: offscreen
           KPDV_QT_REAL: "1"
         run: |
-          python -m pytest -q tests/test_qml_paginas.py tests/qt/test_smoke_qml.py tests/qt/test_controllers_qt.py
+          python -m pytest -rs -v tests/test_qml_paginas.py tests/qt/test_smoke_qml.py tests/qt/test_controllers_qt.py
       - name: Testes de componentes (qmltestrunner)
         env:
           QT_QPA_PLATFORM: offscreen
