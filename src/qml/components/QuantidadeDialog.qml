@@ -20,15 +20,20 @@ Kirigami.Dialog {
 
     // Quantidade (não é dinheiro): parseFloat basta. OK só habilita com valor > 0,
     // para o diálogo não fechar e descartar a entrada.
-    readonly property real quantidadeDigitada: parseFloat(qtdField.text.replace(",", "."))
-    readonly property bool quantidadeValida: !isNaN(quantidadeDigitada) && quantidadeDigitada > 0
+    // Formato estrito: dígitos com no máximo uma vírgula/ponto. "1,2,3" é inválido
+    // (antes parseFloat lia "1,2" e confirmava a quantidade errada sem aviso).
+    readonly property bool formatoValido: /^\d+([.,]\d{1,3})?$/.test(qtdField.text.trim())
+    readonly property real quantidadeDigitada: formatoValido ? parseFloat(qtdField.text.trim().replace(",", ".")) : NaN
+    readonly property bool quantidadeValida: formatoValido && quantidadeDigitada > 0
     Component.onCompleted: standardButton(Kirigami.Dialog.Ok).enabled = Qt.binding(function() { return root.quantidadeValida })
 
     onAccepted: {
         if (!quantidadeValida) return
         root.quantidadeConfirmada(quantidadeDigitada)
-        qtdField.text = ""
     }
+
+    // Cancelar também limpa a entrada: ao reabrir não aparece a quantidade antiga.
+    onClosed: qtdField.text = ""
 
     ColumnLayout {
         Layout.fillWidth: true
@@ -62,7 +67,7 @@ Kirigami.Dialog {
 
         QQC2.Label {
             visible: qtdField.text.length > 0 && !root.quantidadeValida
-            text: qsTr("Informe uma quantidade maior que zero.")
+            text: qsTr("Informe uma quantidade maior que zero (use vírgula para frações, ex.: 0,5).")
             color: Kirigami.Theme.negativeTextColor
             wrapMode: Text.WordWrap
             Layout.fillWidth: true

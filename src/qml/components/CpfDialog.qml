@@ -75,8 +75,9 @@ Kirigami.Dialog {
             Layout.fillWidth: true
         }
 
+        // Só erro de documento digitado: "obrigatório" já aparece no InlineMessage abaixo.
         QQC2.Label {
-            visible: root.erroAtual !== ""
+            visible: root.documento.length > 0 && root.erroAtual !== ""
             text: root.erroAtual
             color: Kirigami.Theme.negativeTextColor
             wrapMode: Text.WordWrap

@@ -11,7 +11,7 @@ Rectangle {
     property string precoTexto: ""
     property string codigoInterno: ""
     property string unidade: "UN"
-    property int quantidadeNoCarrinho: 0
+    property real quantidadeNoCarrinho: 0  // real: itens por peso (KG) são fracionários
     property bool selecionado: false
     property string fotoPath: ""
 

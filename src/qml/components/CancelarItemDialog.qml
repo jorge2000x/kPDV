@@ -43,9 +43,17 @@ Kirigami.Dialog {
 
         Kirigami.Card {
             Layout.fillWidth: true
-            contentItem: ColumnLayout {
-                QQC2.Label { text: root.itemNome; font.bold: true }
-                QQC2.Label { text: "Quantidade: " + root.itemQtd }
+            contentItem: Item {
+                implicitWidth: infoItem.implicitWidth
+                implicitHeight: infoItem.implicitHeight
+                ColumnLayout {
+                    id: infoItem
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    QQC2.Label { text: root.itemNome; font.bold: true }
+                    QQC2.Label { text: "Quantidade: " + root.itemQtd }
+                }
             }
         }
 

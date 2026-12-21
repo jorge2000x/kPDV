@@ -66,9 +66,10 @@ Rectangle {
                 onToggled: root.envioSelecaoMudou(checked)
             }
 
-            // Badge de status cozinha
+            // Status na cozinha (texto curto, sem banner)
             RowLayout {
                 visible: root.enviadoCozinha
+                spacing: Kirigami.Units.smallSpacing
                 Kirigami.Icon {
                     source: "checkmark"
                     color: Kirigami.Theme.positiveTextColor
@@ -80,13 +81,12 @@ Rectangle {
                     color: Kirigami.Theme.positiveTextColor
                     font: Kirigami.Theme.smallFont
                 }
-                Layout.preferredWidth: Kirigami.Units.gridUnit * 6
             }
-            Kirigami.InlineMessage {
+            QQC2.Label {
                 visible: !root.enviadoCozinha
-                type: Kirigami.MessageType.Information
                 text: qsTr("Pendente")
-                Layout.preferredWidth: Kirigami.Units.gridUnit * 6
+                color: Kirigami.Theme.neutralTextColor
+                font: Kirigami.Theme.smallFont
             }
 
             Item { Layout.fillWidth: true }
@@ -106,10 +106,12 @@ Rectangle {
             QQC2.Label {
                 text: root.qtd + (root.unidade !== "UN" ? " " + root.unidade : "")
                 font.bold: true
-                Layout.preferredWidth: Kirigami.Units.gridUnit * 4
+                Layout.preferredWidth: Kirigami.Units.gridUnit * 3
                 horizontalAlignment: Text.AlignHCenter
                 MouseArea {
                     anchors.fill: parent
+                    // Item já enviado à cozinha não muda de quantidade: a cozinha teria a antiga.
+                    enabled: !root.enviadoCozinha
                     onClicked: root.quantidadePersonalizadaSolicitada(root.row)
                 }
             }

@@ -15,6 +15,10 @@ Kirigami.Page {
     property real multiplicador: 1.0
     property var selecaoEnvio: []
     property var comandasMesa: []
+    // Desconto em aplicação (para saber, no erro, que foi ele que pediu supervisor)
+    // e desconto aguardando a autorização do supervisor para ser reaplicado.
+    property var descontoEmAndamento: null
+    property var descontoAguardando: null
 
     function recarregarComandas() {
         comandasMesa = pdvController.mesaAtualId > 0
@@ -36,6 +40,55 @@ Kirigami.Page {
         return calculosController.formatarBRL(centavos)
     }
 
+    function cancelarComanda() {
+        carrinhoModel.limpar()
+        pdvController.cancelarPedidoAtual("Nova venda")
+    }
+
+    function aplicarDesconto(centavos, percentual) {
+        page.descontoEmAndamento = { centavos: centavos, percentual: percentual }
+        if (percentual > 0) pdvController.definirDescontoPercentual(percentual)
+        else pdvController.definirDesconto(centavos)
+        page.descontoEmAndamento = null
+    }
+
+    // Erro vindo do backend. Se foi o desconto que exige supervisor, abre a
+    // autorização e guarda o desconto para reaplicar depois de autorizado.
+    function tratarErro(msg) {
+        if (msg.indexOf("requer authorization de supervisor") >= 0 && page.descontoEmAndamento) {
+            page.descontoAguardando = page.descontoEmAndamento
+            supervisorDialog.acao = "Desconto acima do limite"
+            // Adiado: estamos dentro do onAccepted do DescontoDialog, que está fechando.
+            Qt.callLater(supervisorDialog.open)
+            return
+        }
+        erroMsg.text = msg
+        erroMsg.visible = true
+    }
+
+    // Mesmo fluxo para clique no card e Enter na busca: peso (KG) e grade (tamanhos).
+    function abrirProduto(produtoId, nome, unidade, precoGrade) {
+        var grade = {}
+        try { grade = precoGrade ? JSON.parse(precoGrade) : {} } catch (e) { grade = {} }
+        if (Object.keys(grade).length > 0) {
+            gradeDialog.produtoAlvo = produtoId
+            gradeDialog.opcoes = Object.keys(grade).sort().map(function(chave) {
+                return { chave: chave, centavos: grade[chave] }
+            })
+            gradeDialog.open()
+        } else if (unidade === "KG") {
+            quantidadeDialog.produtoNome = nome
+            quantidadeDialog.unidade = unidade
+            quantidadeDialog.modoDecimal = true
+            quantidadeDialog.rowAlvo = -1
+            quantidadeDialog.produtoIdAlvo = produtoId
+            quantidadeDialog.open()
+        } else {
+            carrinhoModel.adicionar(produtoId, page.multiplicador)
+            page.multiplicador = 1.0
+        }
+    }
+
     function focarBusca() {
         searchField.forceActiveFocus()
         searchField.selectAll()
@@ -47,6 +100,7 @@ Kirigami.Page {
 
     Component.onCompleted: {
         categorias = produtosModel.listarCategorias()
+        recarregarComandas()
     }
 
     // ─── Actions no header ───
@@ -55,8 +109,8 @@ Kirigami.Page {
             text: qsTr("Nova Balcão")
             icon.name: "document-new"
             onTriggered: {
-                carrinhoModel.limpar()
-                pdvController.cancelarPedidoAtual("Nova venda")
+                if (carrinhoModel.totalItens > 0) novaBalcaoDialog.open()
+                else page.cancelarComanda()
             }
         },
         Kirigami.Action {
@@ -140,9 +194,10 @@ Kirigami.Page {
                 QQC2.ToolTip.text: qsTr("Editar entrega (entregador, taxa, endereço)")
                 Accessible.name: qsTr("Editar entrega")
                 onClicked: {
-                    entregaEntregadorField.text = ""
-                    entregaTaxaField.text = "0,00"
-                    entregaEnderecoField.text = ""
+                    var d = pdvController.dadosDelivery()
+                    entregaEntregadorField.text = d.entregador || ""
+                    entregaTaxaField.text = calculosController.formatarBRL(d.taxaCentavos || 0).replace("R$ ", "")
+                    entregaEnderecoField.text = d.endereco || ""
                     entregaDialog.open()
                 }
             }
@@ -159,6 +214,7 @@ Kirigami.Page {
                     text: modelData.ticket ? modelData.ticket : "#" + modelData.id
                     highlighted: modelData.id === pdvController.pedidoAtualId
                     onClicked: {
+                        page.selecaoEnvio = []
                         pdvController.carregarPedido(modelData.id)
                         carrinhoModel.carregarPedido(modelData.id)
                     }
@@ -182,14 +238,20 @@ Kirigami.Page {
                     produtosModel.categoriaId = page.categoriaSelecionada
                 }
                 Keys.onReturnPressed: {
-                    if (text.length > 0) {
-                        var result = produtosModel.produtoPorCodigo(text)
-                        if (result) {
-                            carrinhoModel.adicionar(result.produtoId, page.multiplicador)
-                            text = ""
-                            page.multiplicador = 1.0
-                        }
+                    var codigo = text.trim()
+                    if (codigo.length === 0) return
+                    var result = produtosModel.produtoPorCodigo(codigo)
+                    if (!result) {
+                        erroMsg.text = qsTr("Produto não encontrado: ") + codigo
+                        erroMsg.visible = true
+                        return
                     }
+                    // EAN de balança (2…, 13 dígitos) já traz o peso no código: não pede de novo.
+                    var balanca = codigo.length === 13 && codigo.charAt(0) === "2"
+                    if (balanca) carrinhoModel.adicionar(result.produtoId, page.multiplicador)
+                    else page.abrirProduto(result.produtoId, result.nome, result.unidade, result.precoGrade || "")
+                    text = ""
+                    page.multiplicador = 1.0
                 }
             }
 
@@ -218,6 +280,9 @@ Kirigami.Page {
                 onClicked: {
                     quantidadeDialog.rowAlvo = -1
                     quantidadeDialog.produtoIdAlvo = -1
+                    quantidadeDialog.produtoNome = ""
+                    quantidadeDialog.unidade = "UN"
+                    quantidadeDialog.modoDecimal = false
                     quantidadeDialog.open()
                 }
             }
@@ -291,27 +356,11 @@ Kirigami.Page {
                         codigoInterno: model.codigoInterno
                         unidade: model.unidade
                         fotoPath: model.fotoPath || ""
-                        quantidadeNoCarrinho: carrinhoModel.quantidadeProduto(model.produtoId)
+                        // totalItens é lido só para o binding reagir às mudanças do carrinho
+                        // (chamada de método não é rastreada pela QML).
+                        quantidadeNoCarrinho: { carrinhoModel.totalItens; return carrinhoModel.quantidadeProduto(model.produtoId) }
                         onClicado: function(produtoId) {
-                            var grade = {}
-                            try { grade = model.precoGrade ? JSON.parse(model.precoGrade) : {} } catch (e) { grade = {} }
-                            if (Object.keys(grade).length > 0) {
-                                gradeDialog.produtoAlvo = produtoId
-                                gradeDialog.opcoes = Object.keys(grade).sort().map(function(chave) {
-                                    return { chave: chave, centavos: grade[chave] }
-                                })
-                                gradeDialog.open()
-                            } else if (unidade === "KG") {
-                                quantidadeDialog.produtoNome = nome
-                                quantidadeDialog.unidade = unidade
-                                quantidadeDialog.modoDecimal = true
-                                quantidadeDialog.rowAlvo = -1
-                                quantidadeDialog.produtoIdAlvo = produtoId
-                                quantidadeDialog.open()
-                            } else {
-                                carrinhoModel.adicionar(produtoId, page.multiplicador)
-                                page.multiplicador = 1.0
-                            }
+                            page.abrirProduto(produtoId, nome, unidade, model.precoGrade || "")
                         }
                     }
                 }
@@ -767,12 +816,29 @@ Kirigami.Page {
         id: descontoDialog
         subtotalCentavos: carrinhoModel.subtotalCentavos
         onDescontoConfirmado: function(centavos, percentual) {
-            if (percentual > 0) {
-                pdvController.definirDescontoPercentual(percentual)
-            } else {
-                pdvController.definirDesconto(centavos)
-            }
+            page.aplicarDesconto(centavos, percentual)
         }
+    }
+
+    // Autorização de supervisor para desconto acima do limite. Ao autorizar,
+    // reaplica o desconto que ficou pendente.
+    SupervisorDialog {
+        id: supervisorDialog
+        supervisorAuth: supervisorAuth
+        onAutorizado: {
+            var pendente = page.descontoAguardando
+            page.descontoAguardando = null
+            if (pendente) page.aplicarDesconto(pendente.centavos, pendente.percentual)
+        }
+    }
+
+    // Confirma antes de cancelar a comanda atual (antes era imediato).
+    Kirigami.PromptDialog {
+        id: novaBalcaoDialog
+        title: qsTr("Nova venda")
+        subtitle: qsTr("A comanda atual será cancelada e o carrinho esvaziado. Continuar?")
+        standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+        onAccepted: page.cancelarComanda()
     }
 
     Kirigami.Dialog {
@@ -861,7 +927,7 @@ Kirigami.Page {
         target: pdvController
         function onPedidoAlterado() { page.recarregarComandas() }
         function onMesaAlterada() { page.recarregarComandas() }
-        function onErroOcorrido(msg) { erroMsg.text = msg; erroMsg.visible = true }
+        function onErroOcorrido(msg) { page.tratarErro(msg) }
         function onAvisoSucesso(msg) { page.notificarSucesso(msg) }
         function onErro(msg) { erroMsg.text = msg; erroMsg.visible = true }
         function onSucesso(msg) { page.notificarSucesso(msg) }

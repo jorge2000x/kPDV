@@ -18,11 +18,17 @@ Kirigami.Dialog {
 
     signal autorizado()
 
+    // Após senha errada o diálogo é reaberto com o aviso (o OK sempre fecha o Kirigami.Dialog).
+    property bool reabrindo: false
+
     onOpened: {
-        pinPad.limpar()
-        loginField.text = ""
+        if (!reabrindo) {
+            pinPad.limpar()
+            loginField.text = ""
+            erroMsg.visible = false
+        }
+        reabrindo = false
         senhaField.text = ""
-        erroMsg.visible = false
         loginField.forceActiveFocus()
     }
 
@@ -34,6 +40,8 @@ Kirigami.Dialog {
             } else {
                 erroMsg.text = "Credenciais inválidas"
                 erroMsg.visible = true
+                dialog.reabrindo = true
+                Qt.callLater(dialog.open)
             }
         }
     }

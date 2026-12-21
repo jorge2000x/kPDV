@@ -46,6 +46,9 @@ Kirigami.Dialog {
         if (!previa.ok) return
         if (modoCombo.currentIndex === 0) root.descontoConfirmado(previa.centavos, 0)
         else root.descontoConfirmado(0, previa.percentual)
+    }
+
+    onClosed: {
         valorField.text = ""
         percentField.text = ""
     }
