@@ -6,10 +6,13 @@ QApplication e o engine, porque o Qt lê QT_QUICK_CONTROLS_STYLE nessa hora.
 
 from __future__ import annotations
 
-from collections.abc import MutableMapping
+from collections.abc import Iterable, MutableMapping
+from pathlib import Path
 
 ESTILO_PADRAO = "org.kde.desktop"
 VARIAVEL = "QT_QUICK_CONTROLS_STYLE"
+# Pasta do módulo QML que implementa o estilo (pacote qqc2-desktop-style).
+MODULO_ESTILO = Path("org/kde/desktop")
 
 
 def aplicar_estilo(ambiente: MutableMapping[str, str]) -> str:
@@ -23,6 +26,14 @@ def aplicar_estilo(ambiente: MutableMapping[str, str]) -> str:
     return escolhido
 
 
-def estilo_ok(estilo_ativo: str, esperado: str = ESTILO_PADRAO) -> bool:
-    """True se o estilo que o Qt usou é o esperado (sem fallback para Fusion etc.)."""
-    return estilo_ativo.strip().lower() == esperado.lower()
+def raiz_com_modulo_estilo(raizes: Iterable[str | Path]) -> Path | None:
+    """Primeira raiz de import QML que contém org/kde/desktop, ou None.
+
+    Não usar QQuickStyle.name() para isso: ele devolve o estilo *pedido*, mesmo
+    quando o módulo não existe e o Qt cai para outro estilo.
+    """
+    for raiz in raizes:
+        candidata = Path(raiz)
+        if (candidata / MODULO_ESTILO).is_dir():
+            return candidata
+    return None

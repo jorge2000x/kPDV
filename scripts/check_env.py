@@ -15,6 +15,32 @@ QML_DIRS = [
 MODULOS_QML = ["org/kde/kirigami", "org/kde/kirigamiaddons/formcard", "org/kde/desktop"]
 
 
+def sonda_estilo_qt() -> None:
+    """Confere se o módulo QML do estilo Breeze (org.kde.desktop) é encontrado pelo Qt.
+
+    Não usa QQuickStyle.name(): ele devolve o estilo pedido, mesmo quando o módulo
+    não existe e o Qt cai para o Fusion. Pergunta ao Qt os caminhos de import reais.
+    """
+    import os
+
+    print(f"[--] QT_QUICK_CONTROLS_STYLE exportado pela sessão: {os.environ.get('QT_QUICK_CONTROLS_STYLE')!r}")
+    try:
+        from PySide6.QtCore import QLibraryInfo
+
+        caminhos = [QLibraryInfo.path(QLibraryInfo.LibraryPath.QmlImportsPath), *QML_DIRS]
+    except ImportError as e:
+        print(f"[FALTA] sonda de estilo: {e}")
+        return
+    achado = next((Path(c) for c in caminhos if (Path(c) / "org/kde/desktop").is_dir()), None)
+    if achado is None:
+        print("[FALTA] módulo QML org.kde.desktop não encontrado em nenhum caminho de import do Qt:")
+        for c in caminhos:
+            print(f"       - {c}")
+        print("       Sem ele o app cai no Fusion. Instale o pacote qqc2-desktop-style.")
+    else:
+        print(f"[OK] módulo org.kde.desktop encontrado em {achado / 'org/kde/desktop'}")
+
+
 def main() -> int:
     ok = True
 
@@ -40,6 +66,8 @@ def main() -> int:
     else:
         for mod in MODULOS_QML:
             linha(f"QML {mod.replace('/', '.')}", (raiz / mod).is_dir(), str(raiz / mod))
+
+    sonda_estilo_qt()
 
     for opcional in ("keyring", "escpos"):
         try:

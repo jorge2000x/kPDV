@@ -20,7 +20,7 @@ from src import (  # noqa: F401  (importar registra os @QmlElement)
     controllers,
     models,
 )
-from src.ui.estilo import aplicar_estilo, estilo_ok
+from src.ui.estilo import aplicar_estilo, raiz_com_modulo_estilo
 
 QML_DIR = Path(__file__).parent / "qml"
 
@@ -31,17 +31,26 @@ QML_SYSTEM_PATHS = [
 ]
 
 
-def _verificar_estilo() -> None:
-    """Avisa no log se o Qt caiu para outro estilo (ex.: Fusion sem qqc2-desktop-style)."""
+def _verificar_estilo(engine: QQmlApplicationEngine) -> None:
+    """Avisa no log se o módulo org.kde.desktop não existe em nenhum caminho de import.
+
+    Sem ele, o Qt usa outro estilo em silêncio (o QQuickStyle.name() não serve
+    para checar: devolve o estilo pedido).
+    """
     import logging
 
-    from PySide6.QtQuickControls2 import QQuickStyle
+    from PySide6.QtCore import QLibraryInfo
 
-    ativo = QQuickStyle.name()
-    if not estilo_ok(ativo):
+    caminhos = [
+        *engine.importPathList(),
+        QLibraryInfo.path(QLibraryInfo.LibraryPath.QmlImportsPath),
+        *QML_SYSTEM_PATHS,
+    ]
+    if raiz_com_modulo_estilo(caminhos) is None:
         logging.getLogger("kpdv").warning(
-            "Estilo QML ativo é %r, não org.kde.desktop: confira o pacote qqc2-desktop-style.",
-            ativo,
+            "Módulo QML org.kde.desktop não encontrado em %s: o Qt vai usar outro estilo. "
+            "Instale o pacote qqc2-desktop-style.",
+            caminhos,
         )
 
 
@@ -103,8 +112,8 @@ def main() -> int:
 
     # Começa na tela de login. LoginWindow hospeda LoginPage numa janela: a página
     # sozinha como raiz não aparece (Kirigami.Page não é Window).
+    _verificar_estilo(engine)
     engine.load(QUrl.fromLocalFile(str(QML_DIR / "LoginWindow.qml")))
-    _verificar_estilo()
     if not engine.rootObjects():
         ctx.close()
         timers.parar_todos()
