@@ -361,7 +361,7 @@ FormCard.FormCardPage {
         }
         FormCard.FormComboBoxDelegate {
             id: trocoRedondoCombo
-            label: qsTr("Troco redondo (arredondar para cima)")
+            text: qsTr("Troco redondo (arredondar para cima)")
             model: ["Desligado", "R$ 0,05", "R$ 0,10"]
             currentIndex: {
                 var v = configController.obterParametro("troco_redondo_centavos", "0")

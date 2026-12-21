@@ -109,6 +109,33 @@ Kirigami.Page {
                 contentItem: Item {
                     implicitWidth: mesaCard.implicitWidth
                     implicitHeight: mesaCard.implicitHeight
+                    // Clique no card (selecionar/abrir mesa). Fica abaixo dos botões internos.
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: {
+                            if (page.mesaSelecionada >= 0 && page.mesaSelecionada !== model.mesaId) {
+                                if (page.modoSelecao === "transferir" && model.status === "livre") {
+                                    pdvController.transferirMesa(page.mesaSelecionada, model.mesaId, "")
+                                    page.mesaSelecionada = -1
+                                    page.modoSelecao = ""
+                                } else if (page.modoSelecao === "juntar" && model.status === "ocupada") {
+                                    pdvController.juntarMesas(page.mesaSelecionada, model.mesaId, "")
+                                    page.mesaSelecionada = -1
+                                    page.modoSelecao = ""
+                                } else {
+                                    erroMsg.text = page.modoSelecao === "transferir"
+                                        ? "Mesa de destino deve estar LIVRE"
+                                        : "Mesa de destino deve estar OCUPADA"
+                                    erroMsg.visible = true
+                                }
+                                return
+                        }
+                        if (model.status === "livre" || model.status === "ocupada") {
+                            pdvController.abrirMesa(model.mesaId)
+                            applicationWindow().irPara("VendaPage.qml")
+                        }
+                        }
+                    }
                     ColumnLayout {
                     id: mesaCard
                     anchors.left: parent.left
@@ -240,29 +267,6 @@ Kirigami.Page {
                     }
                 }
 
-                onClicked: {
-                    if (page.mesaSelecionada >= 0 && page.mesaSelecionada !== model.mesaId) {
-                        if (page.modoSelecao === "transferir" && model.status === "livre") {
-                            pdvController.transferirMesa(page.mesaSelecionada, model.mesaId, "")
-                            page.mesaSelecionada = -1
-                            page.modoSelecao = ""
-                        } else if (page.modoSelecao === "juntar" && model.status === "ocupada") {
-                            pdvController.juntarMesas(page.mesaSelecionada, model.mesaId, "")
-                            page.mesaSelecionada = -1
-                            page.modoSelecao = ""
-                        } else {
-                            erroMsg.text = page.modoSelecao === "transferir"
-                                ? "Mesa de destino deve estar LIVRE"
-                                : "Mesa de destino deve estar OCUPADA"
-                            erroMsg.visible = true
-                        }
-                        return
-                    }
-                    if (model.status === "livre" || model.status === "ocupada") {
-                        pdvController.abrirMesa(model.mesaId)
-                        applicationWindow().irPara("VendaPage.qml")
-                    }
-                }
             }
         }
 

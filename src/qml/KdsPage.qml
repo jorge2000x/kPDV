@@ -49,7 +49,7 @@ Kirigami.Page {
             Item { Layout.fillWidth: true }
             QQC2.ToolButton {
                 icon.name: "view-refresh"
-                ToolTip.text: qsTr("Atualizar")
+                QQC2.ToolTip.text: qsTr("Atualizar")
                 Accessible.name: qsTr("Atualizar")
                 onClicked: page.carregar()
             }
@@ -100,7 +100,7 @@ Kirigami.Page {
                         visible: !modelData.pronto
                         icon.name: "object-ok"
                         text: qsTr("Pronto")
-                        ToolTip.text: qsTr("Marcar pronto")
+                        QQC2.ToolTip.text: qsTr("Marcar pronto")
                         Accessible.name: qsTr("Marcar pronto")
                         onClicked: {
                             pdvController.marcarItemPronto(modelData.itemId)
@@ -111,7 +111,7 @@ Kirigami.Page {
                         visible: modelData.pronto
                         icon.name: "go-next"
                         text: qsTr("Servir")
-                        ToolTip.text: qsTr("Marcar servido")
+                        QQC2.ToolTip.text: qsTr("Marcar servido")
                         Accessible.name: qsTr("Marcar servido")
                         onClicked: {
                             pdvController.marcarItemServido(modelData.itemId)

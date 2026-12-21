@@ -628,7 +628,7 @@ Kirigami.Page {
         preferredWidth: Kirigami.Units.gridUnit * 18
         modal: true
         ColumnLayout {
-            QQC2.Label { text: produtoNome; font.bold: true }
+            QQC2.Label { text: gruposProdutoDialog.produtoNome; font.bold: true }
             Repeater {
                 model: page.grupos
                 QQC2.CheckBox {
