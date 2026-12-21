@@ -369,20 +369,23 @@ class PdvController(BaseViewModel):
         fila_repo.enfileirar(self._conn, "cozinha", bytes_ticket)
         self._disparar_impressao_setor("cozinha")
 
-    @Slot(int)
+    @Slot(int, result=bool)
     def carregarPedido(self, pedido_id: int):
+        """Retoma uma comanda aberta. Devolve True se ficou como pedido atual."""
         if self._conn is None:
-            return
+            return False
         try:
             p = pedidos_repo.obter_pedido(self._conn, pedido_id)
             if p.status != "aberto":
                 self.erro.emit(f"Pedido {pedido_id} está {p.status}")
-                return
+                return False
             self._pedido_atual_id = pedido_id
             self._mesa_atual_id = p.mesa_id
             self.pedidoAlterado.emit()
+            return True
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
+            return False
 
     def _disparar_impressao_setor(self, setor: str):
         """Dispara ImpressaoWorker para um setor específico."""

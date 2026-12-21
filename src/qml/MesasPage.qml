@@ -224,6 +224,18 @@ Kirigami.Page {
                             }
                         }
                         QQC2.ToolButton {
+                            icon.name: "view-list-details"
+                            text: qsTr("Ver comandas da mesa");
+                            display: QQC2.AbstractButton.IconOnly
+                            QQC2.ToolTip.text: "Ver comandas da mesa"
+                            Accessible.name: qsTr("Ver comandas da mesa")
+                            onClicked: {
+                                comandasDialog.mesaNumero = model.numero
+                                comandasDialog.comandas = pdvController.listarComandasMesa(model.mesaId)
+                                comandasDialog.open()
+                            }
+                        }
+                        QQC2.ToolButton {
                             icon.name: "document-print"
                             text: qsTr("Imprimir pré-conta");
                             display: QQC2.AbstractButton.IconOnly
@@ -350,6 +362,50 @@ Kirigami.Page {
             icon.name: "view-list-icons"
             text: qsTr("Nenhuma mesa cadastrada")
             explanation: "Cadastre mesas em Configurações"
+        }
+    }
+
+    // Comandas abertas de uma mesa. Abrir uma comanda retoma o pedido na venda;
+    // o cancelamento e a transferência de itens ficam na tela de venda.
+    Kirigami.Dialog {
+        id: comandasDialog
+        property int mesaNumero: 0
+        property var comandas: []
+        title: qsTr("Comandas da mesa %1").arg(mesaNumero)
+        standardButtons: Kirigami.Dialog.Close
+        preferredWidth: Kirigami.Units.gridUnit * 22
+        modal: true
+        ColumnLayout {
+            spacing: Kirigami.Units.smallSpacing
+            Kirigami.PlaceholderMessage {
+                visible: comandasDialog.comandas.length === 0
+                Layout.fillWidth: true
+                text: qsTr("Nenhuma comanda aberta nesta mesa")
+            }
+            Repeater {
+                model: comandasDialog.comandas
+                delegate: RowLayout {
+                    Layout.fillWidth: true
+                    QQC2.Label {
+                        Layout.fillWidth: true
+                        text: qsTr("Comanda %1%2 · %3 pessoa(s) · %4")
+                            .arg(modelData.id)
+                            .arg(modelData.ticket ? " (" + modelData.ticket + ")" : "")
+                            .arg(modelData.pessoas)
+                            .arg(calculosController.formatarBRL(modelData.totalCentavos))
+                        elide: Text.ElideRight
+                    }
+                    QQC2.Button {
+                        text: qsTr("Abrir")
+                        onClicked: {
+                            if (pdvController.carregarPedido(modelData.id)) {
+                                comandasDialog.close()
+                                applicationWindow().irPara("VendaPage.qml")
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
