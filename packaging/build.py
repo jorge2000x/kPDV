@@ -112,6 +112,9 @@ def _copiar_tema_kde() -> None:
     )
     if plugin is None:
         print("AVISO: plugin do tema KDE (plasma-integration) não encontrado — bundle sem Breeze nativo.")
+        for d in _dirs_plugins_tema():
+            print(f"  conteúdo de {d}: {sorted(x.name for x in d.iterdir())}")
+        print(f"  pastas consultadas: {[str(c) for c in _dirs_plugins_tema()]}")
         return
 
     interno = ALVO / "_internal"
