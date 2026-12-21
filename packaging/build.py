@@ -63,7 +63,7 @@ def _copiar_kirigami() -> None:
 # e o Breeze não aparece. O plugin é compilado contra o Qt do Arch, o mesmo que o
 # PySide6 do build usa, então ele e as bibliotecas que ele precisa entram no bundle.
 # Nome exato varia entre versões do Qt (ex.: KDEPlatformTheme6): busca por padrão
-PADRAO_TEMA_KDE = "*KDEPlatformTheme*.so*"
+PADRAO_TEMA_KDE = "KDE*PlatformTheme*.so*"  # ex.: KDEPlasmaPlatformTheme6.so
 # Bibliotecas da base do sistema: o bundle já usa as do próprio Python/glibc
 LIBS_BASE_EXCLUIDAS = (
     "linux-vdso",
