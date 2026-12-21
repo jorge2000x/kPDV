@@ -62,7 +62,8 @@ def _copiar_kirigami() -> None:
 # Tema de plataforma do KDE (plasma-integration). Sem ele o Qt cai no tema do portal
 # e o Breeze não aparece. O plugin é compilado contra o Qt do Arch, o mesmo que o
 # PySide6 do build usa, então ele e as bibliotecas que ele precisa entram no bundle.
-PLUGIN_TEMA_KDE = "libKDEPlatformTheme.so"
+# Nome exato varia entre versões do Qt (ex.: KDEPlatformTheme6): busca por padrão
+PADRAO_TEMA_KDE = "*KDEPlatformTheme*.so*"
 # Bibliotecas da base do sistema: o bundle já usa as do próprio Python/glibc
 LIBS_BASE_EXCLUIDAS = (
     "linux-vdso",
@@ -106,7 +107,7 @@ def _dependencias(lib: Path) -> list[Path]:
 def _copiar_tema_kde() -> None:
     """Embute o plugin de tema do Plasma e as libs que ele precisa (KF6, QtWidgets...)."""
     plugin = next(
-        (d / PLUGIN_TEMA_KDE for d in _dirs_plugins_tema() if (d / PLUGIN_TEMA_KDE).is_file()),
+        (achado for d in _dirs_plugins_tema() for achado in sorted(d.glob(PADRAO_TEMA_KDE)) if achado.is_file()),
         None,
     )
     if plugin is None:
