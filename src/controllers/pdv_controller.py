@@ -821,6 +821,27 @@ class PdvController(BaseViewModel):
         except Exception as e:
             self.erro.emit(str(e))
 
+    @Slot(result="QVariantMap")
+    def dadosDelivery(self) -> dict:
+        """Entregador, taxa e endereço atuais do pedido (pré-preenche a edição).
+
+        Sem isso, abrir "Editar entrega" mostrava campos vazios e confirmar
+        gravava os dados em branco por cima dos existentes.
+        """
+        if self._conn is None or self._pedido_atual_id is None:
+            return {}
+        row = self._conn.execute(
+            "SELECT entregador, taxa_entrega_centavos, endereco_entrega FROM pedidos WHERE id = ?",
+            (self._pedido_atual_id,),
+        ).fetchone()
+        if row is None:
+            return {}
+        return {
+            "entregador": row[0] or "",
+            "taxaCentavos": row[1] or 0,
+            "endereco": row[2] or "",
+        }
+
     @Slot(str)
     def atualizarStatusEntrega(self, status: str):
         """Atualiza status de entrega: preparo, saiu, entregue."""

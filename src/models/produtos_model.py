@@ -229,6 +229,9 @@ class ProdutosModel(QAbstractListModel):
                 "unidade": p.unidade,
                 "qtd": 1,
                 "categoriaId": p.categoria_id,
+                # Grade (tamanhos) em JSON: o Enter na busca precisa do mesmo
+                # fluxo de seleção de tamanho do clique no card.
+                "precoGrade": p.preco_grade_json or "",
             }
 
         # 2. EAN-13 de balança (inicia com '2', 13 dígitos)
