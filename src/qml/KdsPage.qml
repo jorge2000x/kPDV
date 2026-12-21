@@ -66,7 +66,7 @@ Kirigami.Page {
             Layout.fillHeight: true
             model: page.itens
             clip: true
-            ScrollBar.vertical: QQC2.ScrollBar {}
+            QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
             delegate: Kirigami.Card {
                 width: kdsList.width
                 contentItem: Item {
