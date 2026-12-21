@@ -301,6 +301,8 @@ Kirigami.Page {
                                 }
                                 QQC2.ToolButton {
                                     icon.name: model.ativo ? "edit-delete" : "edit-undo"
+                                    text: model.ativo ? qsTr("Desativar") : qsTr("Reativar")
+                                    display: QQC2.AbstractButton.IconOnly
                                     QQC2.ToolTip.text: model.ativo ? "Desativar" : "Reativar"
                                     Accessible.name: model.ativo ? "Desativar produto" : "Reativar produto"
                                     onClicked: {
@@ -549,6 +551,7 @@ Kirigami.Page {
                     }
                 }
                 ListView {
+                    visible: page.grupos.length > 0
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     model: page.grupos

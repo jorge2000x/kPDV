@@ -92,12 +92,16 @@ Kirigami.Page {
             Layout.fillWidth: true
 
             ListView {
+                // Exclusiva com o PlaceholderMessage abaixo: as duas visíveis
+                // ocupam altura juntas e o placeholder é espremido/clipado.
+                visible: page.insumos.length > 0
                 Layout.fillWidth: true
                 Layout.preferredHeight: Kirigami.Units.gridUnit * 12
                 model: page.insumos
                 clip: true
                 QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
                 delegate: RowLayout {
+                    width: ListView.view.width
                     QQC2.Label {
                         text: modelData.nome
                         Layout.fillWidth: true
@@ -324,7 +328,7 @@ Kirigami.Page {
                 clip: true
                 QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
                 delegate: ColumnLayout {
-                    Layout.fillWidth: true
+                    width: ListView.view.width
                     RowLayout {
                         QQC2.Label { text: modelData.tipo; font.bold: true; Layout.fillWidth: true }
                         QQC2.Label { text: modelData.quantidade; Layout.alignment: Qt.AlignRight }

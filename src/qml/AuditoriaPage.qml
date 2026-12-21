@@ -27,6 +27,7 @@ Kirigami.Page {
 
         ListView {
             id: auditList
+            visible: auditoriaModel.count > 0
             Layout.fillWidth: true
             Layout.fillHeight: true
             model: auditoriaModel

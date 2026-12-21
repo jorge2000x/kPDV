@@ -57,23 +57,28 @@ Kirigami.Page {
 
         ListView {
             id: matrizList
+            visible: page.matriz.length > 0
             Layout.fillWidth: true
             Layout.fillHeight: true
             model: page.matriz
             clip: true
             QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
-            delegate: Kirigami.Card {
+            // Rectangle com largura/altura explícitas: o Kirigami.Card com
+            // implicitWidth preso ao RowLayout ancorado deixava cada linha
+            // com uma largura (escada desalinhada das colunas do cabeçalho).
+            delegate: Rectangle {
                 id: cardItem
                 property var perm: modelData
                 width: matrizList.width
-                contentItem: Item {
-                    implicitWidth: wrapPerm.implicitWidth
-                    implicitHeight: wrapPerm.implicitHeight
-                    RowLayout {
-                        id: wrapPerm
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
+                height: wrapPerm.implicitHeight + Kirigami.Units.smallSpacing * 2
+                radius: Kirigami.Units.smallRadius
+                color: Kirigami.Theme.backgroundColor
+                border.width: 1
+                border.color: Kirigami.Theme.disabledTextColor
+                RowLayout {
+                    id: wrapPerm
+                    anchors.fill: parent
+                    anchors.margins: Kirigami.Units.smallSpacing
                     ColumnLayout {
                         Layout.fillWidth: true
                         QQC2.Label { text: cardItem.perm.chave; font.bold: true }
@@ -94,7 +99,6 @@ Kirigami.Page {
                             }
                         }
                     }
-                }
                 }
             }
         }

@@ -62,21 +62,23 @@ Kirigami.Page {
 
         ListView {
             id: kdsList
+            visible: page.itens.length > 0
             Layout.fillWidth: true
             Layout.fillHeight: true
             model: page.itens
             clip: true
             QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
-            delegate: Kirigami.Card {
+            delegate: Rectangle {
                 width: kdsList.width
-                contentItem: Item {
-                    implicitWidth: kdsLinha.implicitWidth
-                    implicitHeight: kdsLinha.implicitHeight
-                    RowLayout {
+                height: kdsLinha.implicitHeight + Kirigami.Units.smallSpacing * 2
+                radius: Kirigami.Units.smallRadius
+                color: Kirigami.Theme.backgroundColor
+                border.width: 1
+                border.color: Kirigami.Theme.disabledTextColor
+                RowLayout {
                     id: kdsLinha
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
+                    anchors.fill: parent
+                    anchors.margins: Kirigami.Units.smallSpacing
                     ColumnLayout {
                         Layout.fillWidth: true
                         QQC2.Label {
@@ -117,7 +119,6 @@ Kirigami.Page {
                             pdvController.marcarItemServido(modelData.itemId)
                             page.carregar()
                         }
-                    }
                     }
                 }
             }

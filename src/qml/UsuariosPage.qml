@@ -57,6 +57,7 @@ Kirigami.Page {
 
         ListView {
             id: userList
+            visible: page.usuarios.length > 0
             Layout.fillWidth: true
             Layout.fillHeight: true
             model: page.usuarios
@@ -126,6 +127,8 @@ Kirigami.Page {
                     }
                     QQC2.ToolButton {
                         icon.name: modelData.ativo ? "edit-delete" : "edit-redo"
+                        text: modelData.ativo ? qsTr("Desativar") : qsTr("Reativar")
+                        display: QQC2.AbstractButton.IconOnly
                         QQC2.ToolTip.text: modelData.ativo ? "Desativar" : "Reativar"
                         Accessible.name: modelData.ativo ? "Desativar usuário" : "Reativar usuário"
                         onClicked: {

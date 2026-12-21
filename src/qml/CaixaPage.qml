@@ -319,6 +319,7 @@ Kirigami.ScrollablePage {
                 model: page.extrato
                 clip: true
                 delegate: RowLayout {
+                    width: ListView.view.width
                     QQC2.Label {
                         text: modelData.data
                         Layout.preferredWidth: Kirigami.Units.gridUnit * 10
@@ -363,6 +364,7 @@ Kirigami.ScrollablePage {
                 model: page.historico
                 clip: true
                 delegate: RowLayout {
+                    width: ListView.view.width
                     QQC2.Label {
                         text: "#" + modelData.id
                         Layout.preferredWidth: Kirigami.Units.gridUnit * 4

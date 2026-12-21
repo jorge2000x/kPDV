@@ -255,8 +255,12 @@ Kirigami.ScrollablePage {
 
                     ListView {
                         id: pagList
+                        // Exclusiva com o PlaceholderMessage: juntas, a soma das
+                        // alturas estoura o FormCard e os controles se sobrepõem.
+                        visible: page.pagamentos.length > 0
                         Layout.fillWidth: true
-                        Layout.preferredHeight: Kirigami.Units.gridUnit * 8
+                        Layout.fillHeight: true
+                        Layout.minimumHeight: Kirigami.Units.gridUnit * 3
                         model: page.pagamentos
                         clip: true
                         QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
@@ -584,6 +588,7 @@ Kirigami.ScrollablePage {
             Kirigami.Heading { level: 4; text: "Selecione o cliente PJ:" }
 
             ListView {
+                visible: clienteNfeDialog.clientes.length > 0
                 Layout.fillWidth: true
                 Layout.preferredHeight: Kirigami.Units.gridUnit * 10
                 model: clienteNfeDialog.clientes

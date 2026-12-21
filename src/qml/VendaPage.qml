@@ -338,6 +338,7 @@ Kirigami.Page {
 
                 GridView {
                     id: productGrid
+                    visible: produtosModel.count > 0
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     cellWidth: Math.max(120, width / Math.max(2, Math.floor(width / 140)))
@@ -382,7 +383,7 @@ Kirigami.Page {
 
             // Coluna direita: carrinho
             ColumnLayout {
-                Layout.preferredWidth: Kirigami.Units.gridUnit * 16
+                Layout.preferredWidth: Kirigami.Units.gridUnit * 20
                 Layout.fillHeight: true
                 spacing: Kirigami.Units.smallSpacing
 
@@ -406,6 +407,7 @@ Kirigami.Page {
                 // Lista do carrinho
                 ListView {
                     id: cartList
+                    visible: carrinhoModel.totalItens > 0
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     model: carrinhoModel
@@ -415,6 +417,9 @@ Kirigami.Page {
 
                     delegate: ItemCarrinhoCard {
                         width: cartList.width
+                        // Explícito: sem isto a ListView mede o delegate antes de
+                        // o layout interno calcular a altura e o card colapsa.
+                        height: implicitHeight
                         itemId: model.itemId
                         row: index
                         nome: model.nome
@@ -645,6 +650,7 @@ Kirigami.Page {
         ColumnLayout {
             anchors.fill: parent
             ListView {
+                visible: page.kotsDoDia.length > 0
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 model: page.kotsDoDia
@@ -754,6 +760,7 @@ Kirigami.Page {
         ColumnLayout {
             anchors.fill: parent
             ListView {
+                visible: moverDialog.destinos.length > 0
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 model: moverDialog.destinos

@@ -83,6 +83,7 @@ Kirigami.ScrollablePage {
                 clip: true
                 QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
                 delegate: QQC2.Label {
+                    width: ListView.view.width
                     text: modelData
                     font.family: "monospace"
                     font.pixelSize: Kirigami.Theme.smallFont.pixelSize

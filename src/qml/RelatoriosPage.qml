@@ -97,6 +97,7 @@ Kirigami.ScrollablePage {
                 model: page.vendasForma
                 clip: true
                 delegate: RowLayout {
+                    width: ListView.view.width
                     QQC2.Label { text: modelData.forma; Layout.fillWidth: true; font.bold: true }
                     QQC2.Label { text: modelData.num_transacoes + " trans"; Layout.preferredWidth: Kirigami.Units.gridUnit * 6 }
                     QQC2.Label { text: modelData.total; Layout.alignment: Qt.AlignRight }
@@ -115,6 +116,7 @@ Kirigami.ScrollablePage {
                 model: page.vendasOperador
                 clip: true
                 delegate: RowLayout {
+                    width: ListView.view.width
                     QQC2.Label { text: modelData.operador; Layout.fillWidth: true; font.bold: true }
                     QQC2.Label { text: modelData.num_pedidos + " ped"; Layout.preferredWidth: Kirigami.Units.gridUnit * 6 }
                     QQC2.Label { text: modelData.total; Layout.alignment: Qt.AlignRight }
@@ -133,6 +135,7 @@ Kirigami.ScrollablePage {
                 model: page.auditoria
                 clip: true
                 delegate: ColumnLayout {
+                    width: ListView.view.width
                     Layout.fillWidth: true
                     RowLayout {
                         QQC2.Label { text: modelData.data; Layout.fillWidth: true; font.bold: true }
@@ -159,6 +162,7 @@ Kirigami.ScrollablePage {
                 model: page.faturamento
                 clip: true
                 delegate: RowLayout {
+                    width: ListView.view.width
                     QQC2.Label { text: modelData.periodo; Layout.fillWidth: true; font.bold: true }
                     QQC2.Label { text: modelData.total; Layout.alignment: Qt.AlignRight }
                     QQC2.Label { text: modelData.num_pedidos + " ped"; Layout.preferredWidth: Kirigami.Units.gridUnit * 6 }
@@ -178,6 +182,7 @@ Kirigami.ScrollablePage {
                 model: page.curvaAbc
                 clip: true
                 delegate: RowLayout {
+                    width: ListView.view.width
                     QQC2.Label { text: modelData.nome; Layout.fillWidth: true }
                     QQC2.Label { text: modelData.quantidade + " un"; Layout.preferredWidth: Kirigami.Units.gridUnit * 6 }
                     QQC2.Label { text: modelData.total; Layout.alignment: Qt.AlignRight }
@@ -196,6 +201,7 @@ Kirigami.ScrollablePage {
                 model: page.ticketMedio
                 clip: true
                 delegate: RowLayout {
+                    width: ListView.view.width
                     QQC2.Label { text: modelData.dia; Layout.fillWidth: true }
                     QQC2.Label { text: modelData.total; Layout.preferredWidth: Kirigami.Units.gridUnit * 10 }
                     QQC2.Label { text: modelData.num_pedidos + " ped"; Layout.preferredWidth: Kirigami.Units.gridUnit * 6 }

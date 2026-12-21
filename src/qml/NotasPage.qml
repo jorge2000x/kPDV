@@ -152,6 +152,7 @@ Kirigami.Page {
         // ─── Lista de notas ───
         ListView {
             id: notasList
+            visible: notasModel.count > 0
             Layout.fillWidth: true
             Layout.fillHeight: true
             model: notasModel

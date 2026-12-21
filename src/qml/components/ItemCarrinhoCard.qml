@@ -32,7 +32,14 @@ Rectangle {
     border.width: 1
     border.color: Kirigami.Theme.disabledTextColor
 
+    // Rectangle não tem tamanho implícito a partir dos filhos: sem esta
+    // amarração, o delegate da ListView nasce colapsado e as linhas se
+    // sobrepõem (armadilha de binding layout↔card da skill de QML).
+    implicitWidth: cardLayout.implicitWidth + Kirigami.Units.smallSpacing * 2
+    implicitHeight: cardLayout.implicitHeight + Kirigami.Units.smallSpacing * 2
+
     ColumnLayout {
+        id: cardLayout
         anchors.fill: parent
         anchors.margins: Kirigami.Units.smallSpacing
         spacing: Kirigami.Units.smallSpacing
@@ -91,10 +98,13 @@ Rectangle {
 
             Item { Layout.fillWidth: true }
 
-            // Controles de quantidade
-            QQC2.Button {
-                text: qsTr("−")
+            // Controles de quantidade (icon-only: ícone + text p/ acessibilidade)
+            QQC2.ToolButton {
+                text: qsTr("Diminuir quantidade")
+                display: QQC2.AbstractButton.IconOnly
                 icon.name: "list-remove"
+                QQC2.ToolTip.text: qsTr("Diminuir quantidade")
+                Accessible.name: qsTr("Diminuir quantidade")
                 // Por peso (KG) o passo de 1 não faz sentido: abre o diálogo de quantidade.
                 // Em UN não desce abaixo de 1; remover a linha é pela lixeira.
                 onClicked: {
@@ -106,7 +116,7 @@ Rectangle {
             QQC2.Label {
                 text: root.qtd + (root.unidade !== "UN" ? " " + root.unidade : "")
                 font.bold: true
-                Layout.preferredWidth: Kirigami.Units.gridUnit * 3
+                Layout.preferredWidth: Kirigami.Units.gridUnit * 2
                 horizontalAlignment: Text.AlignHCenter
                 MouseArea {
                     anchors.fill: parent
@@ -115,9 +125,12 @@ Rectangle {
                     onClicked: root.quantidadePersonalizadaSolicitada(root.row)
                 }
             }
-            QQC2.Button {
-                text: qsTr("+")
+            QQC2.ToolButton {
+                text: qsTr("Aumentar quantidade")
+                display: QQC2.AbstractButton.IconOnly
                 icon.name: "list-add"
+                QQC2.ToolTip.text: qsTr("Aumentar quantidade")
+                Accessible.name: qsTr("Aumentar quantidade")
                 onClicked: {
                     if (root.unidade === "UN") root.quantidadeSolicitada(root.row, root.qtd + 1)
                     else root.quantidadePersonalizadaSolicitada(root.row)

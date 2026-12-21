@@ -93,7 +93,7 @@ Kirigami.Page {
 
         GridView {
             id: grid
-            visible: !page.modoMapa
+            visible: !page.modoMapa && mesasModel.count > 0
             Layout.fillWidth: true
             Layout.fillHeight: true
             cellWidth: Math.max(160, width / Math.max(2, Math.floor(width / 180)))
