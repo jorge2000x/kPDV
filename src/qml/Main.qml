@@ -114,6 +114,20 @@ Kirigami.ApplicationWindow {
         }
     }
 
+    // Atividade do mouse/toque/roda adia o bloqueio por inatividade.
+    // propagateComposedEvents + accepted = false: os controles continuam
+    // recebendo os eventos normalmente.
+    MouseArea {
+        anchors.fill: parent
+        z: 999
+        acceptedButtons: Qt.AllButtons
+        hoverEnabled: true
+        propagateComposedEvents: true
+        onPressed: (mouse) => { screenLock.registrarAtividade(); mouse.accepted = false }
+        onPositionChanged: (mouse) => { screenLock.registrarAtividade(); mouse.accepted = false }
+        onWheel: (wheel) => { screenLock.registrarAtividade(); wheel.accepted = false }
+    }
+
     // Overlay de tela bloqueada por inatividade
     Rectangle {
         anchors.fill: parent
