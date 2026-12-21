@@ -164,6 +164,10 @@ def main_build() -> int:
         "PySide6.QtWebEngineQuick",
         "--exclude-module",
         "PySide6.QtWebEngineWidgets",
+        # PyGObject (gi) vem como dependência do plasma-integration; o kPDV não usa
+        # e o hook-gi do PyInstaller quebra quando ele está presente no ambiente.
+        "--exclude-module",
+        "gi",
         "--collect-submodules",
         "keyring",
         "--add-data",
