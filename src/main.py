@@ -12,9 +12,6 @@ import os
 import sys
 from pathlib import Path
 
-# Precisa estar definido ANTES de criar a aplicação/engine.
-os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "org.kde.desktop")
-
 from PySide6.QtCore import QUrl
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtWidgets import QApplication
@@ -23,6 +20,7 @@ from src import (  # noqa: F401  (importar registra os @QmlElement)
     controllers,
     models,
 )
+from src.ui.estilo import aplicar_estilo, estilo_ok
 
 QML_DIR = Path(__file__).parent / "qml"
 
@@ -33,7 +31,25 @@ QML_SYSTEM_PATHS = [
 ]
 
 
+def _verificar_estilo() -> None:
+    """Avisa no log se o Qt caiu para outro estilo (ex.: Fusion sem qqc2-desktop-style)."""
+    import logging
+
+    from PySide6.QtQuickControls2 import QQuickStyle
+
+    ativo = QQuickStyle.name()
+    if not estilo_ok(ativo):
+        logging.getLogger("kpdv").warning(
+            "Estilo QML ativo é %r, não org.kde.desktop: confira o pacote qqc2-desktop-style.",
+            ativo,
+        )
+
+
 def main() -> int:
+    # Antes de criar a QApplication/engine (o Qt lê a variável nesse momento).
+    # Força o Breeze: setdefault mantinha o Fusion se a sessão já exportasse outro.
+    aplicar_estilo(os.environ)
+
     from src.app_context import criar_contexto
     from src.timers import ApplicationTimers
 
@@ -88,6 +104,7 @@ def main() -> int:
     # Começa na tela de login. LoginWindow hospeda LoginPage numa janela: a página
     # sozinha como raiz não aparece (Kirigami.Page não é Window).
     engine.load(QUrl.fromLocalFile(str(QML_DIR / "LoginWindow.qml")))
+    _verificar_estilo()
     if not engine.rootObjects():
         ctx.close()
         timers.parar_todos()

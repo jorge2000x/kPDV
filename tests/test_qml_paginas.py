@@ -27,7 +27,7 @@ import json, os, sys, tempfile
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "org.kde.desktop")
+os.environ["QT_QUICK_CONTROLS_STYLE"] = "org.kde.desktop"  # forçado: setdefault mantinha Fusion exportado
 raiz = Path(sys.argv[1])
 qml_dir = raiz / "src" / "qml"
 
