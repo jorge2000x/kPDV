@@ -100,6 +100,10 @@ class AppContext:
         self.caixa.set_supervisor_auth(self.supervisor_auth)
         self.notas_ctrl.set_supervisor_auth(self.supervisor_auth)
 
+        # Mesas: qualquer mudança no PDV (abrir, transferir, fechar, juntar)
+        # recarrega o grid, mesmo que a tela de mesas não esteja visível.
+        self.pdv.mesaAlterada.connect(self.mesas_model.refresh)
+
         # Propagação de usuário
         self.auth.usuarioAlterado.connect(self._on_usuario_alterado)
 

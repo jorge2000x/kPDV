@@ -756,28 +756,28 @@ class PdvController(BaseViewModel):
             self.erro.emit(str(e))
             return []
 
-    @Slot(str, str, str)
+    @Slot(str, str, str, result=bool)
     def abrirDelivery(self, entregador: str, taxa_entrega_texto: str, endereco: str):
         """Abre pedido de delivery já com entregador/taxa/endereço (M2/V-3)."""
         if self._conn is None:
-            return
+            return False
         try:
             taxa_entrega_centavos = parse_taxa_entrega(taxa_entrega_texto)
         except ValueError as e:
             self.erro.emit(str(e) if str(e) else "Taxa de entrega inválida.")
-            return
+            return False
         try:
             self._verificar("lancar_item")
             turno = caixa_repo.turno_aberto(self._conn)
             if turno is None:
                 self.erro.emit("Não há turno de caixa aberto. Abra o caixa primeiro.")
-                return
+                return False
             # Não abandona um pedido aberto com itens (mesma guarda de novaVendaBalcao)
             if self._pedido_atual_id is not None:
                 atual = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
                 if atual.subtotal_centavos > 0:
                     self.erro.emit("Feche ou cancele o pedido atual antes de abrir outro.")
-                    return
+                    return False
             pid = pedidos_repo.abrir_pedido(self._conn, "delivery", turno.id)
             self._pedido_atual_id = pid
             self._mesa_atual_id = None
@@ -790,8 +790,10 @@ class PdvController(BaseViewModel):
             self.pedidoAlterado.emit()
             self.contextoAlterado.emit()
             self.sucesso.emit("Delivery aberto")
+            return True
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
+            return False
 
     @Slot(str, str, str)
     def configurarDelivery(self, entregador: str, taxa_entrega_texto: str, endereco: str):

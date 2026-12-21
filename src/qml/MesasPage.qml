@@ -247,7 +247,8 @@ Kirigami.Page {
                             }
                         }
                         QQC2.ToolButton {
-                            visible: page.modoEdicao
+                            // x/y/w/h só valem no mapa; na grade não há efeito
+                            visible: page.modoEdicao && page.modoMapa
                             icon.name: "edit"
                             text: qsTr("Editar posição/tamanho/setor");
                             display: QQC2.AbstractButton.IconOnly
@@ -360,8 +361,9 @@ Kirigami.Page {
         modal: true
         onAccepted: {
             // Taxa segue como texto: o backend faz o parse e recusa valor inválido
-            pdvController.abrirDelivery(deliveryEntregadorField.text, deliveryTaxaField.text, deliveryEnderecoField.text)
-            applicationWindow().irPara("VendaPage.qml")
+            // Só sai da tela se o pedido abriu; em erro, a mensagem fica aqui
+            if (pdvController.abrirDelivery(deliveryEntregadorField.text, deliveryTaxaField.text, deliveryEnderecoField.text))
+                applicationWindow().irPara("VendaPage.qml")
         }
         ColumnLayout {
             QQC2.TextField { id: deliveryEntregadorField; placeholderText: qsTr("Entregador"); Layout.fillWidth: true }
