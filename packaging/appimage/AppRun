@@ -1,4 +1,6 @@
 #!/bin/sh
 # Ponto de entrada do AppImage: executa o bundle PyInstaller montado em usr/bin/kpdv/.
 HERE="$(dirname "$(readlink -f "$0")")"
+# Tema do Plasma (Breeze) embutido no bundle; só usa o padrão se a sessão não definiu outro
+export QT_QPA_PLATFORMTHEME="${QT_QPA_PLATFORMTHEME:-kde}"
 exec "$HERE/usr/bin/kpdv/kpdv" "$@"

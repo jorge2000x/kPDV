@@ -23,7 +23,7 @@ jobs:
           pacman-key --populate archlinux
           pacman -Syu --noconfirm
           pacman -S --noconfirm --needed git wget squashfs-tools python python-pip \
-            pyside6 kirigami kirigami-addons qqc2-desktop-style \
+            pyside6 kirigami kirigami-addons qqc2-desktop-style plasma-integration \
             python-keyring python-defusedxml python-hypothesis python-pytest librsvg
           # PyInstaller não está nos repos oficiais do Arch (só AUR): via pip, sem tocar no Qt do sistema
           pip install --break-system-packages pyinstaller

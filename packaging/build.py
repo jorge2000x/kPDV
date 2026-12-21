@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -56,6 +57,80 @@ def _copiar_kirigami() -> None:
         print(f"Kirigami copiado para o bundle: {', '.join(sorted(set(copiados)))}")
     else:
         print("AVISO: módulos Kirigami não encontrados no sistema — bundle sem Kirigami (ver ADR 0002, plano B).")
+
+
+# Tema de plataforma do KDE (plasma-integration). Sem ele o Qt cai no tema do portal
+# e o Breeze não aparece. O plugin é compilado contra o Qt do Arch, o mesmo que o
+# PySide6 do build usa, então ele e as bibliotecas que ele precisa entram no bundle.
+PLUGIN_TEMA_KDE = "libKDEPlatformTheme.so"
+# Bibliotecas da base do sistema: o bundle já usa as do próprio Python/glibc
+LIBS_BASE_EXCLUIDAS = (
+    "linux-vdso",
+    "ld-linux",
+    "libc.so",
+    "libm.so",
+    "libdl.so",
+    "libpthread.so",
+    "librt.so",
+    "libgcc_s.so",
+    "libstdc++.so",
+)
+
+
+def _dirs_plugins_tema() -> list[Path]:
+    candidatos = [
+        Path("/usr/lib/qt6/plugins/platformthemes"),
+        Path("/usr/lib64/qt6/plugins/platformthemes"),
+        Path("/usr/lib/x86_64-linux-gnu/qt6/plugins/platformthemes"),
+    ]
+    return [c for c in candidatos if c.is_dir()]
+
+
+def _dependencias(lib: Path) -> list[Path]:
+    """Bibliotecas compartilhadas que ``lib`` usa, segundo o ldd (sem a base excluída)."""
+    saida = subprocess.run(["ldd", str(lib)], capture_output=True, text=True, check=False).stdout
+    deps: list[Path] = []
+    for linha in saida.splitlines():
+        if "=>" not in linha:
+            continue
+        caminho = linha.split("=>", 1)[1].split("(")[0].strip()
+        if not caminho or caminho == "not found":
+            continue
+        dep = Path(caminho)
+        if any(dep.name.startswith(base) for base in LIBS_BASE_EXCLUIDAS):
+            continue
+        deps.append(dep)
+    return deps
+
+
+def _copiar_tema_kde() -> None:
+    """Embute o plugin de tema do Plasma e as libs que ele precisa (KF6, QtWidgets...)."""
+    plugin = next(
+        (d / PLUGIN_TEMA_KDE for d in _dirs_plugins_tema() if (d / PLUGIN_TEMA_KDE).is_file()),
+        None,
+    )
+    if plugin is None:
+        print("AVISO: plugin do tema KDE (plasma-integration) não encontrado — bundle sem Breeze nativo.")
+        return
+
+    interno = ALVO / "_internal"
+    destino_plugins = interno / "PySide6" / "Qt" / "plugins" / "platformthemes"
+    destino_plugins.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(plugin, destino_plugins / plugin.name)
+
+    # Libs que o bundle já tem (PySide6/Qt) não são substituídas: são do mesmo Qt
+    presentes = {p.name for p in interno.rglob("*.so*")}
+    copiadas: list[str] = []
+    pendentes = _dependencias(plugin)
+    while pendentes:
+        lib = pendentes.pop()
+        if lib.name in presentes:
+            continue
+        presentes.add(lib.name)
+        shutil.copy2(lib, interno / lib.name)
+        copiadas.append(lib.name)
+        pendentes.extend(_dependencias(lib))
+    print(f"Tema KDE embutido ({plugin.name}); libs extras: {len(copiadas)}")
 
 
 def main_build() -> int:
@@ -98,6 +173,7 @@ def main_build() -> int:
     ]
     pyinstaller_run(args)
     _copiar_kirigami()
+    _copiar_tema_kde()
     print(f"Bundle gerado em: {ALVO}")
     return 0
 
