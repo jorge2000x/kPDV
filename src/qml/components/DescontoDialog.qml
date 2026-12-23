@@ -107,23 +107,23 @@ Kirigami.Dialog {
             Layout.fillWidth: true
         }
 
-        Kirigami.Card {
+        Rectangle {
             Layout.fillWidth: true
-            contentItem: Item {
-                implicitWidth: wrapDesc.implicitWidth
-                implicitHeight: wrapDesc.implicitHeight
+            height: wrapDesc.implicitHeight + Kirigami.Units.largeSpacing * 2
+            radius: Kirigami.Units.smallRadius
+            color: Kirigami.Theme.backgroundColor
+            border.width: 1
+            border.color: Kirigami.Theme.disabledTextColor
                 RowLayout {
                     id: wrapDesc
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
+                    anchors.fill: parent
+                    anchors.margins: Kirigami.Units.largeSpacing
                 QQC2.Label { text: "Novo total:"; Layout.fillWidth: true }
                 QQC2.Label {
                     text: root.calculos ? root.calculos.formatarBRL(root.previa.novoTotal) : ""
                     font.bold: true
                     color: Kirigami.Theme.highlightColor
                 }
-            }
             }
         }
 

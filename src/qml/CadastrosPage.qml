@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
-import org.kde.kirigamiaddons.formcard as FormCard
 import KPdv
 import "components"
 
@@ -187,16 +186,17 @@ Kirigami.Page {
                     model: produtosModel
                     clip: true
                     QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
-                    delegate: Kirigami.Card {
+                    delegate: Rectangle {
+                        height: cadLinhaA.implicitHeight + Kirigami.Units.smallSpacing * 2
+                        radius: Kirigami.Units.smallRadius
+                        color: Kirigami.Theme.backgroundColor
+                        border.width: 1
+                        border.color: Kirigami.Theme.disabledTextColor
                         width: ListView.view.width
-                        contentItem: Item {
-                            implicitWidth: cadLinhaA.implicitWidth
-                            implicitHeight: cadLinhaA.implicitHeight
                             RowLayout {
                                 id: cadLinhaA
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.top: parent.top
+                                anchors.fill: parent
+                                anchors.margins: Kirigami.Units.smallSpacing
                             ColumnLayout {
                                 Layout.fillWidth: true
                                 RowLayout {
@@ -204,7 +204,7 @@ Kirigami.Page {
                                     QQC2.Label {
                                         text: model.ativo ? "" : "Inativo"
                                         color: Kirigami.Theme.negativeTextColor
-                                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                                        font: Kirigami.Theme.smallFont
                                         visible: !model.ativo
                                     }
                                 }
@@ -316,7 +316,6 @@ Kirigami.Page {
                                 }
                             }
                         }
-                        }
                     }
                 }
             }
@@ -329,16 +328,17 @@ Kirigami.Page {
                     model: page.categorias
                     clip: true
                     QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
-                    delegate: Kirigami.Card {
+                    delegate: Rectangle {
+                        height: cadLinhaB.implicitHeight + Kirigami.Units.smallSpacing * 2
+                        radius: Kirigami.Units.smallRadius
+                        color: Kirigami.Theme.backgroundColor
+                        border.width: 1
+                        border.color: Kirigami.Theme.disabledTextColor
                         width: ListView.view.width
-                        contentItem: Item {
-                            implicitWidth: cadLinhaB.implicitWidth
-                            implicitHeight: cadLinhaB.implicitHeight
                             RowLayout {
                                 id: cadLinhaB
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.top: parent.top
+                                anchors.fill: parent
+                                anchors.margins: Kirigami.Units.smallSpacing
                             ColumnLayout {
                                 Layout.fillWidth: true
                                 QQC2.Label { text: modelData.nome; font.bold: true }
@@ -391,7 +391,6 @@ Kirigami.Page {
                                 }
                             }
                         }
-                        }
                     }
                 }
             }
@@ -404,16 +403,17 @@ Kirigami.Page {
                     model: page.adicionais
                     clip: true
                     QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
-                    delegate: Kirigami.Card {
+                    delegate: Rectangle {
+                        height: cadLinhaC.implicitHeight + Kirigami.Units.smallSpacing * 2
+                        radius: Kirigami.Units.smallRadius
+                        color: Kirigami.Theme.backgroundColor
+                        border.width: 1
+                        border.color: Kirigami.Theme.disabledTextColor
                         width: ListView.view.width
-                        contentItem: Item {
-                            implicitWidth: cadLinhaC.implicitWidth
-                            implicitHeight: cadLinhaC.implicitHeight
                             RowLayout {
                                 id: cadLinhaC
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.top: parent.top
+                                anchors.fill: parent
+                                anchors.margins: Kirigami.Units.smallSpacing
                             ColumnLayout {
                                 Layout.fillWidth: true
                                 QQC2.Label { text: modelData.nome; Layout.fillWidth: true }
@@ -468,7 +468,6 @@ Kirigami.Page {
                                 }
                             }
                         }
-                        }
                     }
                 }
             }
@@ -496,22 +495,23 @@ Kirigami.Page {
                     model: page.clientes
                     clip: true
                     QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
-                    delegate: Kirigami.Card {
+                    delegate: Rectangle {
+                        height: cadLinhaD.implicitHeight + Kirigami.Units.smallSpacing * 2
+                        radius: Kirigami.Units.smallRadius
+                        color: Kirigami.Theme.backgroundColor
+                        border.width: 1
+                        border.color: Kirigami.Theme.disabledTextColor
                         width: ListView.view.width
-                        contentItem: Item {
-                            implicitWidth: cadLinhaD.implicitWidth
-                            implicitHeight: cadLinhaD.implicitHeight
                             RowLayout {
                                 id: cadLinhaD
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.top: parent.top
+                                anchors.fill: parent
+                                anchors.margins: Kirigami.Units.smallSpacing
                             ColumnLayout {
                                 Layout.fillWidth: true
                                 QQC2.Label { text: modelData.nome; font.bold: true }
                                 QQC2.Label {
                                     text: modelData.tipo + "  |  " + modelData.cpf_cnpj
-                                    font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                                    font: Kirigami.Theme.smallFont
                                     color: Kirigami.Theme.disabledTextColor
                                 }
                             }
@@ -529,7 +529,6 @@ Kirigami.Page {
                                     })
                                 }
                             }
-                        }
                         }
                     }
                 }
@@ -557,16 +556,17 @@ Kirigami.Page {
                     model: page.grupos
                     clip: true
                     QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
-                    delegate: Kirigami.Card {
+                    delegate: Rectangle {
+                        height: cadLinhaE.implicitHeight + Kirigami.Units.smallSpacing * 2
+                        radius: Kirigami.Units.smallRadius
+                        color: Kirigami.Theme.backgroundColor
+                        border.width: 1
+                        border.color: Kirigami.Theme.disabledTextColor
                         width: ListView.view.width
-                        contentItem: Item {
-                            implicitWidth: cadLinhaE.implicitWidth
-                            implicitHeight: cadLinhaE.implicitHeight
                             RowLayout {
                                 id: cadLinhaE
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.top: parent.top
+                                anchors.fill: parent
+                                anchors.margins: Kirigami.Units.smallSpacing
                             ColumnLayout {
                                 Layout.fillWidth: true
                                 QQC2.Label { text: modelData.nome; font.bold: true }
@@ -576,7 +576,6 @@ Kirigami.Page {
                                     color: Kirigami.Theme.disabledTextColor
                                 }
                             }
-                        }
                         }
                     }
                 }
@@ -604,6 +603,11 @@ Kirigami.Page {
             grupoMaxSpin.value = 1
             grupoFreeSpin.value = 0
         }
+        Component.onCompleted: standardButton(Kirigami.Dialog.Ok).enabled =
+            Qt.binding(function() {
+                return grupoNomeField.text.trim().length > 0
+                    && grupoMinSpin.value <= grupoMaxSpin.value
+            })
         onAccepted: {
             cadastrosController.criarGrupoModificador(
                 grupoNomeField.text, grupoMinSpin.value, grupoMaxSpin.value, grupoFreeSpin.value)
@@ -637,7 +641,9 @@ Kirigami.Page {
                 QQC2.CheckBox {
                     text: modelData.nome
                     checked: gruposProdutoDialog.gruposVinculados.indexOf(modelData.id) >= 0
-                    onToggled: {
+                    // onClicked: trocar o produto recalcula o binding e
+                    // onToggled dispararia vincular/desvincular sozinho.
+                    onClicked: {
                         if (checked)
                             cadastrosController.vincularGrupoProduto(gruposProdutoDialog.produtoIdAlvo, modelData.id, index)
                         else
@@ -699,6 +705,9 @@ Kirigami.Page {
         property alias setorCombo: catSetorCombo
         property alias ordemField: catOrdemField
 
+        Component.onCompleted: standardButton(Kirigami.Dialog.Ok).enabled =
+            Qt.binding(function() { return catNomeField.text.trim().length > 0 })
+
         onAccepted: {
             if (categoriaId < 0) {
                 cadastrosController.criarCategoria(
@@ -738,6 +747,12 @@ Kirigami.Page {
         property alias nomeField: advNomeField
         property alias precoField: advPrecoField
         property alias categoriaCombo: advCategoriaCombo
+
+        // Preço pode ser zero (adicional grátis); vazio/nome vazio não salva.
+        Component.onCompleted: standardButton(Kirigami.Dialog.Ok).enabled =
+            Qt.binding(function() {
+                return advNomeField.text.trim().length > 0 && advPrecoField.text.trim().length > 0
+            })
 
         onAccepted: {
             var preco = cadastrosController.parseDinheiro(advPrecoField.text)
@@ -786,6 +801,12 @@ Kirigami.Page {
         }
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         preferredWidth: Kirigami.Units.gridUnit * 20
+        preferredHeight: Kirigami.Units.gridUnit * 30
+        Component.onCompleted: standardButton(Kirigami.Dialog.Ok).enabled =
+            Qt.binding(function() {
+                return nomeField.text.trim().length > 0
+                    && calculosController.documentoValido(docField.text.trim())
+            })
 
         onAccepted: {
             clientController.criarCliente(

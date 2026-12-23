@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
-import org.kde.kirigamiaddons.formcard as FormCard
 import KPdv
 import "components"
 
@@ -341,7 +340,8 @@ Kirigami.Page {
                     visible: produtosModel.count > 0
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    cellWidth: Math.max(120, width / Math.max(2, Math.floor(width / 140)))
+                    cellWidth: Math.max(Kirigami.Units.gridUnit * 7,
+                                        width / Math.max(2, Math.floor(width / (Kirigami.Units.gridUnit * 8))))
                     cellHeight: Kirigami.Units.gridUnit * 6
                     model: produtosModel
                     cacheBuffer: 200
@@ -523,7 +523,7 @@ Kirigami.Page {
                         QQC2.Label { text: carrinhoModel.taxaServicoTexto }
                         QQC2.Switch {
                             checked: carrinhoModel.taxaServicoAtiva
-                            onToggled: pdvController.alternarTaxaServico(checked)
+                            onClicked: pdvController.alternarTaxaServico(checked)
                         }
                     }
 
@@ -668,6 +668,7 @@ Kirigami.Page {
                         text: qsTr("Reimprimir este KOT");
                         display: QQC2.AbstractButton.IconOnly
                         QQC2.ToolTip.text: "Reimprimir este KOT"
+                        Accessible.name: qsTr("Reimprimir este KOT")
                         onClicked: {
                             pdvController.reimprimirKot(modelData.id)
                             page.kotsDoDia = pdvController.listarKotsDoDia()

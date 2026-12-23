@@ -63,22 +63,23 @@ Kirigami.Page {
             model: page.usuarios
             clip: true
             QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
-            delegate: Kirigami.Card {
+            delegate: Rectangle {
+                height: cartaoLinha.implicitHeight + Kirigami.Units.smallSpacing * 2
+                radius: Kirigami.Units.smallRadius
+                color: Kirigami.Theme.backgroundColor
+                border.width: 1
+                border.color: Kirigami.Theme.disabledTextColor
                 width: userList.width
-                contentItem: Item {
-                    implicitWidth: cartaoLinha.implicitWidth
-                    implicitHeight: cartaoLinha.implicitHeight
                     RowLayout {
                     id: cartaoLinha
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
+                    anchors.fill: parent
+                    anchors.margins: Kirigami.Units.smallSpacing
                     ColumnLayout {
                         Layout.fillWidth: true
                         QQC2.Label { text: modelData.nome; font.bold: true }
                         QQC2.Label {
                             text: modelData.login + "  |  " + modelData.papel + (modelData.ativo ? "" : "  |  INATIVO")
-                            font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                            font: Kirigami.Theme.smallFont
                             color: modelData.ativo ? Kirigami.Theme.textColor : Kirigami.Theme.disabledTextColor
                         }
                     }
@@ -144,7 +145,6 @@ Kirigami.Page {
                                 acao()
                             }
                         }
-                    }
                     }
                 }
             }
@@ -260,6 +260,10 @@ Kirigami.Page {
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         preferredWidth: Kirigami.Units.gridUnit * 14
         modal: true
+        // OK só habilita com senha válida (mesma regra do backend): sem isto
+        // o diálogo fecha no OK e a senha digitada se perde no erro.
+        Component.onCompleted: standardButton(Kirigami.Dialog.Ok).enabled =
+            Qt.binding(function() { return novaSenhaField.text.length >= 8 })
         onAccepted: usuariosController.redefinirSenha(usuarioIdAlvo, novaSenhaField.text)
         ColumnLayout {
             Kirigami.PasswordField { id: novaSenhaField; placeholderText: qsTr("Nova senha (mín. 8 caracteres)"); Layout.fillWidth: true }
@@ -273,6 +277,8 @@ Kirigami.Page {
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         preferredWidth: Kirigami.Units.gridUnit * 14
         modal: true
+        Component.onCompleted: standardButton(Kirigami.Dialog.Ok).enabled =
+            Qt.binding(function() { return /^\d{4,6}$/.test(pinField.text) })
         onAccepted: usuariosController.definirPin(usuarioIdAlvo, pinField.text)
         ColumnLayout {
             QQC2.Label { text: qsTr("PIN de 4 a 6 dígitos para login rápido:") }

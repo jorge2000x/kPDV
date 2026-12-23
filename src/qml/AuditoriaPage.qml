@@ -3,7 +3,6 @@ import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import KPdv
-import "components"
 
 Kirigami.Page {
     id: page
@@ -33,22 +32,23 @@ Kirigami.Page {
             model: auditoriaModel
             clip: true
             QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
-            delegate: Kirigami.Card {
+            delegate: Rectangle {
+                height: wrapAud.implicitHeight + Kirigami.Units.smallSpacing * 2
+                radius: Kirigami.Units.smallRadius
+                color: Kirigami.Theme.backgroundColor
+                border.width: 1
+                border.color: Kirigami.Theme.disabledTextColor
                 width: auditList.width
-                contentItem: Item {
-                    implicitWidth: wrapAud.implicitWidth
-                    implicitHeight: wrapAud.implicitHeight
                     ColumnLayout {
                         id: wrapAud
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
+                        anchors.fill: parent
+                        anchors.margins: Kirigami.Units.smallSpacing
                     RowLayout {
                         QQC2.Label { text: model.acao; font.bold: true; Layout.fillWidth: true }
                         QQC2.Label {
                             text: model.criadoEm
                             color: Kirigami.Theme.disabledTextColor
-                            font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                            font: Kirigami.Theme.smallFont
                         }
                     }
                     QQC2.Label {
@@ -56,7 +56,6 @@ Kirigami.Page {
                         wrapMode: Text.WordWrap
                         font: Kirigami.Theme.smallFont
                     }
-                }
                 }
             }
         }

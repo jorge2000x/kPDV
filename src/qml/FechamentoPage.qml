@@ -94,18 +94,19 @@ Kirigami.ScrollablePage {
         spacing: Kirigami.Units.largeSpacing
 
         // ─── Resumo do total ───
-        Kirigami.Card {
+        Rectangle {
             Layout.fillWidth: true
             Layout.maximumWidth: Kirigami.Units.gridUnit * 40
             Layout.alignment: Qt.AlignHCenter
-            contentItem: Item {
-                implicitWidth: wrapFech1.implicitWidth
-                implicitHeight: wrapFech1.implicitHeight
+            height: wrapFech1.implicitHeight + Kirigami.Units.largeSpacing * 2
+            radius: Kirigami.Units.smallRadius
+            color: Kirigami.Theme.backgroundColor
+            border.width: 1
+            border.color: Kirigami.Theme.disabledTextColor
                 ColumnLayout {
                     id: wrapFech1
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
+                    anchors.fill: parent
+                    anchors.margins: Kirigami.Units.largeSpacing
                 Kirigami.Heading {
                     level: 3
                     text: qsTr("Total a pagar")
@@ -156,7 +157,6 @@ Kirigami.ScrollablePage {
                     }
                 }
             }
-            }
         }
 
         RowLayout {
@@ -175,7 +175,7 @@ Kirigami.ScrollablePage {
                     FormCard.FormSwitchDelegate {
                         text: qsTr("Taxa de serviço")
                         checked: carrinhoModel.taxaServicoCentavos > 0
-                        onToggled: pdvController.alternarTaxaServico(checked)
+                        onClicked: pdvController.alternarTaxaServico(checked)
                     }
 
                     RowLayout {
@@ -265,16 +265,17 @@ Kirigami.ScrollablePage {
                         clip: true
                         QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
 
-                        delegate: Kirigami.Card {
+                        delegate: Rectangle {
+                            height: wrapFech2.implicitHeight + Kirigami.Units.smallSpacing * 2
+                            radius: Kirigami.Units.smallRadius
+                            color: Kirigami.Theme.backgroundColor
+                            border.width: 1
+                            border.color: Kirigami.Theme.disabledTextColor
                             width: pagList.width
-                            contentItem: Item {
-                                implicitWidth: wrapFech2.implicitWidth
-                                implicitHeight: wrapFech2.implicitHeight
                                 RowLayout {
                                     id: wrapFech2
-                                    anchors.left: parent.left
-                                    anchors.right: parent.right
-                                    anchors.top: parent.top
+                                    anchors.fill: parent
+                                    anchors.margins: Kirigami.Units.smallSpacing
                                 QQC2.ComboBox {
                                     model: ["Dinheiro", "Pix", "Crédito", "Débito", "VR", "Pix estático"]
                                     currentIndex: ["dinheiro", "pix", "credito", "debito", "vr", "pix_estatico"].indexOf(modelData.forma)
@@ -312,7 +313,6 @@ Kirigami.ScrollablePage {
                                     QQC2.ToolTip.text: "Remover pagamento"
                                     Accessible.name: qsTr("Remover pagamento")
                                 }
-                            }
                             }
                         }
                     }
@@ -559,6 +559,9 @@ Kirigami.ScrollablePage {
         property var clientes: []
         property int clienteSelecionadoId: -1
 
+        Component.onCompleted: standardButton(Kirigami.Dialog.Ok).enabled =
+            Qt.binding(function() { return clienteNfeDialog.clienteSelecionadoId >= 0 })
+
         onOpened: {
             clientes = clientController.listarClientes()
             clienteSelecionadoId = -1
@@ -620,6 +623,10 @@ Kirigami.ScrollablePage {
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         preferredWidth: Kirigami.Units.gridUnit * 16
         modal: true
+        // OK só habilita com motivo válido (regra do backend): o diálogo
+        // não fecha descartando o texto quando o backend recusaria.
+        Component.onCompleted: standardButton(Kirigami.Dialog.Ok).enabled =
+            Qt.binding(function() { return motivoField.text.trim().length >= 3 })
         onAccepted: {
             pdvController.cancelarPagamento(pagamentoIdAlvo, motivoField.text)
             page.pagamentos = pdvController.listarPagamentosPedido()

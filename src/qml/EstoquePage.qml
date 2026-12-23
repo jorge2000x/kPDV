@@ -4,7 +4,6 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.kirigamiaddons.formcard as FormCard
 import KPdv
-import "components"
 
 Kirigami.Page {
     id: page
@@ -158,6 +157,8 @@ Kirigami.Page {
         title: qsTr("Novo Insumo")
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         preferredWidth: Kirigami.Units.gridUnit * 18
+        Component.onCompleted: standardButton(Kirigami.Dialog.Ok).enabled =
+            Qt.binding(function() { return nomeField.text.trim().length > 0 })
 
         onAccepted: {
             estoqueController.criarInsumo(
@@ -185,6 +186,8 @@ Kirigami.Page {
         title: qsTr("Importar XML de NF-e de Compra")
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         preferredWidth: Kirigami.Units.gridUnit * 18
+        Component.onCompleted: standardButton(Kirigami.Dialog.Ok).enabled =
+            Qt.binding(function() { return caminhoXmlField.text.trim().length > 0 })
 
         onAccepted: {
             // A compra é atribuída ao usuário logado, não a um id fixo.
@@ -368,6 +371,10 @@ Kirigami.Page {
         property string tipo: ""
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         preferredWidth: Kirigami.Units.gridUnit * 16
+        Component.onCompleted: standardButton(Kirigami.Dialog.Ok).enabled =
+            Qt.binding(function() {
+                return !isNaN(parseFloat(qtdField.text.trim().replace(",", ".")))
+            })
 
         onAccepted: {
             estoqueController.registrarMovimentacao(

@@ -60,8 +60,8 @@ Kirigami.Page {
             text: qsTr("Venda rápida (F2)")
             icon.name: "shoppingcart"
             onTriggered: {
-                pdvController.novaVendaBalcao()
-                applicationWindow().irPara("VendaPage.qml")
+                if (pdvController.novaVendaBalcao())
+                    applicationWindow().irPara("VendaPage.qml")
             }
         },
         Kirigami.Action {
@@ -96,19 +96,21 @@ Kirigami.Page {
             visible: !page.modoMapa && mesasModel.count > 0
             Layout.fillWidth: true
             Layout.fillHeight: true
-            cellWidth: Math.max(160, width / Math.max(2, Math.floor(width / 180)))
+            cellWidth: Math.max(Kirigami.Units.gridUnit * 9,
+                                width / Math.max(2, Math.floor(width / (Kirigami.Units.gridUnit * 10))))
             cellHeight: Kirigami.Units.gridUnit * 12
             model: mesasModel
             cacheBuffer: 200
             QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
 
-            delegate: Kirigami.Card {
+            delegate: Rectangle {
                 width: grid.cellWidth - Kirigami.Units.largeSpacing
                 height: grid.cellHeight - Kirigami.Units.largeSpacing
 
-                contentItem: Item {
-                    implicitWidth: mesaCard.implicitWidth
-                    implicitHeight: mesaCard.implicitHeight
+                radius: Kirigami.Units.smallRadius
+                color: Kirigami.Theme.backgroundColor
+                border.width: 1
+                border.color: Kirigami.Theme.disabledTextColor
                     // Clique no card (selecionar/abrir mesa). Fica abaixo dos botões internos.
                     MouseArea {
                         anchors.fill: parent
@@ -130,17 +132,15 @@ Kirigami.Page {
                                 }
                                 return
                         }
-                        if (model.status === "livre" || model.status === "ocupada") {
-                            pdvController.abrirMesa(model.mesaId)
+                        if ((model.status === "livre" || model.status === "ocupada")
+                                && pdvController.abrirMesa(model.mesaId))
                             applicationWindow().irPara("VendaPage.qml")
-                        }
                         }
                     }
                     ColumnLayout {
                     id: mesaCard
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
+                    anchors.fill: parent
+                    anchors.margins: Kirigami.Units.largeSpacing
                     spacing: Kirigami.Units.smallSpacing
 
                     RowLayout {
@@ -182,7 +182,7 @@ Kirigami.Page {
                     QQC2.Label {
                         visible: model.comandas > 1
                         text: model.comandas + " comandas"
-                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                        font: Kirigami.Theme.smallFont
                         font.bold: true
                         Layout.alignment: Qt.AlignHCenter
                     }
@@ -242,8 +242,8 @@ Kirigami.Page {
                             QQC2.ToolTip.text: "Imprimir pré-conta"
                             Accessible.name: qsTr("Imprimir pré-conta")
                             onClicked: {
-                                pdvController.abrirMesa(model.mesaId)
-                                pdvController.imprimirConferenciaMesa()
+                                if (pdvController.abrirMesa(model.mesaId))
+                                    pdvController.imprimirConferenciaMesa()
                             }
                         }
                         QQC2.ToolButton {
@@ -279,7 +279,6 @@ Kirigami.Page {
                         }
                     }
                 }
-
             }
         }
 
@@ -304,10 +303,10 @@ Kirigami.Page {
                 Rectangle {
                     id: mesaRet
                     property bool temLayout: model.w > 0 && model.h > 0
-                    x: temLayout ? model.x : 20 + (index % 6) * 190
-                    y: temLayout ? model.y : 40 + Math.floor(index / 6) * 140
-                    width: temLayout ? model.w : 170
-                    height: temLayout ? model.h : 110
+                    x: temLayout ? model.x : Kirigami.Units.largeSpacing + (index % 6) * Kirigami.Units.gridUnit * 11
+                    y: temLayout ? model.y : Kirigami.Units.gridUnit * 3 + Math.floor(index / 6) * Kirigami.Units.gridUnit * 8
+                    width: temLayout ? model.w : Kirigami.Units.gridUnit * 10
+                    height: temLayout ? model.h : Kirigami.Units.gridUnit * 6
                     radius: Kirigami.Units.cornerRadius
                     color: model.status === "livre" ? Kirigami.Theme.backgroundColor
                         : model.status === "ocupada" ? Kirigami.Theme.alternateBackgroundColor
@@ -345,14 +344,13 @@ Kirigami.Page {
                         onReleased: mesasModel.salvarLayout(
                             model.mesaId, mesaRet.x, mesaRet.y, mesaRet.width, mesaRet.height, model.area)
                         onDoubleClicked: {
-                            pdvController.abrirMesa(model.mesaId)
-                            applicationWindow().irPara("VendaPage.qml")
+                            if (pdvController.abrirMesa(model.mesaId))
+                                applicationWindow().irPara("VendaPage.qml")
                         }
                     }
                     }
                 }
             }
-        }
 
         // Placeholder quando sem mesas
         Kirigami.PlaceholderMessage {
@@ -448,6 +446,13 @@ Kirigami.Page {
             var v = parseFloat(texto.replace(",", "."))
             return isNaN(v) ? -1 : v
         }
+        Component.onCompleted: standardButton(Kirigami.Dialog.Ok).enabled =
+            Qt.binding(function() {
+                return layoutDialog.numeroOuInvalido(xField.text) >= 0
+                    && layoutDialog.numeroOuInvalido(yField.text) >= 0
+                    && layoutDialog.numeroOuInvalido(wField.text) > 0
+                    && layoutDialog.numeroOuInvalido(hField.text) > 0
+            })
         onAccepted: mesasModel.salvarLayout(
             mesaId,
             numeroOuInvalido(xField.text), numeroOuInvalido(yField.text),
@@ -471,8 +476,8 @@ Kirigami.Page {
         preferredWidth: Kirigami.Units.gridUnit * 14
         modal: true
         onAccepted: {
-            pdvController.abrirComandaMesa(mesaId, pessoasSpin.value, 0, "")
-            applicationWindow().irPara("VendaPage.qml")
+            if (pdvController.abrirComandaMesa(mesaId, pessoasSpin.value, 0, ""))
+                applicationWindow().irPara("VendaPage.qml")
         }
         ColumnLayout {
             QQC2.Label { text: "Número de pessoas" }

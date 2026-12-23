@@ -41,6 +41,14 @@ Kirigami.ApplicationWindow {
                 text: qsTr("Bloquear tela")
                 icon.name: "system-lock-screen"
                 onTriggered: screenLock.bloquearAgora()
+            },
+            Kirigami.Action {
+                text: qsTr("Sair")
+                icon.name: "system-log-out"
+                onTriggered: {
+                    authController.logout()
+                    screenLock.bloquearAgora()
+                }
             }
         ]
     }
@@ -58,7 +66,7 @@ Kirigami.ApplicationWindow {
         if (p && typeof p[nome] === "function") p[nome]()
         else padrao()
     }
-    Shortcut { sequence: "F2"; context: Qt.ApplicationShortcut; onActivated: { pdvController.novaVendaBalcao(); root.irPara("VendaPage.qml") } }
+    Shortcut { sequence: "F2"; context: Qt.ApplicationShortcut; onActivated: if (pdvController.novaVendaBalcao()) root.irPara("VendaPage.qml") }
     Shortcut { sequence: "F4"; context: Qt.ApplicationShortcut; onActivated: root.acionarPagina("acaoF4", function() { root.irPara("VendaPage.qml") }) }
     Shortcut { sequence: "F8"; context: Qt.ApplicationShortcut; onActivated: root.acionarPagina("acaoF8", function() { root.irPara("FechamentoPage.qml") }) }
     Shortcut { sequence: "F9"; context: Qt.ApplicationShortcut; onActivated: root.acionarPagina("acaoF9", function() {}) }
@@ -137,6 +145,7 @@ Kirigami.ApplicationWindow {
 
         ColumnLayout {
             anchors.centerIn: parent
+            width: Kirigami.Units.gridUnit * 16
             spacing: Kirigami.Units.largeSpacing
 
             Kirigami.Icon {

@@ -62,19 +62,20 @@ Kirigami.ScrollablePage {
         spacing: Kirigami.Units.largeSpacing
 
         // ─── Bloco de abertura de turno ───
-        Kirigami.Card {
+        Rectangle {
             Layout.fillWidth: true
             Layout.maximumWidth: Kirigami.Units.gridUnit * 40
             Layout.alignment: Qt.AlignHCenter
             visible: !caixaController.turnoAberto
-            contentItem: Item {
-                implicitWidth: wrapCx1.implicitWidth
-                implicitHeight: wrapCx1.implicitHeight
+            height: wrapCx1.implicitHeight + Kirigami.Units.largeSpacing * 2
+            radius: Kirigami.Units.smallRadius
+            color: Kirigami.Theme.backgroundColor
+            border.width: 1
+            border.color: Kirigami.Theme.disabledTextColor
                 ColumnLayout {
                     id: wrapCx1
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
+                    anchors.fill: parent
+                    anchors.margins: Kirigami.Units.largeSpacing
                 Kirigami.Heading {
                     level: 3
                     text: qsTr("Abrir turno de caixa")
@@ -98,23 +99,23 @@ Kirigami.ScrollablePage {
                     }
                 }
             }
-            }
         }
 
         // ─── Status do turno ───
-        Kirigami.Card {
+        Rectangle {
             Layout.fillWidth: true
             Layout.maximumWidth: Kirigami.Units.gridUnit * 40
             Layout.alignment: Qt.AlignHCenter
             visible: caixaController.turnoAberto
-            contentItem: Item {
-                implicitWidth: wrapCx2.implicitWidth
-                implicitHeight: wrapCx2.implicitHeight
+            height: wrapCx2.implicitHeight + Kirigami.Units.largeSpacing * 2
+            radius: Kirigami.Units.smallRadius
+            color: Kirigami.Theme.backgroundColor
+            border.width: 1
+            border.color: Kirigami.Theme.disabledTextColor
                 ColumnLayout {
                     id: wrapCx2
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
+                    anchors.fill: parent
+                    anchors.margins: Kirigami.Units.largeSpacing
                 RowLayout {
                     Layout.fillWidth: true
                     Kirigami.Heading {
@@ -150,7 +151,6 @@ Kirigami.ScrollablePage {
                     text: qsTr("Valores ocultos. Informe a contagem ao fechar o turno.")
                     Layout.fillWidth: true
                 }
-            }
             }
         }
 
@@ -241,28 +241,28 @@ Kirigami.ScrollablePage {
 
             FormCard.FormTextFieldDelegate {
                 id: contadoCreditoField
-                label: qsTr("Crédito contato (R$)")
+                label: qsTr("Crédito contado (R$)")
                 placeholderText: qsTr("0,00")
                 inputMethodHints: Qt.ImhFormattedNumbersOnly
             }
 
             FormCard.FormTextFieldDelegate {
                 id: contadoDebitoField
-                label: qsTr("Débito contato (R$)")
+                label: qsTr("Débito contado (R$)")
                 placeholderText: qsTr("0,00")
                 inputMethodHints: Qt.ImhFormattedNumbersOnly
             }
 
             FormCard.FormTextFieldDelegate {
                 id: contadoPixField
-                label: qsTr("Pix contato (R$)")
+                label: qsTr("Pix contado (R$)")
                 placeholderText: qsTr("0,00")
                 inputMethodHints: Qt.ImhFormattedNumbersOnly
             }
 
             FormCard.FormTextFieldDelegate {
                 id: contadoVrField
-                label: qsTr("VR contato (R$)")
+                label: qsTr("VR contado (R$)")
                 placeholderText: qsTr("0,00")
                 inputMethodHints: Qt.ImhFormattedNumbersOnly
             }
@@ -477,6 +477,8 @@ Kirigami.ScrollablePage {
         title: qsTr("Registrar sangria")
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         preferredWidth: Kirigami.Units.gridUnit * 16
+        Component.onCompleted: standardButton(Kirigami.Dialog.Ok).enabled =
+            Qt.binding(function() { return page.parseCentavos(valorSangria.text) > 0 })
 
         onAccepted: {
             var valor = page.parseCentavos(valorSangria.text)
@@ -499,6 +501,8 @@ Kirigami.ScrollablePage {
         title: qsTr("Registrar suprimento")
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         preferredWidth: Kirigami.Units.gridUnit * 16
+        Component.onCompleted: standardButton(Kirigami.Dialog.Ok).enabled =
+            Qt.binding(function() { return page.parseCentavos(valorSuprimento.text) > 0 })
 
         onAccepted: {
             var valor = page.parseCentavos(valorSuprimento.text)
@@ -521,6 +525,8 @@ Kirigami.ScrollablePage {
         title: qsTr("Registrar despesa")
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         preferredWidth: Kirigami.Units.gridUnit * 16
+        Component.onCompleted: standardButton(Kirigami.Dialog.Ok).enabled =
+            Qt.binding(function() { return page.parseCentavos(valorDespesa.text) > 0 })
 
         onAccepted: {
             var valor = page.parseCentavos(valorDespesa.text)

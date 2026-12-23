@@ -85,8 +85,8 @@ Kirigami.ScrollablePage {
                 delegate: QQC2.Label {
                     width: ListView.view.width
                     text: modelData
+                    font: Kirigami.Theme.smallFont
                     font.family: "monospace"
-                    font.pixelSize: Kirigami.Theme.smallFont.pixelSize
                     wrapMode: Text.WordWrap
                 }
             }

@@ -43,7 +43,14 @@ Kirigami.Page {
 
         RowLayout {
             Layout.fillWidth: true
-            QQC2.Label { text: qsTr("Permissão"); Layout.fillWidth: true; font.bold: true }
+            // Largura fixa (igual à do delegate): com fillWidth, a coluna
+            // assume a largura da maior label e as colunas "andam" por linha.
+            QQC2.Label {
+                text: qsTr("Permissão")
+                Layout.preferredWidth: Kirigami.Units.gridUnit * 24
+                font.bold: true
+                elide: Text.ElideRight
+            }
             Repeater {
                 model: page.papeis
                 QQC2.Label {
@@ -80,12 +87,19 @@ Kirigami.Page {
                     anchors.fill: parent
                     anchors.margins: Kirigami.Units.smallSpacing
                     ColumnLayout {
-                        Layout.fillWidth: true
-                        QQC2.Label { text: cardItem.perm.chave; font.bold: true }
+                        Layout.preferredWidth: Kirigami.Units.gridUnit * 24
+                        QQC2.Label {
+                            text: cardItem.perm.chave
+                            font.bold: true
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
                         QQC2.Label {
                             text: cardItem.perm.descricao
-                            font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                            font: Kirigami.Theme.smallFont
                             color: Kirigami.Theme.disabledTextColor
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
                         }
                     }
                     Repeater {
@@ -93,9 +107,14 @@ Kirigami.Page {
                         QQC2.CheckBox {
                             Layout.preferredWidth: Kirigami.Units.gridUnit * 3
                             checked: cardItem.perm.papeis[modelData] === true
-                            onToggled: {
+                            // onClicked (nao onToggled): toggled dispara tambem
+                            // na mudanca programatica do binding ao recarregar
+                            // a matriz, o que reescreveria tudo em loop.
+                            onClicked: {
                                 configController.definirPermissao(cardItem.perm.chave, modelData, checked)
-                                page.carregarMatriz()
+                                // Sem recarregar a matriz: recriar os delegates
+                                // a cada toggle faz a lista pular para o topo.
+                                cardItem.perm.papeis[modelData] = checked
                             }
                         }
                     }

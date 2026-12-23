@@ -104,10 +104,10 @@ class PdvController(BaseViewModel):
 
     # ---------- Slots ----------
 
-    @Slot(int)
-    def abrirMesa(self, mesa_id: int):
+    @Slot(int, result=bool)
+    def abrirMesa(self, mesa_id: int) -> bool:
         if self._conn is None:
-            return
+            return False
         try:
             self._verificar("lancar_item")
             existente = pedidos_repo.obter_pedido_aberto_da_mesa(self._conn, mesa_id)
@@ -118,37 +118,41 @@ class PdvController(BaseViewModel):
                 turno = caixa_repo.turno_aberto(self._conn)
                 if turno is None:
                     self.erro.emit("Não há turno de caixa aberto. Abra o caixa primeiro.")
-                    return
+                    return False
                 pid = pedidos_repo.abrir_pedido(self._conn, "salao", turno.id, mesa_id=mesa_id)
                 self._pedido_atual_id = pid
                 self._mesa_atual_id = mesa_id
             self.pedidoAlterado.emit()
             self.mesaAlterada.emit()
+            return True
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
+            return False
 
-    @Slot()
-    def novaVendaBalcao(self):
+    @Slot(result=bool)
+    def novaVendaBalcao(self) -> bool:
         if self._conn is None:
-            return
+            return False
         try:
             self._verificar("lancar_item")
             turno = caixa_repo.turno_aberto(self._conn)
             if turno is None:
                 self.erro.emit("Não há turno de caixa aberto. Abra o caixa primeiro.")
-                return
+                return False
             # Não abandona um pedido aberto com itens: ele continuaria aberto no banco
             if self._pedido_atual_id is not None:
                 atual = pedidos_repo.obter_pedido(self._conn, self._pedido_atual_id)
                 if atual.subtotal_centavos > 0:
                     self.erro.emit("Feche ou cancele o pedido atual antes de abrir outro.")
-                    return
+                    return False
             pid = pedidos_repo.abrir_pedido(self._conn, "balcao", turno.id)
             self._pedido_atual_id = pid
             self._mesa_atual_id = None
             self.pedidoAlterado.emit()
+            return True
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
+            return False
 
     @Slot(int, int, str)
     def moverItemParaMesa(self, item_id: int, pedido_destino_id: int, motivo: str = ""):
@@ -863,17 +867,17 @@ class PdvController(BaseViewModel):
         self.contextoAlterado.emit()
         self.sucesso.emit(f"Status de entrega: {status}")
 
-    @Slot(int, int, int, str)
-    def abrirComandaMesa(self, mesa_id: int, pessoas: int, garcom_id: int, ticket: str = ""):
+    @Slot(int, int, int, str, result=bool)
+    def abrirComandaMesa(self, mesa_id: int, pessoas: int, garcom_id: int, ticket: str = "") -> bool:
         """Abre comanda adicional na mesa (F-018); garcom_id 0 = operador atual."""
         if self._conn is None:
-            return
+            return False
         try:
             self._verificar("lancar_item")
             turno = caixa_repo.turno_aberto(self._conn)
             if turno is None:
                 self.erro.emit("Não há turno de caixa aberto. Abra o caixa primeiro.")
-                return
+                return False
             pid = pedidos_repo.abrir_pedido(
                 self._conn,
                 "salao",
@@ -889,8 +893,10 @@ class PdvController(BaseViewModel):
             self.pedidoAlterado.emit()
             self.mesaAlterada.emit()
             self.sucesso.emit("Comanda aberta")
+            return True
         except RegraDeNegocioError as e:
             self.erro.emit(str(e))
+            return False
 
     @Slot(result="QVariant")
     def listarPedidosAbertos(self):

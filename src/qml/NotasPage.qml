@@ -94,31 +94,31 @@ Kirigami.Page {
                     checkable: true
                     checked: true
                     QQC2.ButtonGroup.group: statusGroup
-                    onToggled: if (checked) notasModel.filtrarPorStatus("")
+                    onClicked: if (checked) notasModel.filtrarPorStatus("")
                 }
                 QQC2.Button {
                     text: qsTr("Autorizadas")
                     checkable: true
                     QQC2.ButtonGroup.group: statusGroup
-                    onToggled: if (checked) notasModel.filtrarPorStatus("autorizada")
+                    onClicked: if (checked) notasModel.filtrarPorStatus("autorizada")
                 }
                 QQC2.Button {
                     text: qsTr("Contingência")
                     checkable: true
                     QQC2.ButtonGroup.group: statusGroup
-                    onToggled: if (checked) notasModel.filtrarPorStatus("contingencia")
+                    onClicked: if (checked) notasModel.filtrarPorStatus("contingencia")
                 }
                 QQC2.Button {
                     text: qsTr("Rejeitadas")
                     checkable: true
                     QQC2.ButtonGroup.group: statusGroup
-                    onToggled: if (checked) notasModel.filtrarPorStatus("rejeitada")
+                    onClicked: if (checked) notasModel.filtrarPorStatus("rejeitada")
                 }
                 QQC2.Button {
                     text: qsTr("Canceladas")
                     checkable: true
                     QQC2.ButtonGroup.group: statusGroup
-                    onToggled: if (checked) notasModel.filtrarPorStatus("cancelada")
+                    onClicked: if (checked) notasModel.filtrarPorStatus("cancelada")
                 }
             }
         }
@@ -160,16 +160,17 @@ Kirigami.Page {
             reuseItems: true
             QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
 
-            delegate: Kirigami.Card {
+            delegate: Rectangle {
+                height: wrapNotas.implicitHeight + Kirigami.Units.smallSpacing * 2
+                radius: Kirigami.Units.smallRadius
+                color: Kirigami.Theme.backgroundColor
+                border.width: 1
+                border.color: Kirigami.Theme.disabledTextColor
                 width: notasList.width
-                contentItem: Item {
-                    implicitWidth: wrapNotas.implicitWidth
-                    implicitHeight: wrapNotas.implicitHeight
                     ColumnLayout {
                         id: wrapNotas
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
+                        anchors.fill: parent
+                        anchors.margins: Kirigami.Units.smallSpacing
                     Layout.fillWidth: true
 
                     // Linha 1: título + badge
@@ -289,7 +290,6 @@ Kirigami.Page {
                         }
                     }
                 }
-                }
             }
         }
 
@@ -408,6 +408,8 @@ Kirigami.Page {
         title: qsTr("Exportar XMLs")
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         preferredWidth: Kirigami.Units.gridUnit * 16
+        Component.onCompleted: standardButton(Kirigami.Dialog.Ok).enabled =
+            Qt.binding(function() { return /^\d{4}-(0[1-9]|1[0-2])$/.test(mesField.text.trim()) })
 
         onAccepted: {
             var mes = mesField.text.trim()
@@ -435,6 +437,13 @@ Kirigami.Page {
         title: qsTr("Inutilizar numeração")
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         preferredWidth: Kirigami.Units.gridUnit * 16
+        Component.onCompleted: standardButton(Kirigami.Dialog.Ok).enabled =
+            Qt.binding(function() {
+                var ini = parseInt(numIniField.text)
+                var fim = parseInt(numFimField.text)
+                return !isNaN(parseInt(serieField.text)) && !isNaN(ini) && !isNaN(fim)
+                    && ini <= fim && inutJustField.text.trim().length >= 15
+            })
 
         onAccepted: {
             var serie = parseInt(serieField.text)
@@ -463,6 +472,8 @@ Kirigami.Page {
         title: qsTr("Fechamento do contador")
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         preferredWidth: Kirigami.Units.gridUnit * 16
+        Component.onCompleted: standardButton(Kirigami.Dialog.Ok).enabled =
+            Qt.binding(function() { return /^\d{4}-(0[1-9]|1[0-2])$/.test(mesContadorField.text.trim()) })
 
         onAccepted: {
             var mes = mesContadorField.text.trim()

@@ -70,7 +70,9 @@ Rectangle {
                 visible: !root.enviadoCozinha
                 checked: root.envioSelecionado
                 Accessible.name: qsTr("Enviar este item")
-                onToggled: root.envioSelecaoMudou(checked)
+                // onClicked: toggled dispararia na mudanca programatica do
+                // binding (ex.: selecao limpa ao trocar de comanda).
+                onClicked: root.envioSelecaoMudou(checked)
             }
 
             // Status na cozinha (texto curto, sem banner)

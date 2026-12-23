@@ -30,6 +30,18 @@ FormCard.FormCardPage {
             numeroField.text = c.numero || ""
             bairroField.text = c.bairro || ""
             cscIdField.text = c.csc_id || ""
+            // Switches/campos por parâmetro: binding para chamada de função
+            // não é rastreado; sem isto ficam stale após o recarregar.
+            taxaPadraoSwitch.checked =
+                configController.obterParametro("terminal_mostrar_taxa_padrao", "1") === "1"
+            ibsCbsSwitch.checked =
+                configController.obterParametro("ibs_cbs_obrigatorio", "0") === "1"
+            fusoField.text = configController.obterParametro("terminal_fuso_horario", "America/Sao_Paulo")
+            taxaField.text = configController.obterParametro("taxa_servico_percentual", "10")
+            var trocoV = configController.obterParametro("troco_redondo_centavos", "0")
+            trocoRedondoCombo.currentIndex = trocoV === "5" ? 1 : (trocoV === "10" ? 2 : 0)
+            cscHomolIdField.text = configController.obterParametro("csc_id_homolog", "")
+            cscProdIdField.text = configController.obterParametro("csc_id_prod", "")
         }
     }
 
@@ -345,7 +357,9 @@ FormCard.FormCardPage {
             id: taxaPadraoSwitch
             text: qsTr("Mostrar taxa de serviço padrão (10%) na venda")
             checked: configController.obterParametro("terminal_mostrar_taxa_padrao", "1") === "1"
-            onToggled: configController.salvarParametro(
+            // onClicked: o handler de configAlterada atribui checked
+            // programaticamente, e toggled re-dispararia a gravação.
+            onClicked: configController.salvarParametro(
                 "terminal_mostrar_taxa_padrao", checked ? "1" : "0")
         }
         FormCard.FormTextFieldDelegate {
@@ -459,7 +473,7 @@ FormCard.FormCardPage {
             id: ibsCbsSwitch
             text: qsTr("IBS/CBS obrigatório")
             checked: configController.obterParametro("ibs_cbs_obrigatorio", "0") === "1"
-            onToggled: {
+            onClicked: {
                 configController.salvarParametro("ibs_cbs_obrigatorio", checked ? "1" : "0")
             }
         }

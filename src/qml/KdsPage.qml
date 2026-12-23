@@ -14,7 +14,11 @@ Kirigami.Page {
     function carregar() {
         var filtro = filtroCombo.currentIndex === 1 ? "cozinha"
             : filtroCombo.currentIndex === 2 ? "bar" : ""
+        // O Timer de 10s recarrega a lista: sem preservar, o scroll volta
+        // ao topo a cada ciclo e quem está lendo a fila perde a posição.
+        var y = kdsList.contentY
         itens = pdvController.listarItensKds(filtro)
+        Qt.callLater(function() { kdsList.contentY = y })
     }
 
     function notificarSucesso(msg) {
@@ -49,6 +53,8 @@ Kirigami.Page {
             Item { Layout.fillWidth: true }
             QQC2.ToolButton {
                 icon.name: "view-refresh"
+                text: qsTr("Atualizar")
+                display: QQC2.AbstractButton.IconOnly
                 QQC2.ToolTip.text: qsTr("Atualizar")
                 Accessible.name: qsTr("Atualizar")
                 onClicked: page.carregar()

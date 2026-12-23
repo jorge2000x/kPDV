@@ -41,19 +41,19 @@ Kirigami.Dialog {
             Layout.fillWidth: true
         }
 
-        Kirigami.Card {
+        Rectangle {
             Layout.fillWidth: true
-            contentItem: Item {
-                implicitWidth: infoItem.implicitWidth
-                implicitHeight: infoItem.implicitHeight
+            height: infoItem.implicitHeight + Kirigami.Units.largeSpacing * 2
+            radius: Kirigami.Units.smallRadius
+            color: Kirigami.Theme.backgroundColor
+            border.width: 1
+            border.color: Kirigami.Theme.disabledTextColor
                 ColumnLayout {
                     id: infoItem
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
+                    anchors.fill: parent
+                    anchors.margins: Kirigami.Units.largeSpacing
                     QQC2.Label { text: root.itemNome; font.bold: true }
                     QQC2.Label { text: "Quantidade: " + root.itemQtd }
-                }
             }
         }
 

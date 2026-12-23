@@ -39,8 +39,8 @@ Rectangle {
             text: root.quantidadeNoCarrinho
             color: Kirigami.Theme.positiveTextColor === Kirigami.Theme.backgroundColor
                 ? Kirigami.Theme.textColor : Kirigami.Theme.backgroundColor
+            font: Kirigami.Theme.smallFont
             font.bold: true
-            font.pixelSize: Kirigami.Theme.smallFont.pixelSize
         }
     }
 
