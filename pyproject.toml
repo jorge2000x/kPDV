@@ -1,0 +1,123 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kpdv"
+version = "0.1.0"
+description = "PDV de restaurante 100% local para Linux, com NFC-e e impressão térmica ESC/POS (PySide6 + Kirigami + SQLite)"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "AGPL-3.0-or-later" }
+# PySide6 NÃO entra aqui de propósito: use o pacote da distro (mesma versão do Qt 6
+# do Kirigami instalado pelo sistema) ou um venv com --system-site-packages.
+dependencies = [
+    "keyring>=24",
+    "pillow>=10",
+    "argon2-cffi>=23",
+    "defusedxml>=0.7",
+]
+
+[project.optional-dependencies]
+escpos = ["python-escpos>=3.1"]
+pynfe = ["PyNFe"]
+dev = ["pytest>=8", "pytest-cov", "hypothesis>=6"]
+
+[tool.setuptools.packages.find]
+include = ["src*"]
+
+[tool.setuptools.package-data]
+"src.db" = ["migrations/*.sql"]
+"src" = ["qml/*.qml"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-q"
+markers = [
+    "qt: testes que exigem PySide6/Qt real (pulum quando não disponível)",
+]
+
+# Escopo: lógica sem Qt (domínio, repositórios e serviços que não importam PySide6).
+[tool.coverage.run]
+branch = true
+include = [
+    "src/domain/*",
+    "src/db/repos/*",
+    "src/services/escpos_layout.py",
+    "src/services/danfe_layout.py",
+    "src/services/exportacao_xml.py",
+    "src/services/fiscal_uf.py",
+    "src/services/importador_nfe_compra.py",
+]
+omit = ["*/migrations/*", "*/__pycache__/*"]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "def __repr__",
+    "raise AssertionError",
+    "raise NotImplementedError",
+    "if __name__ == .__main__.:",
+    "if TYPE_CHECKING:",
+]
+show_missing = true
+fail_under = 80
+
+[tool.mypy]
+python_version = "3.12"
+warn_return_any = false
+warn_unused_configs = true
+disallow_untyped_defs = false
+check_untyped_defs = false
+no_implicit_optional = false
+ignore_missing_imports = true
+
+# Etapa 1 (P1): ainda sem checagem — Qt e adaptadores de UI
+[[tool.mypy.overrides]]
+module = [
+    "PySide6.*",
+    "src.models.*",
+    "src.controllers.*",
+]
+disallow_untyped_defs = false
+check_untyped_defs = false
+ignore_errors = true
+
+# Etapa 1 (P1): checagem completa de corpo, sem ignore_errors
+[[tool.mypy.overrides]]
+module = [
+    "src.db.repos.*",
+    "src.services.importador_nfe_compra",
+]
+disallow_untyped_defs = false
+check_untyped_defs = true
+
+# Etapa 2 (P1): fiscal_worker e motores.* com checagem de corpo, sem ignore_errors
+[[tool.mypy.overrides]]
+module = [
+    "src.services.fiscal_worker",
+    "src.services.motores.*",
+]
+disallow_untyped_defs = false
+check_untyped_defs = true
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+# Escopo da checagem: código, testes, scripts e empacotamento
+extend-exclude = ["build", "dist", "**/__pycache__"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "S"]
+ignore = [
+    # Texto PT-BR tem travessões e acentos em docstrings/comentários: não é erro
+    "RUF001", "RUF002", "RUF003",
+    # 'assert' é o mecanismo dos testes; em src/ o uso é revisado caso a caso
+    "S101",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S105", "S106", "S108", "S311", "S603", "S607", "S608", "S110", "B905", "RUF012", "RUF043"]
+"scripts/**" = ["S603", "S607"]
+"packaging/**" = ["S603", "S607"]

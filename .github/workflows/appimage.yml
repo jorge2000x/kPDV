@@ -1,0 +1,240 @@
+name: appimage
+
+# Gera o kPDV-x86_64.AppImage em Arch (Qt 6 + Kirigami 6 dos pacotes oficiais),
+# testa o resultado numa imagem limpa sem Kirigami e, em tag v*, publica no Release.
+on:
+  push:
+    branches: [vibe/repos-base-06863c]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  appimage:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    steps:
+      - name: Instalar Qt 6, Kirigami 6 e PyInstaller
+        run: |
+          pacman-key --init
+          pacman-key --populate archlinux
+          pacman -Syu --noconfirm
+          pacman -S --noconfirm --needed git wget squashfs-tools python python-pip \
+            pyside6 kirigami kirigami-addons qqc2-desktop-style plasma-integration \
+            python-keyring python-defusedxml python-hypothesis python-pytest librsvg
+          # PyInstaller não está nos repos oficiais do Arch (só AUR): via pip, sem tocar no Qt do sistema
+          pip install --break-system-packages pyinstaller
+
+      - uses: actions/checkout@v4
+
+      - name: Testes (com Qt real)
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest -q --ignore=tests/test_qml_paginas.py
+
+      - name: Bundle PyInstaller
+        run: python packaging/build.py
+
+      - name: Montar AppDir
+        run: |
+          set -e
+          mkdir -p AppDir/usr/bin
+          cp -a dist/kpdv AppDir/usr/bin/kpdv
+          install -m755 packaging/appimage/AppRun AppDir/AppRun
+          # Nome = setDesktopFileName("br.com.kpdv"); sem isso o portal recusa o registro do app
+          install -m644 packaging/appimage/br.com.kpdv.desktop AppDir/br.com.kpdv.desktop
+          install -m644 packaging/appimage/kpdv.svg AppDir/kpdv.svg
+          # appimagetool exige PNG no topo do AppDir com o nome de Icon= (kpdv)
+          rsvg-convert -w 256 -h 256 packaging/appimage/kpdv.svg -o AppDir/kpdv.png
+
+      - name: Gerar AppImage
+        run: |
+          set -e
+          wget -q -O appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool
+          APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 ./appimagetool AppDir kPDV-x86_64.AppImage
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kPDV-x86_64.AppImage
+          path: kPDV-x86_64.AppImage
+          if-no-files-found: error
+
+  qml:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    steps:
+      - name: Instalar Qt 6 e Kirigami 6
+        run: |
+          pacman-key --init
+          pacman-key --populate archlinux
+          pacman -Syu --noconfirm
+          pacman -S --noconfirm --needed git python pyside6 kirigami kirigami-addons \
+            qqc2-desktop-style python-keyring python-defusedxml python-pytest python-pytest-qt qt6-declarative
+      - uses: actions/checkout@v4
+      - name: Compilar e executar todas as páginas QML
+        env:
+          QT_QPA_PLATFORM: offscreen
+          KPDV_QT_REAL: "1"
+        run: |
+          python -m pytest -rs -v tests/test_qml_paginas.py tests/qt/test_smoke_qml.py tests/qt/test_controllers_qt.py
+      - name: Testes de componentes (qmltestrunner)
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          /usr/lib/qt6/bin/qmltestrunner -input tests/qml -import src/qml
+      - name: qmlformat (relatório, não bloqueia)
+        run: |
+          # Diff contra o padrão do qmlformat; vira gate só depois de reformatar o QML de uma vez
+          : > qmlformat.txt
+          for f in $(find src/qml -name '*.qml'); do
+            /usr/lib/qt6/bin/qmlformat "$f" | diff -q "$f" - >/dev/null || echo "$f" >> qmlformat.txt
+          done
+          echo "arquivos fora do padrão qmlformat: $(wc -l < qmlformat.txt)"
+      - name: qmllint nas páginas e componentes
+        run: |
+          # Avisos completos vão para o artifact; o gate é só: erro de sintaxe ou Kirigami
+          # que não importa. Avisos de tipos KPdv (registrados pelo Python) são esperados.
+          /usr/lib/qt6/bin/qmllint -I /usr/lib/qt6/qml -I src/qml \
+            $(find src/qml -name '*.qml') > qmllint.txt 2>&1 || true
+          echo "avisos: $(grep -c '^Warning' qmllint.txt || true)  erros: $(grep -c '^Error' qmllint.txt || true)"
+          if grep -q '^Error' qmllint.txt; then
+            echo "FALHA qmllint: erro de sintaxe QML"
+            grep '^Error' qmllint.txt | head -40
+            exit 1
+          fi
+          if grep -q 'Failed to import org.kde.kirigami' qmllint.txt; then
+            echo "FALHA qmllint: Kirigami não importou (pipeline, não o app)"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qmllint
+          path: qmllint.txt
+          if-no-files-found: warn
+
+  smoke:
+    needs: appimage
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    steps:
+      # Imagem limpa: sem Kirigami, sem PySide6 do sistema. Só o AppImage e libs gráficas básicas.
+      - name: Dependências gráficas mínimas
+        run: |
+          pacman-key --init
+          pacman-key --populate archlinux
+          pacman -Sy --noconfirm --needed mesa fontconfig \
+            xorg-server-xvfb xorg-xwd imagemagick \
+            libxkbcommon-x11 xcb-util-cursor xcb-util-image xcb-util-keysyms \
+            xcb-util-renderutil xcb-util-wm xcb-util xorg-xwininfo weston
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: kPDV-x86_64.AppImage
+
+      - name: Subir o AppImage e checar erros de QML
+        run: |
+          set -u
+          chmod +x kPDV-x86_64.AppImage
+          export QT_QPA_PLATFORM=offscreen APPIMAGE_EXTRACT_AND_RUN=1
+          export KPDV_DATA_DIR="$PWD/dados-teste"
+          rc=0
+          timeout 40 ./kPDV-x86_64.AppImage > log.txt 2>&1 || rc=$?
+          tail -40 log.txt
+          if grep -qE "is not installed|failed to load component|cannot be loaded|QObject::|dispatcher" log.txt; then
+            echo "FALHA: erro de QML/módulo no AppImage"
+            exit 1
+          fi
+          # 124 = ainda rodando quando o timeout venceu. Log vazio NÃO prova que a UI abriu,
+          # por isso o grep acima também barra avisos do próprio Qt.
+          if [ "$rc" -ne 124 ]; then
+            echo "FALHA: app saiu cedo (rc=$rc)"
+            exit 1
+          fi
+          echo "OK: AppImage subiu sem erro de QML"
+
+      # Caso real de desktop: plataforma xcb sob Xvfb (o offscreen acima não abre janela).
+      - name: Subir sob X11 (Xvfb, xcb) e capturar a tela
+        run: |
+          set -u
+          Xvfb :99 -screen 0 1280x800x24 > xvfb.log 2>&1 &
+          export DISPLAY=:99
+          sleep 3
+          export QT_QPA_PLATFORM=xcb APPIMAGE_EXTRACT_AND_RUN=1
+          export KPDV_DATA_DIR="$PWD/dados-xcb"
+          rc=0
+          timeout 40 ./kPDV-x86_64.AppImage > log-xcb.txt 2>&1 &
+          APP=$!
+          sleep 20
+          xwd -root -silent | convert xwd:- screenshot.png || echo "sem screenshot"
+          # Quantas janelas existem de fato no display (o app ficou vivo, mas abriu janela?)
+          xwininfo -root -tree > windows-xcb.txt || true
+          wait $APP || rc=$?
+          echo "--- janelas no display X11 ---"
+          cat windows-xcb.txt
+          echo "--- log do app (xcb) ---"
+          cat log-xcb.txt
+          echo "rc=$rc"
+          if grep -qE "is not installed|failed to load component|cannot be loaded|QObject::|dispatcher" log-xcb.txt; then
+            echo "FALHA xcb: erro registrado no log"
+            exit 1
+          fi
+          if ! grep -q '"kPDV' windows-xcb.txt; then
+            echo "FALHA xcb: nenhuma janela kPDV no display (app vivo, sem UI)"
+            exit 1
+          fi
+          if [ "$rc" -ne 124 ]; then
+            echo "FALHA xcb: app saiu cedo (rc=$rc)"
+            exit 1
+          fi
+          echo "OK xcb: janela ativa"
+
+      # Wayland (KDE Plasma/Wayland é o padrão do CachyOS): compositor headless weston.
+      - name: Subir sob Wayland (weston headless)
+        run: |
+          set -u
+          mkdir -p /tmp/xdg && chmod 700 /tmp/xdg
+          export XDG_RUNTIME_DIR=/tmp/xdg
+          weston --backend=headless --socket=wayland-test --idle-time=0 > weston.log 2>&1 &
+          sleep 5
+          export WAYLAND_DISPLAY=wayland-test QT_QPA_PLATFORM=wayland APPIMAGE_EXTRACT_AND_RUN=1
+          export KPDV_DATA_DIR="$PWD/dados-wayland"
+          rc=0
+          timeout 40 ./kPDV-x86_64.AppImage > log-wayland.txt 2>&1 || rc=$?
+          echo "--- log do app (wayland) ---"
+          cat log-wayland.txt
+          echo "rc=$rc"
+          echo "--- weston ---"
+          tail -20 weston.log
+          if grep -qE "is not installed|failed to load component|cannot be loaded|QObject::|dispatcher" log-wayland.txt; then
+            echo "FALHA wayland: erro registrado no log"
+            exit 1
+          fi
+          if [ "$rc" -ne 124 ]; then
+            echo "FALHA wayland: app saiu cedo (rc=$rc)"
+            exit 1
+          fi
+          echo "OK wayland: app ficou vivo"
+
+      - name: Guardar diagnóstico (log e screenshot)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostico-xcb
+          path: |
+            log-xcb.txt
+            screenshot.png
+            xvfb.log
+          if-no-files-found: warn
+
+      - name: Publicar no Release (só em tag)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: kPDV-x86_64.AppImage
